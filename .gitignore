@@ -1,0 +1,4 @@
+build/
+build-fxstudio/
+*.user
+.DS_Store
