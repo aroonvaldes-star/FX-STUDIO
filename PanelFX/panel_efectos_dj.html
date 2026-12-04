@@ -1,0 +1,3147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX STUDIO — PADMASTER VirtualDJ Console</title>
+  <script src="tailwindcss.min.js" onerror="var s=document.createElement('script');s.src='https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js';document.head.appendChild(s);"></script>
+  <link rel="stylesheet" href="padmaster_sampler.css" />
+  <style>
+    :root {
+      --background: #0b0e14;
+      --card: #131822;
+      --secondary: #1c2433;
+      --secondary-foreground: #e2e8f0;
+      --border: #283347;
+      --card-border: #20293a;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #0ea5e9;
+      --primary-foreground: #ffffff;
+      --success: #22c55e;
+      --amber: #f59e0b;
+      --danger: #ef4444;
+      --violet: #a855f7;
+    }
+    .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .deck-active-glow {
+      box-shadow: 0 0 0 1px var(--primary), 0 0 16px -3px var(--primary);
+    }
+    .knob-touch {
+      touch-action: none;
+    }
+    .fader-touch {
+      touch-action: none;
+    }
+    .hold-active-pulse {
+      box-shadow: inset 0 0 0 1px #ffffff, 0 0 10px var(--amber);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-2.5 sm:p-3.5 m-0 no-select">
+  <div class="max-w-[1720px] mx-auto space-y-2.5">
+
+    <!-- Top Toolbar: FX STUDIO -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 flex-wrap min-w-0">
+        <h1 class="text-sm sm:text-base font-black tracking-wider uppercase text-sky-400">FX STUDIO</h1>
+        <!-- 5 Pestañas del Boceto -->
+        <div class="flex items-center flex-wrap rounded-md border border-[var(--primary)]/50 bg-[var(--background)] p-0.5 text-xs font-bold gap-0.5" role="tablist">
+          <button id="viewTabFx" type="button" class="px-2.5 py-1 rounded transition-colors">🎛 EFECTOS</button>
+          <button id="viewTabSampler" type="button" class="px-2.5 py-1 rounded transition-colors">🎹 SAMPLE PAD</button>
+          <button id="viewTabPiano" type="button" class="px-2.5 py-1 rounded transition-colors">🎼 PIANO ROLL</button>
+          <button id="viewTabLibrary" type="button" class="px-2.5 py-1 rounded transition-colors">📚 BIBLIOTECA</button>
+          <button id="viewTabConfig" type="button" class="px-2.5 py-1 rounded transition-colors">⚙ CONFIGURAR</button>
+        </div>
+        <span id="fxCountBadge" class="hidden sm:inline-block text-[11px] px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono">
+          16 FX / Deck
+        </span>
+        <span id="bridgeBadge" class="hidden text-[11px] px-2 py-0.5 rounded-full border border-[var(--border)] font-mono text-[var(--muted-foreground)]">
+          Puente Linux
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <!-- 3 Indicadores de estado + Conexión VDJ -->
+        <button id="vdjConnectBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] font-semibold flex items-center gap-1.5 hover:opacity-90 transition-opacity">
+          <span id="vdjStatusDot" class="w-2.5 h-2.5 rounded-full bg-[var(--muted-foreground)]"></span>
+          <span id="vdjStatusLabel">Conectar VirtualDJ</span>
+        </button>
+
+        <div id="fxToolbarControls" class="flex flex-wrap items-center gap-1.5">
+        <button id="postFaderBtn" type="button" class="px-2 py-1.5 rounded-md border border-[var(--border)] font-medium flex items-center gap-1.5 transition-colors">
+          <span id="postFaderDot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)]"></span>
+          <span>Post-Fader</span>
+        </button>
+        <div class="flex items-center rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5" role="group">
+          <button id="trigLockBtn" type="button" class="px-2 py-1 rounded font-medium transition-colors">🔒 LOCK</button>
+          <button id="trigHoldBtn" type="button" class="px-2 py-1 rounded font-medium transition-colors">⚡ HOLD</button>
+        </div>
+        <button id="assignModeBtn" type="button" class="px-2 py-1.5 rounded-md border border-[var(--border)] font-medium flex items-center gap-1 transition-colors">
+          <span>✎ Asignar FX</span>
+        </button>
+        <div class="flex items-center rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5" role="group">
+          <button id="mode3Btn" type="button" class="px-2 py-1 rounded font-medium transition-colors">3 FX</button>
+          <button id="mode4Btn" type="button" class="px-2 py-1 rounded font-medium transition-colors">4 FX</button>
+        </div>
+        <button id="exportJsonBtn" type="button" class="px-2 py-1.5 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Exportar</button>
+        <label class="px-2 py-1.5 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+          Importar
+          <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="audioToggleBtn" type="button" class="px-2 py-1.5 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5">
+          <span id="audioDot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)]"></span>
+          <span id="audioLabel">Demo</span>
+        </button>
+        </div><!-- /#fxToolbarControls -->
+      </div>
+    </header>
+
+    <!-- Banda de Onda / Estado General de los 4 Decks (como en el boceto) -->
+    <div id="fxStudioTimelineBar" class="bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-1.5 flex items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2 font-mono text-[11px] text-[var(--muted-foreground)] shrink-0">
+        <span class="w-2 h-2 rounded-full bg-[var(--primary)]"></span>
+        <span>MASTER TIMELINE</span>
+      </div>
+      <div class="flex-1 h-2 bg-[var(--background)] rounded-full overflow-hidden border border-[var(--border)] flex">
+        <div id="tlDeck0" class="h-full bg-sky-500/70 transition-all" style="width:25%"></div>
+        <div id="tlDeck1" class="h-full bg-emerald-500/70 transition-all" style="width:25%"></div>
+        <div id="tlDeck2" class="h-full bg-amber-500/70 transition-all" style="width:25%"></div>
+        <div id="tlDeck3" class="h-full bg-fuchsia-500/70 transition-all" style="width:25%"></div>
+      </div>
+      <span id="tlBpmSummary" class="font-mono text-[11px] text-[var(--foreground)] shrink-0">DECKS A · B · C · D</span>
+    </div>
+
+    <!-- PADMASTER 8x8 AKAI FORCE SAMPLER SECTION -->
+    <section id="padmasterSection"></section>
+
+    <!-- FX 4 DECKS CONSOLE WRAPPER -->
+    <div id="fxConsoleWrapper" class="space-y-2.5">
+    <!-- Mobile Deck Filter -->
+    <div class="flex lg:hidden items-center gap-1.5 overflow-x-auto pb-1 text-xs" id="mobileDeckTabs"></div>
+
+    <!-- Main Controller Surface -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+
+      <!-- LEFT/MAIN SECTION: 4 DECKS MATRIX (DECK A | B | C | D) -->
+      <main class="lg:col-span-10 overflow-x-auto">
+        <div id="decksGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5 min-w-0"></div>
+      </main>
+
+      <!-- RIGHT COLUMN (BOCETO FX STUDIO): EFECTO FX · PIANO ROLL · SAMPLE 3x3 · VOICE · STEMS · VOL MASTER · MASTER BPM -->
+      <aside class="lg:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5 flex flex-col justify-between gap-3">
+
+        <!-- EFECTO FX (Master FX X/Y) -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-1 gap-1">
+            <button id="masterFxConfigBtn" type="button" class="text-xs font-bold tracking-wider uppercase hover:underline text-left truncate" title="Elegir qué efecto controla el Master FX">
+              EFECTO FX <span id="masterFxTargetBadge" class="font-mono font-normal text-[var(--muted-foreground)]">(Slot 1)</span>
+            </button>
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="masterFxHoldBtn" type="button" class="text-xs px-1.5 py-0.5 rounded font-mono border border-[var(--border)] text-[var(--amber)] hover:bg-[var(--secondary)]">⚡</button>
+              <button id="masterFxToggle" type="button" class="text-xs px-2 py-0.5 rounded font-mono border border-[var(--border)] transition-colors">OFF</button>
+            </div>
+          </div>
+
+          <div id="xyPad" class="relative w-full aspect-square max-w-[165px] mx-auto rounded-md border border-[var(--border)] bg-[var(--background)] cursor-crosshair overflow-hidden fader-touch">
+            <div class="absolute inset-x-0 top-1/2 h-px bg-[var(--border)] pointer-events-none"></div>
+            <div class="absolute inset-y-0 left-1/2 w-px bg-[var(--border)] pointer-events-none"></div>
+            <span class="absolute top-1 left-1.5 text-[10px] text-[var(--muted-foreground)] opacity-60 pointer-events-none">P1-</span>
+            <span class="absolute top-1 right-1.5 text-[10px] text-[var(--muted-foreground)] opacity-60 pointer-events-none">P1+</span>
+            <span class="absolute bottom-1 left-1.5 text-[10px] text-[var(--muted-foreground)] opacity-60 pointer-events-none">P2-</span>
+            <span class="absolute bottom-1 right-1.5 text-[10px] text-[var(--muted-foreground)] opacity-60 pointer-events-none">P2+</span>
+            <div id="xyCursor" class="absolute w-3.5 h-3.5 -ml-[7px] -mt-[7px] rounded-sm border-2 border-[var(--primary)] bg-[var(--card)] shadow pointer-events-none"></div>
+          </div>
+          <div class="flex items-center justify-between text-[11px] font-mono text-[var(--muted-foreground)]">
+            <span id="xyReadoutX">X: 72%</span>
+            <span id="xyReadoutY">Y: 74%</span>
+          </div>
+        </div>
+
+        <!-- Accesos Rápidos del Boceto: Piano Roll · Sample 3x3 · Voice Generate · Stems Separate -->
+        <div class="space-y-1.5 border-t border-[var(--card-border)] pt-2">
+          <button id="sideGoPianoBtn" type="button" class="w-full py-1.5 px-2 rounded border border-[var(--border)] bg-[var(--secondary)]/60 hover:bg-[var(--secondary)] text-xs font-bold text-left flex items-center justify-between">
+            <span>🎼 Piano Roll</span><span class="text-[10px] text-[var(--muted-foreground)]">▸</span>
+          </button>
+
+          <div class="rounded border border-[var(--border)] bg-[var(--background)] p-1.5 space-y-1">
+            <div class="flex items-center justify-between text-[10px] font-bold text-[var(--muted-foreground)]">
+              <span>SAMPLE 3×3</span>
+              <button id="sideGoSamplerBtn" type="button" class="text-[var(--primary)] hover:underline">8×8 ▸</button>
+            </div>
+            <div id="miniSample3x3Grid" class="grid grid-cols-3 gap-1"></div>
+          </div>
+
+          <button id="sideVoiceGenBtn" type="button" class="w-full py-1.5 px-2 rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-bold text-left flex items-center justify-between" title="Grabar voz desde tu micrófono y guardarla en PADMASTER.bank">
+            <span id="sideVoiceLbl">🎙 VOICE RECORD</span><span id="sideVoiceBadge" class="text-[10px] text-rose-400 font-mono">REC</span>
+          </button>
+
+          <button id="sideStemsSepBtn" type="button" class="w-full py-1.5 px-2 rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-bold text-left flex items-center justify-between" title="Alternar modo Stems en el Deck seleccionado">
+            <span>🎚 STEMS SEPARATE</span><span class="text-[10px] text-sky-400 font-mono">ON</span>
+          </button>
+        </div>
+
+        <!-- VOL MASTER & MASTER BPM (- 125 +) -->
+        <div class="border-t border-[var(--card-border)] pt-2 space-y-2">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-bold">
+              <span>VOL MASTER</span>
+              <span id="masterVolReadout" class="font-mono text-[var(--primary)]">100%</span>
+            </div>
+            <input id="masterVolSlider" type="range" min="0" max="1" step="0.01" value="1" class="w-full accent-[var(--primary)]" />
+          </div>
+
+          <div class="rounded border border-[var(--border)] bg-[var(--background)] p-1.5 flex items-center justify-between gap-1">
+            <button id="masterBpmMinusBtn" type="button" class="px-2 py-0.5 rounded bg-[var(--secondary)] hover:opacity-90 font-mono font-bold">-</button>
+            <div class="text-center">
+              <div class="text-[9px] text-[var(--muted-foreground)] font-mono">MASTER BPM</div>
+              <div id="masterBpmReadout" class="text-xs font-mono font-black text-[var(--foreground)]">125.0</div>
+            </div>
+            <button id="masterBpmPlusBtn" type="button" class="px-2 py-0.5 rounded bg-[var(--secondary)] hover:opacity-90 font-mono font-bold">+</button>
+          </div>
+        </div>
+
+        <!-- EQ FADERS SECTION (compacto debajo) -->
+        <div class="flex flex-col justify-between border-t border-[var(--card-border)] pt-2 space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold uppercase">EQ</span>
+            <div class="flex items-center gap-1">
+              <button id="eqModeToggleBtn" type="button" class="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-mono">EQ/Stems</button>
+              <span id="eqDeckLabel" class="text-[11px] font-mono text-[var(--primary)] font-semibold">DECK 1</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-1 text-[10px]" id="eqDeckSelector"></div>
+          <div class="grid grid-cols-3 gap-1.5 min-h-[120px]" id="eqFadersContainer"></div>
+          <div class="flex items-center justify-between text-[10px] text-[var(--muted-foreground)]">
+            <span>2×clic = 0 dB</span>
+            <button id="eqFlatBtn" type="button" class="underline hover:text-[var(--foreground)]">Centrar</button>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+    </div><!-- /#fxConsoleWrapper -->
+
+    <!-- PESTAÑA PIANO ROLL & SYNTH STUDIO -->
+    <section id="pianoRollSection" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-lg p-3.5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+        <div>
+          <h2 class="text-sm font-black uppercase tracking-wider text-sky-400">🎼 Piano Roll & Synth Studio</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Toca el piano en vivo, elige el sintetizador y arma patrones al BPM</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <select id="prSynthType" class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-semibold">
+            <option value="piano">🎹 Piano Eléctrico</option>
+            <option value="saw">⚡ Future Saw Lead</option>
+            <option value="bass808">🔊 808 Sub Bass</option>
+            <option value="pluck">✨ Pluck Bell</option>
+            <option value="acid">🧪 Acid 303</option>
+            <option value="pad">🌌 Pad Atmos</option>
+          </select>
+          <div class="flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--background)] px-1.5 py-0.5 font-mono">
+            <button id="prOctMinusBtn" type="button" class="px-1.5 hover:text-sky-400 font-bold">-</button>
+            <span id="prOctLabel">OCT 4</span>
+            <button id="prOctPlusBtn" type="button" class="px-1.5 hover:text-sky-400 font-bold">+</button>
+          </div>
+          <button id="prPlayToggleBtn" type="button" class="px-3 py-1 rounded bg-emerald-500 text-slate-950 font-bold">▶ Play Loop</button>
+          <button id="prClearBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Limpiar</button>
+          <button id="prExportSampleBtn" type="button" class="px-2.5 py-1 rounded bg-sky-500 text-slate-950 font-bold" title="Renderizar pista a WAV y enviarla al Sample Pad">🎹 A Sample Pad</button>
+          <button id="prExportVdjBtn" type="button" class="px-2.5 py-1 rounded bg-violet-500 text-white font-bold" title="Enviar pista al Sampler / Efectos de VirtualDJ">🎛 A VDJ / FX</button>
+          <button id="prExportLibBtn" type="button" class="px-2.5 py-1 rounded bg-amber-400 text-slate-950 font-bold" title="Guardar pista WAV en tu Biblioteca">💾 A Biblioteca</button>
+        </div>
+      </div>
+
+      <!-- Teclado Piano Interactivo -->
+      <div class="bg-[#090c12] border border-[var(--border)] rounded-lg p-2">
+        <div id="pianoKeyboardRow" class="flex items-stretch gap-1 h-20"></div>
+      </div>
+
+      <!-- Secuenciador 16 pasos -->
+      <div id="pianoRollGrid" class="grid gap-1 overflow-x-auto"></div>
+    </section>
+
+    <!-- PESTAÑA BIBLIOTECA -->
+    <section id="librarySection" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+        <div>
+          <h2 class="text-sm font-black uppercase tracking-wider text-sky-400">📚 Biblioteca de Stems, Samples y Efectos</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Explora tus archivos `.vdjstems`, bancos de VirtualDJ y plugins detectados</p>
+        </div>
+        <input id="libSearchInput" type="text" placeholder="Buscar en biblioteca..." class="px-3 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] select-text w-64" />
+      </div>
+      <div id="libraryContentGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 max-h-[65vh] overflow-y-auto text-xs"></div>
+    </section>
+
+    <!-- Bottom VDJScript Live Inspector -->
+    <footer class="bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <div class="flex items-center gap-2 min-w-0 flex-1">
+        <span class="font-semibold text-[var(--foreground)] shrink-0">VDJScript:</span>
+        <code id="inspectorText" class="font-mono truncate text-[var(--foreground)]">Pulsa «Conectar VirtualDJ» para enlazar con PanelFXBridge / Network Control (127.0.0.1:8088).</code>
+      </div>
+      <div class="flex items-center gap-3 shrink-0">
+        <span id="vdjLatencyText" class="font-mono">Offline</span>
+        <button id="panicAllDecksBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--danger)]/50 text-[var(--danger)] hover:bg-[var(--danger)]/10 font-semibold" title="Apagar todos los efectos y centrar Color FX en los 4 Decks + Master">
+          Apagar Todo FX
+        </button>
+        <button id="resetAllBtn" type="button" class="underline hover:text-[var(--foreground)]">Reiniciar panel</button>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- MODAL 1: VirtualDJ Network Control Connection Settings -->
+  <div id="vdjModalBackdrop" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/55 p-3">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden text-[var(--foreground)]">
+      <div class="px-4 py-3 border-b border-[var(--card-border)] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold">Conexión con VirtualDJ (Sin Login — PanelFXBridge)</h3>
+          <p class="text-xs text-[var(--muted-foreground)]">Linux / Wine — Incluye plugin propio PanelFXBridge.dll (puerto 8088)</p>
+        </div>
+        <button id="vdjModalCloseBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">✕</button>
+      </div>
+
+      <div class="p-4 space-y-3.5 overflow-y-auto text-xs">
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--secondary)]/35 p-3 space-y-1.5">
+          <div class="font-semibold">Cómo activarlo en VirtualDJ sin iniciar sesión:</div>
+          <ol class="list-decimal list-inside space-y-1 text-[var(--muted-foreground)]">
+            <li>El lanzador copia automáticamente <strong class="text-[var(--foreground)]">PanelFXBridge.dll</strong> en tus carpetas <code class="font-mono text-[var(--foreground)]">Plugins64</code> y <code class="font-mono text-[var(--foreground)]">Plugins</code>.</li>
+            <li>Abre <strong class="text-[var(--foreground)]">VirtualDJ</strong>.</li>
+            <li>Si no conecta directo, ve a <strong class="text-[var(--foreground)]">MASTER → Efectos (Sound Effects)</strong> y enciende <strong class="text-[var(--foreground)]">PanelFXBridge</strong> <em>(no altera el sonido y abre <code class="font-mono text-[var(--foreground)]">127.0.0.1:8088</code> sin pedir cuenta)</em>.</li>
+          </ol>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="vdjBaseUrlInput" class="block text-[var(--muted-foreground)] mb-1">URL y puerto de Network Control</label>
+            <input
+              id="vdjBaseUrlInput"
+              type="text"
+              placeholder="http://127.0.0.1:8088"
+              class="w-full px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono focus:outline-none focus:border-[var(--primary)] select-text"
+            />
+          </div>
+          <div>
+            <label for="vdjTokenInput" class="block text-[var(--muted-foreground)] mb-1">Contraseña / Bearer (opcional)</label>
+            <input
+              id="vdjTokenInput"
+              type="password"
+              placeholder="Vacío si no pusiste clave"
+              class="w-full px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono focus:outline-none focus:border-[var(--primary)] select-text"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="masterFxNameInput" class="block text-[var(--muted-foreground)] mb-1">Efecto en Master FX (dejar vacío para controlar el Slot 1 del Master)</label>
+          <input
+            id="masterFxNameInput"
+            type="text"
+            placeholder="Vacío = Slot 1 Master, o escribe ej. Filter, Reverb, Echo..."
+            class="w-full px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono focus:outline-none focus:border-[var(--primary)] select-text"
+          />
+        </div>
+
+        <div id="vdjBridgeInfoBox" class="rounded-md border border-[var(--border)] bg-[var(--background)] p-2.5 font-mono text-xs text-[var(--muted-foreground)]">
+          Detectando puente local iniciar_panel_vdj.py...
+        </div>
+
+        <div id="vdjTestResultBox" class="hidden rounded-md border border-[var(--border)] p-2.5 font-mono text-xs"></div>
+      </div>
+
+      <div class="px-4 py-3 border-t border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-xs bg-[var(--secondary)]/30">
+        <button id="vdjDisconnectBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          Desconectar
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="vdjTestBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--secondary)]">
+            Probar conexión
+          </button>
+          <button id="vdjConnectConfirmBtn" type="button" class="px-4 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90">
+            Guardar y Conectar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Effect Picker & Customizer Modal -->
+  <div id="fxModalBackdrop" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/55 p-3">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden text-[var(--foreground)]">
+      <div class="px-4 py-3 border-b border-[var(--card-border)] flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold">Cambiar Efecto</h3>
+          <p id="modalSubtitle" class="text-xs text-[var(--muted-foreground)]">DECK 1 · Columna 1 · Efecto 1</p>
+        </div>
+        <button id="modalCloseBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">✕</button>
+      </div>
+
+      <div class="p-4 space-y-4 overflow-y-auto text-xs">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="presetSearchInput" class="font-semibold">Catálogo Completo VirtualDJ (Nativos + Plugins DLL)</label>
+            <span id="detectedPluginsCount" class="text-[var(--muted-foreground)]">Catálogo VDJ</span>
+          </div>
+          <input
+            id="presetSearchInput"
+            type="text"
+            placeholder="Buscar (ej. Echo Out, Low Cut Echo, Mobius, Pumper, BFX, RMX, VinylBrake...)"
+            class="w-full px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] select-text"
+          />
+          <div id="presetListGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-52 overflow-y-auto pr-1 pt-1"></div>
+        </div>
+
+        <div class="border-t border-[var(--card-border)] pt-3 space-y-3">
+          <div class="font-semibold">Configuración personalizada</div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="customFxName" class="block text-[var(--muted-foreground)] mb-1">Etiqueta en tu panel</label>
+              <input
+                id="customFxName"
+                type="text"
+                maxlength="18"
+                placeholder="Ej. Low Cut Echo"
+                class="w-full px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-medium focus:outline-none focus:border-[var(--primary)] select-text"
+              />
+            </div>
+            <div>
+              <label for="customVdjName" class="block text-[var(--muted-foreground)] mb-1">Nombre exacto en VirtualDJ</label>
+              <input
+                id="customVdjName"
+                type="text"
+                maxlength="40"
+                placeholder="Ej. Low Cut Echo (o nombre del .dll)"
+                class="w-full px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono focus:outline-none focus:border-[var(--primary)] select-text"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="customParam0" class="block text-[var(--muted-foreground)] mb-1">Perilla 1 (Slider 1)</label>
+              <input
+                id="customParam0"
+                type="text"
+                maxlength="12"
+                placeholder="Strength"
+                class="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] select-text"
+              />
+            </div>
+            <div>
+              <label for="customParam1" class="block text-[var(--muted-foreground)] mb-1">Perilla 2 (Slider 2)</label>
+              <input
+                id="customParam1"
+                type="text"
+                maxlength="12"
+                placeholder="Length"
+                class="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] select-text"
+              />
+            </div>
+            <div>
+              <label for="customParam2" class="block text-[var(--muted-foreground)] mb-1">Perilla 3 (Slider 3)</label>
+              <input
+                id="customParam2"
+                type="text"
+                maxlength="12"
+                placeholder="Feedback"
+                class="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] select-text"
+              />
+            </div>
+          </div>
+
+          <label class="flex items-center gap-2 pt-1 cursor-pointer">
+            <input id="applyAllDecksChk" type="checkbox" class="accent-[var(--primary)] rounded" />
+            <span>Copiar este efecto en esta misma posición para los <strong>4 Decks</strong></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 border-t border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-xs bg-[var(--secondary)]/30">
+        <button id="clearSlotBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          Dejar libre
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="modalCancelBtn" type="button" class="px-3 py-1.5 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+            Cancelar
+          </button>
+          <button id="modalSaveBtn" type="button" class="px-4 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90">
+            Guardar Efecto
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="padmaster_sampler.js"></script>
+  <script>
+    (() => {
+      const STORAGE_KEY = 'dj_fx_panel_vdj_v4';
+      const LEGACY_STORAGE_KEY = 'dj_fx_panel_vdj_v3';
+
+      // Sound Color FX presets (Pioneer DJM-A9 / VirtualDJ 8.5 `filter_selectcolorfx`)
+      const COLOR_FX_PRESETS = [
+        { id: 'filter', label: 'Filter', leftTag: 'LPF', rightTag: 'HPF', desc: 'Izq: Pasa-Bajos · Der: Pasa-Altos' },
+        { id: 'echo', label: 'Dub Echo', leftTag: 'DUB-', rightTag: 'DUB+', desc: 'Eco rítmico con filtro estilo DJM' },
+        { id: 'noise', label: 'Noise', leftTag: 'WND-', rightTag: 'WND+', desc: 'Generador de ruido blanco barrido' },
+        { id: 'reverb', label: 'Space', leftTag: 'SPC-', rightTag: 'SPC+', desc: 'Reverb espacial para vocales y subidas' },
+        { id: 'distortion', label: 'Crush', leftTag: 'BIT-', rightTag: 'BIT+', desc: 'Bit-crusher y saturación digital' },
+        { id: 'cut', label: 'Sweep', leftTag: 'GAT-', rightTag: 'SWP+', desc: 'Recorte rítmico / barrido' },
+        { id: 'flanger', label: 'Jet', leftTag: 'JET-', rightTag: 'JET+', desc: 'Barrido metálico Flanger' },
+        { id: 'mobius', label: 'Mobius', leftTag: 'DN', rightTag: 'UP', desc: 'Subida/bajada infinita Shepard' }
+      ];
+
+      // Stem FX targets per Deck (`deck X effect_stems <stem> on/off`)
+      const STEM_TARGETS = [
+        { key: 'vocal', label: 'VOC', title: 'Aplicar efectos a la Voz (Vocal Stem)' },
+        { key: 'instru', label: 'INST', title: 'Aplicar efectos a Instrumentos / Melodía (Instru Stem)' },
+        { key: 'bass', label: 'BASS', title: 'Aplicar efectos al Bajo (Bass Stem)' },
+        { key: 'rhythm', label: 'BEAT', title: 'Aplicar efectos a la Batería / Ritmo (Rhythm Stem)' }
+      ];
+
+      // Release FX paddles per Deck (momentary spring-lever style like Pioneer RMX-1000)
+      const RELEASE_FX_ITEMS = [
+        { label: 'Echo Out', vdjName: 'Echo Out', hint: 'Congela la cola en eco y silencia la salida' },
+        { label: 'Backspin', vdjName: 'Backspin', hint: 'Giro rápido de plato hacia atrás' },
+        { label: 'Brake', vdjName: 'VinylBrake', hint: 'Frenada de motor de tornamesa con eco' },
+        { label: 'Loop Out', vdjName: 'Loop Out', hint: 'Bucle de salida progresivo' }
+      ];
+
+      // Complete built-in VirtualDJ 8.5 library with exact real parameter names from native_*.ini
+      const BASE_FX_LIBRARY = [
+        // Ecos y Espaciales
+        { category: 'Eco / Delay', name: 'Echo', vdjName: 'Echo', params: ['Strength', 'Length', 'Feedback'] },
+        { category: 'Eco / Delay', name: 'Low Cut Echo', vdjName: 'Low Cut Echo', params: ['Strength', 'Length', 'Feedback'] },
+        { category: 'Eco / Delay', name: 'Ducking Echo', vdjName: 'Ducking Echo', params: ['Feedback', 'Length', 'Color'] },
+        { category: 'Eco / Delay', name: 'Echo Out', vdjName: 'Echo Out', params: ['Feedback', 'Length', 'Color'] },
+        { category: 'Eco / Delay', name: 'Ping Pong', vdjName: 'Ping Pong', params: ['Strength', 'Length', 'Feedback'] },
+        { category: 'Eco / Delay', name: 'Delay', vdjName: 'Delay', params: ['Strength', 'Length', 'Swing'] },
+        { category: 'Eco / Delay', name: 'Rev Delay', vdjName: 'Rev Delay', params: ['Strength', 'Length', 'Swing'] },
+        { category: 'Eco / Delay', name: 'MT Delay', vdjName: 'MT Delay', params: ['Strength', 'Length', '—'] },
+        { category: 'Eco / Delay', name: 'Hold Echo', vdjName: 'Hold Echo', params: ['Strength', 'Length', 'High Pass'] },
+        { category: 'Eco / Delay', name: 'Reverb', vdjName: 'Reverb', params: ['Strength', 'Decay', 'Room Size'] },
+        { category: 'Eco / Delay', name: 'Spiral', vdjName: 'Spiral', params: ['Strength', 'Length', 'Feedback'] },
+        { category: 'Eco / Delay', name: 'Helix', vdjName: 'Helix', params: ['Strength', 'Length', 'Time'] },
+        // Rítmicos / Cortes (Ideales con HOLD ⚡)
+        { category: 'Rítmico / Hold', name: 'Loop Roll', vdjName: 'Loop Roll', params: ['Strength', 'Length', 'Duty'] },
+        { category: 'Rítmico / Hold', name: 'Loop Out', vdjName: 'Loop Out', params: ['Length', 'Mode', 'Count'] },
+        { category: 'Rítmico / Hold', name: 'Cut', vdjName: 'Cut', params: ['Strength', 'Length', 'Duty'] },
+        { category: 'Rítmico / Hold', name: 'Choppa', vdjName: 'Choppa', params: ['Strength', 'Length', 'Invert'] },
+        { category: 'Rítmico / Hold', name: 'Slicer', vdjName: 'Slicer', params: ['Step Size', 'Length', '—'] },
+        { category: 'Rítmico / Hold', name: 'Pumper', vdjName: 'Pumper', params: ['Strength', 'Length', 'Depth'] },
+        { category: 'Rítmico / Hold', name: 'Stutter Out', vdjName: 'Stutter Out', params: ['Strength', 'Pattern', 'Bars'] },
+        { category: 'Rítmico / Hold', name: 'Rider', vdjName: 'Rider', params: ['Strength', 'Length', 'Pattern'] },
+        { category: 'Rítmico / Hold', name: 'Beat Grid', vdjName: 'Beat Grid', params: ['Pattern', 'Shuffle', 'Mix'] },
+        // Transiciones / Subidas / Frenos
+        { category: 'Transición', name: 'Backspin', vdjName: 'Backspin', params: ['Strength', 'Length', '—'] },
+        { category: 'Transición', name: 'VinylBrake', vdjName: 'VinylBrake', params: ['Strength', 'Length', 'Echo'] },
+        { category: 'Transición', name: 'BrakeStart', vdjName: 'BrakeStart', params: ['Length', '—', '—'] },
+        { category: 'Transición', name: 'Beat Brake', vdjName: 'Beat Brake', params: ['Strength', 'Pattern', 'Bars'] },
+        { category: 'Transición', name: 'Mobius', vdjName: 'Mobius', params: ['Strength', 'Length', 'Echo'] },
+        { category: 'Transición', name: 'Mobius Saw', vdjName: 'Mobius Saw', params: ['Strength', 'Length', 'Echo'] },
+        { category: 'Transición', name: 'Mobius Tri', vdjName: 'Mobius Tri', params: ['Strength', 'Length', 'Echo'] },
+        { category: 'Transición', name: 'Up Echo', vdjName: 'Up Echo', params: ['Strength', 'Length', 'Feedback'] },
+        { category: 'Transición', name: 'Down Echo', vdjName: 'Down Echo', params: ['Strength', 'Length', 'Feedback'] },
+        { category: 'Transición', name: 'Pitch Echo', vdjName: 'Pitch Echo', params: ['Strength', 'Length', 'Pitch'] },
+        { category: 'Transición', name: 'Riser', vdjName: 'Riser', params: ['Strength', 'Length', 'Speed'] },
+        { category: 'Transición', name: 'Cyclone', vdjName: 'Cyclone', params: ['Strength', 'Length', 'Delay'] },
+        { category: 'Transición', name: 'Matrix', vdjName: 'Matrix', params: ['Strength', 'Length', 'Duration'] },
+        { category: 'Transición', name: 'MergeFX', vdjName: 'MergeFX', params: ['Strength', 'Slot', '—'] },
+        // Filtros y Modulación
+        { category: 'Filtro / Mod', name: 'Filter', vdjName: 'Filter', params: ['Position', 'Resonance', '—'] },
+        { category: 'Filtro / Mod', name: 'Filter LP', vdjName: 'Filter LP', params: ['Position', 'Resonance', '—'] },
+        { category: 'Filtro / Mod', name: 'Filter HP', vdjName: 'Filter HP', params: ['Position', 'Resonance', '—'] },
+        { category: 'Filtro / Mod', name: 'LFO Filter', vdjName: 'LFO Filter', params: ['Strength', 'Length', 'Resonance'] },
+        { category: 'Filtro / Mod', name: 'Noise', vdjName: 'Noise', params: ['Position', 'Wet/Dry', '—'] },
+        { category: 'Filtro / Mod', name: 'Flanger', vdjName: 'Flanger', params: ['Strength', 'Speed', 'Feedback'] },
+        { category: 'Filtro / Mod', name: 'Phaser', vdjName: 'Phaser', params: ['Strength', 'Speed', 'Feedback'] },
+        { category: 'Filtro / Mod', name: 'Enigma Jet', vdjName: 'Enigma Jet', params: ['Strength', 'Speed', '—'] },
+        { category: 'Filtro / Mod', name: 'Distortion', vdjName: 'Distortion', params: ['Strength', 'Downsample', 'Bitdepth'] },
+        { category: 'Filtro / Mod', name: 'Wahwah', vdjName: 'Wahwah', params: ['Strength', 'Speed', 'Frequency'] },
+        { category: 'Filtro / Mod', name: 'Pan', vdjName: 'Pan', params: ['Strength', 'Length', 'LFO Amp'] },
+        { category: 'Filtro / Mod', name: 'Pitch', vdjName: 'Pitch', params: ['Strength', 'Pitch', '—'] },
+        { category: 'Filtro / Mod', name: 'Pitch Down', vdjName: 'Pitch Down', params: ['Strength', 'Length', 'Tail'] },
+        { category: 'Filtro / Mod', name: 'Scale Down', vdjName: 'Scale Down', params: ['Strength', 'Length', 'Scale'] },
+        { category: 'Filtro / Mod', name: 'Recycler', vdjName: 'Recycler', params: ['Strength', 'Length', 'Resonance'] }
+      ];
+
+      let detectedVdjPlugins = [];
+      let detectedVdjCatalog = [];
+
+      const DEFAULT_GRID = [
+        [
+          { name: 'Low Cut Echo', vdjName: 'Low Cut Echo', params: ['Strength', 'Length', 'Feedback'] },
+          { name: 'Ducking Echo', vdjName: 'Ducking Echo', params: ['Feedback', 'Length', 'Color'] },
+          { name: 'Reverb', vdjName: 'Reverb', params: ['Strength', 'Decay', 'Room Size'] },
+          { name: 'Spiral', vdjName: 'Spiral', params: ['Strength', 'Length', 'Feedback'] }
+        ],
+        [
+          { name: 'Flanger', vdjName: 'Flanger', params: ['Strength', 'Speed', 'Feedback'] },
+          { name: 'Enigma Jet', vdjName: 'Enigma Jet', params: ['Strength', 'Speed', '—'] },
+          { name: 'Mobius', vdjName: 'Mobius', params: ['Strength', 'Length', 'Echo'] },
+          { name: 'Pumper', vdjName: 'Pumper', params: ['Strength', 'Length', 'Depth'] }
+        ],
+        [
+          { name: 'LFO Filter', vdjName: 'LFO Filter', params: ['Strength', 'Length', 'Resonance'] },
+          { name: 'Noise', vdjName: 'Noise', params: ['Position', 'Wet/Dry', '—'] },
+          { name: 'Wahwah', vdjName: 'Wahwah', params: ['Strength', 'Speed', 'Frequency'] },
+          { name: 'Distortion', vdjName: 'Distortion', params: ['Strength', 'Downsample', 'Bitdepth'] }
+        ],
+        [
+          { name: 'Loop Roll', vdjName: 'Loop Roll', params: ['Strength', 'Length', 'Duty'] },
+          { name: 'Cut', vdjName: 'Cut', params: ['Strength', 'Length', 'Duty'] },
+          { name: 'Choppa', vdjName: 'Choppa', params: ['Strength', 'Length', 'Invert'] },
+          { name: 'VinylBrake', vdjName: 'VinylBrake', params: ['Strength', 'Length', 'Echo'] }
+        ]
+      ];
+
+      const EQ_BANDS = [
+        { key: 'low', label: 'Bajos', vdjVerb: 'eq_low' },
+        { key: 'mid', label: 'Medios', vdjVerb: 'eq_mid' },
+        { key: 'high', label: 'Altos', vdjVerb: 'eq_high' }
+      ];
+
+      function createDefaultDeckStems() {
+        return { vocal: false, instru: false, bass: false, rhythm: false };
+      }
+
+      function createDefaultColorFx() {
+        return { effect: 'filter', knob: 0.5 };
+      }
+
+      function createInitialState() {
+        return {
+          activeView: 'sampler', // 'sampler' | 'fx' | 'split'
+          fxPerColumn: 4,
+          assignMode: false,
+          triggerMode: 'lock', // 'lock' | 'hold'
+          postFaderFx: true,
+          selectedEqDeck: 0,
+          mobileDeckFilter: 'all',
+          vdjConfig: {
+            baseUrl: 'http://127.0.0.1:8088',
+            token: '',
+            autoConnect: false
+          },
+          masterFx: {
+            vdjName: '', // '' = Master Slot 1
+            enabled: false,
+            x: 0.72,
+            y: 0.74
+          },
+          decks: Array.from({ length: 4 }, (_, dIdx) => ({
+            id: dIdx + 1,
+            name: `DECK ${dIdx + 1}`,
+            bpm: 0,
+            vu: 0,
+            musicActive: dIdx === 0 || dIdx === 3,
+            eq: { low: 0.5, mid: 0.5, high: 0.5 },
+            stems: createDefaultDeckStems(),
+            colorFx: createDefaultColorFx(),
+            activeReleaseFx: '',
+            columns: DEFAULT_GRID.map((col) =>
+              col.map((fx) => ({
+                name: fx.name,
+                vdjName: fx.vdjName,
+                params: [...fx.params],
+                active: false,
+                knobs: [0.5, 0.5, 0.5]
+              }))
+            )
+          }))
+        };
+      }
+
+      function normalizeLoadedState(parsed) {
+        const base = createInitialState();
+        if (!parsed || !Array.isArray(parsed.decks) || parsed.decks.length !== 4) return base;
+        base.activeView = ['sampler', 'fx', 'piano', 'library', 'split'].includes(parsed.activeView) ? parsed.activeView : 'fx';
+        base.fxPerColumn = parsed.fxPerColumn === 3 ? 3 : 4;
+        base.triggerMode = parsed.triggerMode === 'hold' ? 'hold' : 'lock';
+        base.postFaderFx = typeof parsed.postFaderFx === 'boolean' ? parsed.postFaderFx : true;
+        base.selectedEqDeck = Number.isInteger(parsed.selectedEqDeck) && parsed.selectedEqDeck >= 0 && parsed.selectedEqDeck < 4
+          ? parsed.selectedEqDeck
+          : 0;
+        if (parsed.vdjConfig) {
+          base.vdjConfig.baseUrl = parsed.vdjConfig.baseUrl || base.vdjConfig.baseUrl;
+          base.vdjConfig.token = parsed.vdjConfig.token || '';
+          base.vdjConfig.autoConnect = Boolean(parsed.vdjConfig.autoConnect);
+        }
+        if (parsed.masterFx) {
+          base.masterFx.vdjName = parsed.masterFx.vdjName || '';
+          base.masterFx.enabled = Boolean(parsed.masterFx.enabled);
+          base.masterFx.x = typeof parsed.masterFx.x === 'number' ? parsed.masterFx.x : 0.72;
+          base.masterFx.y = typeof parsed.masterFx.y === 'number' ? parsed.masterFx.y : 0.74;
+        }
+        base.decks = parsed.decks.map((d, dIdx) => ({
+          id: dIdx + 1,
+          name: `DECK ${dIdx + 1}`,
+          bpm: d.bpm || 0,
+          vu: 0,
+          musicActive: Boolean(d.musicActive),
+          eq: {
+            low: typeof d.eq?.low === 'number' ? d.eq.low : 0.5,
+            mid: typeof d.eq?.mid === 'number' ? d.eq.mid : 0.5,
+            high: typeof d.eq?.high === 'number' ? d.eq.high : 0.5
+          },
+          stems: {
+            vocal: Boolean(d.stems?.vocal),
+            instru: Boolean(d.stems?.instru),
+            bass: Boolean(d.stems?.bass),
+            rhythm: Boolean(d.stems?.rhythm)
+          },
+          colorFx: {
+            effect: COLOR_FX_PRESETS.some(p => p.id === d.colorFx?.effect) ? d.colorFx.effect : 'filter',
+            knob: typeof d.colorFx?.knob === 'number' ? Math.min(1, Math.max(0, d.colorFx.knob)) : 0.5
+          },
+          activeReleaseFx: '',
+          columns: DEFAULT_GRID.map((defCol, cIdx) =>
+            defCol.map((defFx, rIdx) => {
+              const savedSlot = d.columns?.[cIdx]?.[rIdx];
+              if (!savedSlot) return { ...defFx, params: [...defFx.params], active: false, knobs: [0.5, 0.5, 0.5] };
+              return {
+                name: savedSlot.name || defFx.name,
+                vdjName: savedSlot.vdjName || savedSlot.name || defFx.vdjName,
+                params: Array.isArray(savedSlot.params) && savedSlot.params.length === 3 ? savedSlot.params : [...defFx.params],
+                active: Boolean(savedSlot.active),
+                knobs: Array.isArray(savedSlot.knobs) && savedSlot.knobs.length === 3 ? savedSlot.knobs : [0.5, 0.5, 0.5]
+              };
+            })
+          )
+        }));
+        return base;
+      }
+
+      function loadLocalState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (!raw) return createInitialState();
+          return normalizeLoadedState(JSON.parse(raw));
+        } catch (_) {
+          return createInitialState();
+        }
+      }
+
+      let state = loadLocalState();
+      let bridgeAvailable = false;
+      let bridgeInfo = null;
+      let vdjConnected = false;
+      let vdjPollTimer = null;
+      let isPollingInFlight = false;
+      let isDraggingEq = false;
+      const isDraggingColorFx = [false, false, false, false];
+      let editingTarget = null;
+
+      // DOM references for fast live telemetry updates without rebuilding the grid
+      const deckDomRefs = [];
+      let eqDomRefs = {};
+
+      let saveBridgeDebounce = null;
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (_) {}
+
+        if (bridgeAvailable) {
+          clearTimeout(saveBridgeDebounce);
+          saveBridgeDebounce = setTimeout(() => {
+            fetch('/api/preset', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ preset: state })
+            }).catch(() => {});
+          }, 350);
+        }
+      }
+
+      // Inspector helper
+      const inspectorEl = document.getElementById('inspectorText');
+      const latencyEl = document.getElementById('vdjLatencyText');
+      function setInspector(text) {
+        inspectorEl.textContent = text;
+      }
+
+      function vdjQuote(name) {
+        const clean = String(name || '').replace(/"/g, '').trim();
+        return `"${clean}"`;
+      }
+
+      async function sendVdjRequest(mode, script) {
+        const baseUrl = (state.vdjConfig.baseUrl || 'http://127.0.0.1:8088').replace(/\/+$/, '');
+        const token = (state.vdjConfig.token || '').trim();
+        const t0 = performance.now();
+
+        if (bridgeAvailable) {
+          const resp = await fetch('/api/vdj', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ baseUrl, token, mode, script })
+          });
+          const data = await resp.json();
+          if (!data.ok) throw new Error(data.error || 'Error de conexión con VirtualDJ');
+          const ms = Math.round(performance.now() - t0);
+          latencyEl.textContent = `VDJ ${ms}ms`;
+          return data.result;
+        }
+
+        const params = new URLSearchParams({ script });
+        if (token) params.set('bearer', token);
+        const url = `${baseUrl}/${mode}?${params.toString()}`;
+        const resp = await fetch(url, { method: 'GET' });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const text = (await resp.text()).trim();
+        const ms = Math.round(performance.now() - t0);
+        latencyEl.textContent = `VDJ ${ms}ms`;
+        return text;
+      }
+
+      const throttleMap = new Map();
+      function sendVdjExecuteThrottled(key, script, immediate = false) {
+        setInspector(script);
+        if (!vdjConnected) return;
+
+        const existing = throttleMap.get(key);
+        if (immediate) {
+          if (existing?.timer) clearTimeout(existing.timer);
+          throttleMap.delete(key);
+          sendVdjRequest('execute', script).catch(() => {});
+          return;
+        }
+
+        const now = performance.now();
+        if (!existing || now - existing.lastSent >= 32) {
+          if (existing?.timer) clearTimeout(existing.timer);
+          throttleMap.set(key, { lastSent: now, timer: null });
+          sendVdjRequest('execute', script).catch(() => {});
+        } else {
+          if (existing.timer) clearTimeout(existing.timer);
+          const wait = 32 - (now - existing.lastSent);
+          existing.timer = setTimeout(() => {
+            throttleMap.set(key, { lastSent: performance.now(), timer: null });
+            sendVdjRequest('execute', script).catch(() => {});
+          }, wait);
+        }
+      }
+
+      // Live Telemetry Polling from VirtualDJ (4Hz) — includes play, BPM, VU, EQ, and Sound Color FX (`filter`)
+      const TELEMETRY_SCRIPT =
+        'get_text "`deck 1 play ? 1 : 0`|`deck 1 get_bpm`|`deck 1 get_vu_meter`|' +
+        '`deck 2 play ? 1 : 0`|`deck 2 get_bpm`|`deck 2 get_vu_meter`|' +
+        '`deck 3 play ? 1 : 0`|`deck 3 get_bpm`|`deck 3 get_vu_meter`|' +
+        '`deck 4 play ? 1 : 0`|`deck 4 get_bpm`|`deck 4 get_vu_meter`|' +
+        '`deck 1 eq_low`|`deck 1 eq_mid`|`deck 1 eq_high`|' +
+        '`deck 2 eq_low`|`deck 2 eq_mid`|`deck 2 eq_high`|' +
+        '`deck 3 eq_low`|`deck 3 eq_mid`|`deck 3 eq_high`|' +
+        '`deck 4 eq_low`|`deck 4 eq_mid`|`deck 4 eq_high`|' +
+        '`deck 1 filter`|`deck 2 filter`|`deck 3 filter`|`deck 4 filter`"';
+
+      async function pollVdjTelemetry() {
+        if (!vdjConnected || isPollingInFlight) return;
+        isPollingInFlight = true;
+        try {
+          const raw = await sendVdjRequest('query', TELEMETRY_SCRIPT);
+          const parts = String(raw).split('|');
+          if (parts.length >= 24) {
+            for (let d = 0; d < 4; d++) {
+              const baseIdx = d * 3;
+              const isPlaying = parts[baseIdx] === '1' || parts[baseIdx] === 'true';
+              const bpm = parseFloat(parts[baseIdx + 1]) || 0;
+              const vu = Math.min(1, Math.max(0, parseFloat(parts[baseIdx + 2]) || 0));
+
+              state.decks[d].bpm = bpm;
+              state.decks[d].vu = vu;
+              state.decks[d].musicActive = isPlaying || vu > 0.015;
+
+              if (!isDraggingEq) {
+                const eqBase = 12 + d * 3;
+                const low = parseFloat(parts[eqBase]);
+                const mid = parseFloat(parts[eqBase + 1]);
+                const high = parseFloat(parts[eqBase + 2]);
+                if (!Number.isNaN(low)) state.decks[d].eq.low = Math.min(1, Math.max(0, low));
+                if (!Number.isNaN(mid)) state.decks[d].eq.mid = Math.min(1, Math.max(0, mid));
+                if (!Number.isNaN(high)) state.decks[d].eq.high = Math.min(1, Math.max(0, high));
+              }
+
+              if (parts.length >= 28 && !isDraggingColorFx[d]) {
+                const cVal = parseFloat(parts[24 + d]);
+                if (!Number.isNaN(cVal)) {
+                  state.decks[d].colorFx.knob = Math.min(1, Math.max(0, cVal));
+                }
+              }
+            }
+            updateLiveTelemetryDOM();
+          }
+        } catch (_) {
+          stopVdjConnection('Conexión con VirtualDJ interrumpida');
+        } finally {
+          isPollingInFlight = false;
+        }
+      }
+
+      function updateLiveTelemetryDOM() {
+        state.decks.forEach((deck, dIdx) => {
+          const ref = deckDomRefs[dIdx];
+          if (!ref) return;
+          ref.card.className = `bg-[var(--card)] rounded-lg border transition-all flex flex-col overflow-hidden ${
+            deck.musicActive ? 'border-[var(--primary)] deck-active-glow' : 'border-[var(--border)]'
+          }`;
+          ref.header.className = `relative px-2 py-1.5 flex items-center justify-between gap-1 cursor-pointer border-b transition-colors overflow-hidden ${
+            deck.musicActive
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+              : 'bg-[var(--secondary)]/40 text-[var(--foreground)] border-[var(--card-border)]'
+          }`;
+          ref.led.className = `w-2.5 h-2.5 rounded-full shrink-0 ${
+            deck.musicActive ? 'bg-[var(--primary-foreground)] animate-pulse' : 'bg-[var(--muted-foreground)] opacity-40'
+          }`;
+          ref.bpmSpan.textContent = deck.bpm > 0 ? `${deck.bpm.toFixed(1)}` : (deck.musicActive ? 'PLAY' : 'IDLE');
+          ref.vuBar.style.width = `${Math.round(deck.vu * 100)}%`;
+
+          if (!isDraggingColorFx[dIdx] && ref.renderColorVisual) {
+            ref.renderColorVisual();
+          }
+        });
+
+        if (!isDraggingEq) {
+          const currentDeck = state.decks[state.selectedEqDeck];
+          EQ_BANDS.forEach(band => {
+            const fRef = eqDomRefs[band.key];
+            if (!fRef) return;
+            const val = currentDeck.eq[band.key];
+            fRef.fill.style.height = `${val * 100}%`;
+            fRef.cap.style.top = `${(1 - val) * 100}%`;
+            const db = ((val - 0.5) * 24).toFixed(1);
+            fRef.readout.textContent = (db > 0 ? `+${db}` : db) + 'dB';
+          });
+        }
+
+        state.decks.forEach((d, idx) => {
+          const dot = document.getElementById(`eqSelDot_${idx}`);
+          if (dot) dot.style.opacity = d.musicActive ? '1' : '0';
+        });
+      }
+
+      // Sync Post-Fader + Stem FX states upon connection
+      function syncProConsoleSettingsToVdj() {
+        if (!vdjConnected) return;
+        const cmds = [
+          `setting "fxProcessing" "${state.postFaderFx ? 'post-fader' : 'pre-fader'}"`
+        ];
+        state.decks.forEach((deck) => {
+          STEM_TARGETS.forEach((st) => {
+            cmds.push(`deck ${deck.id} effect_stems ${st.key} ${deck.stems[st.key] ? 'on' : 'off'}`);
+          });
+        });
+        sendVdjRequest('execute', cmds.join(' & ')).catch(() => {});
+      }
+
+      async function startVdjConnection(silent = false) {
+        try {
+          const clock = await sendVdjRequest('query', 'get_version');
+          vdjConnected = true;
+          state.vdjConfig.autoConnect = true;
+          saveState();
+          syncProConsoleSettingsToVdj();
+          if (vdjPollTimer) clearInterval(vdjPollTimer);
+          vdjPollTimer = setInterval(pollVdjTelemetry, 250);
+          pollVdjTelemetry();
+          renderToolbar();
+          setInspector(`Conectado a VirtualDJ v${clock || 'OK'} (${state.postFaderFx ? 'Post-Fader FX activo' : 'Pre-Fader FX'})`);
+          return { ok: true, version: clock };
+        } catch (err) {
+          vdjConnected = false;
+          if (vdjPollTimer) clearInterval(vdjPollTimer);
+          vdjPollTimer = null;
+          latencyEl.textContent = 'Offline';
+          renderToolbar();
+          if (!silent) {
+            setInspector(`No se pudo conectar a VirtualDJ (${err.message})`);
+          }
+          return { ok: false, error: err.message };
+        }
+      }
+
+      function stopVdjConnection(reason = 'Desconectado de VirtualDJ') {
+        vdjConnected = false;
+        state.vdjConfig.autoConnect = false;
+        if (vdjPollTimer) clearInterval(vdjPollTimer);
+        vdjPollTimer = null;
+        latencyEl.textContent = 'Offline';
+        saveState();
+        renderToolbar();
+        setInspector(reason);
+      }
+
+      async function probeLocalBridge() {
+        if (!location.protocol.startsWith('http')) {
+          updateBridgeInfoUI();
+          return;
+        }
+        try {
+          const resp = await fetch('/api/info', { cache: 'no-store' });
+          if (!resp.ok) return;
+          const info = await resp.json();
+          if (info && info.bridge) {
+            bridgeAvailable = true;
+            bridgeInfo = info;
+            detectedVdjPlugins = Array.isArray(info.plugins) ? info.plugins : [];
+            detectedVdjCatalog = Array.isArray(info.catalog) ? info.catalog : [];
+
+            const badge = document.getElementById('bridgeBadge');
+            badge.classList.remove('hidden');
+            const totalFx = detectedVdjCatalog.length || detectedVdjPlugins.length;
+            badge.textContent = totalFx > 0
+              ? `Puente VDJ · ${totalFx} FX`
+              : 'Puente VDJ activo';
+
+            const presetResp = await fetch('/api/preset', { cache: 'no-store' });
+            if (presetResp.ok) {
+              const presetData = await presetResp.json();
+              if (presetData.ok && presetData.preset) {
+                state = normalizeLoadedState(presetData.preset);
+                renderAll();
+              }
+            }
+
+            if (state.vdjConfig.autoConnect) {
+              startVdjConnection(true);
+            }
+          }
+        } catch (_) {}
+        updateBridgeInfoUI();
+      }
+
+      function updateBridgeInfoUI() {
+        const box = document.getElementById('vdjBridgeInfoBox');
+        if (!box) return;
+        if (bridgeAvailable && bridgeInfo) {
+          box.textContent = bridgeInfo.vdjDirExists
+            ? `✓ Puente activo · ${detectedVdjCatalog.length || detectedVdjPlugins.length} efectos detectados en tu VirtualDJ`
+            : `✓ Puente activo (sin CORS) · Ruta configurada: ${bridgeInfo.vdjDir}`;
+        } else {
+          box.textContent = 'Ejecuta «./lanzar_panel.sh» en tu PC para evitar bloqueos CORS y escanear automáticamente tus efectos .ini y .dll de VirtualDJ.';
+        }
+      }
+
+      // Optional Web Audio Demo Engine (for offline testing)
+      let audioCtx = null;
+      let audioTimer = null;
+      let isAudioPlaying = false;
+      let audioNodes = null;
+
+      function updateAudioParams() {
+        if (!audioCtx || !audioNodes) return;
+        const eqDeck = state.decks[state.selectedEqDeck];
+        const mapDb = (v) => (v - 0.5) * 30;
+        audioNodes.lowShelf.gain.setTargetAtTime(mapDb(eqDeck.eq.low), audioCtx.currentTime, 0.03);
+        audioNodes.midPeak.gain.setTargetAtTime(mapDb(eqDeck.eq.mid), audioCtx.currentTime, 0.03);
+        audioNodes.highShelf.gain.setTargetAtTime(mapDb(eqDeck.eq.high), audioCtx.currentTime, 0.03);
+
+        // Reflect selected deck Sound Color FX bipolar knob in offline audio demo
+        const cVal = eqDeck.colorFx.knob;
+        if (Math.abs(cVal - 0.5) > 0.03) {
+          if (cVal < 0.5) {
+            audioNodes.colorFilter.type = 'lowpass';
+            const norm = cVal / 0.5;
+            audioNodes.colorFilter.frequency.setTargetAtTime(140 + norm * norm * 16000, audioCtx.currentTime, 0.03);
+          } else {
+            audioNodes.colorFilter.type = 'highpass';
+            const norm = (cVal - 0.5) / 0.5;
+            audioNodes.colorFilter.frequency.setTargetAtTime(30 + norm * norm * 4500, audioCtx.currentTime, 0.03);
+          }
+        } else {
+          audioNodes.colorFilter.type = 'lowpass';
+          audioNodes.colorFilter.frequency.setTargetAtTime(20000, audioCtx.currentTime, 0.03);
+        }
+
+        if (state.masterFx.enabled) {
+          const cutoff = 180 * Math.pow(60, state.masterFx.x);
+          audioNodes.masterFilter.frequency.setTargetAtTime(cutoff, audioCtx.currentTime, 0.04);
+          audioNodes.delayGain.gain.setTargetAtTime(state.masterFx.y * 0.45, audioCtx.currentTime, 0.04);
+        } else {
+          audioNodes.masterFilter.frequency.setTargetAtTime(18000, audioCtx.currentTime, 0.04);
+          audioNodes.delayGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.04);
+        }
+      }
+
+      function toggleAudioDemo() {
+        if (isAudioPlaying) {
+          isAudioPlaying = false;
+          if (audioTimer) clearInterval(audioTimer);
+          audioTimer = null;
+          if (audioCtx) {
+            audioCtx.close();
+            audioCtx = null;
+            audioNodes = null;
+          }
+          renderToolbar();
+          return;
+        }
+
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+
+        const lowShelf = audioCtx.createBiquadFilter();
+        lowShelf.type = 'lowshelf';
+        lowShelf.frequency.value = 220;
+
+        const midPeak = audioCtx.createBiquadFilter();
+        midPeak.type = 'peaking';
+        midPeak.frequency.value = 1100;
+        midPeak.Q.value = 0.9;
+
+        const highShelf = audioCtx.createBiquadFilter();
+        highShelf.type = 'highshelf';
+        highShelf.frequency.value = 4200;
+
+        const colorFilter = audioCtx.createBiquadFilter();
+        colorFilter.type = 'lowpass';
+        colorFilter.frequency.value = 20000;
+        colorFilter.Q.value = 2.4;
+
+        const masterFilter = audioCtx.createBiquadFilter();
+        masterFilter.type = 'lowpass';
+        masterFilter.Q.value = 2.2;
+
+        const delay = audioCtx.createDelay(1.0);
+        delay.delayTime.value = 0.23;
+        const delayFb = audioCtx.createGain();
+        delayFb.gain.value = 0.35;
+        const delayGain = audioCtx.createGain();
+        delayGain.gain.value = 0.25;
+
+        const masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.22;
+
+        lowShelf.connect(midPeak);
+        midPeak.connect(highShelf);
+        highShelf.connect(colorFilter);
+        colorFilter.connect(masterFilter);
+        masterFilter.connect(masterGain);
+
+        masterFilter.connect(delay);
+        delay.connect(delayFb);
+        delayFb.connect(delay);
+        delay.connect(delayGain);
+        delayGain.connect(masterGain);
+
+        masterGain.connect(audioCtx.destination);
+        audioNodes = { lowShelf, midPeak, highShelf, colorFilter, masterFilter, delayGain, inNode: lowShelf };
+        updateAudioParams();
+
+        let step = 0;
+        const notes = [110, 110, 130.81, 146.83, 110, 164.81, 146.83, 130.81];
+        audioTimer = setInterval(() => {
+          if (!audioCtx) return;
+          const activeDecks = state.decks.filter(d => d.musicActive);
+          if (activeDecks.length === 0) return;
+
+          const now = audioCtx.currentTime;
+          if (step % 4 === 0) {
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.frequency.setValueAtTime(135, now);
+            osc.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+            g.gain.setValueAtTime(0.85, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            osc.connect(g);
+            g.connect(audioNodes.inNode);
+            osc.start(now);
+            osc.stop(now + 0.15);
+          }
+
+          const d0 = activeDecks[0];
+          let fxMod = 0.35;
+          for (const col of d0.columns) {
+            for (let r = 0; r < state.fxPerColumn; r++) {
+              if (col[r].active) {
+                fxMod = col[r].knobs[0];
+                break;
+              }
+            }
+          }
+
+          const osc2 = audioCtx.createOscillator();
+          osc2.type = activeDecks.length > 1 ? 'sawtooth' : 'triangle';
+          const g2 = audioCtx.createGain();
+          const f2 = audioCtx.createBiquadFilter();
+          f2.type = 'lowpass';
+          f2.frequency.setValueAtTime(350 + fxMod * 2800, now);
+
+          osc2.frequency.setValueAtTime(notes[step % notes.length] * (step % 2 === 1 ? 2 : 1), now);
+          g2.gain.setValueAtTime(0.28, now);
+          g2.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+          osc2.connect(f2);
+          f2.connect(g2);
+          g2.connect(audioNodes.inNode);
+          osc2.start(now);
+          osc2.stop(now + 0.12);
+
+          step = (step + 1) % 8;
+        }, 120);
+
+        isAudioPlaying = true;
+        renderToolbar();
+      }
+
+      // Render Toolbar
+      function renderToolbar() {
+        const vdjBtn = document.getElementById('vdjConnectBtn');
+        const vdjDot = document.getElementById('vdjStatusDot');
+        const vdjLbl = document.getElementById('vdjStatusLabel');
+
+        if (vdjConnected) {
+          vdjBtn.className = 'px-3 py-1.5 rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold flex items-center gap-1.5';
+          vdjDot.className = 'w-2.5 h-2.5 rounded-full bg-[var(--primary-foreground)] animate-pulse';
+          vdjLbl.textContent = 'VDJ Conectado';
+        } else {
+          vdjBtn.className = 'px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] font-semibold flex items-center gap-1.5 hover:opacity-90';
+          vdjDot.className = 'w-2.5 h-2.5 rounded-full bg-[var(--muted-foreground)]';
+          vdjLbl.textContent = 'Conectar VirtualDJ';
+        }
+
+        // Post-Fader FX button
+        const pfBtn = document.getElementById('postFaderBtn');
+        const pfDot = document.getElementById('postFaderDot');
+        if (state.postFaderFx) {
+          pfBtn.className = 'px-2.5 py-1.5 rounded-md border border-[var(--success)]/60 bg-[var(--success)]/15 text-[var(--foreground)] font-semibold flex items-center gap-1.5 transition-colors';
+          pfDot.className = 'w-2 h-2 rounded-full bg-[var(--success)]';
+        } else {
+          pfBtn.className = 'px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium flex items-center gap-1.5 transition-colors';
+          pfDot.className = 'w-2 h-2 rounded-full bg-[var(--muted-foreground)]';
+        }
+
+        // Trigger Mode (LOCK vs HOLD)
+        const tLock = document.getElementById('trigLockBtn');
+        const tHold = document.getElementById('trigHoldBtn');
+        const activeLockCls = 'bg-[var(--primary)] text-[var(--primary-foreground)]';
+        const activeHoldCls = 'bg-[var(--amber)] text-black font-bold';
+        const idleCls = 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+
+        tLock.className = `px-2 py-1 rounded font-medium transition-colors ${state.triggerMode === 'lock' ? activeLockCls : idleCls}`;
+        tHold.className = `px-2 py-1 rounded font-medium transition-colors ${state.triggerMode === 'hold' ? activeHoldCls : idleCls}`;
+
+        const assignBtn = document.getElementById('assignModeBtn');
+        assignBtn.className = `px-2.5 py-1.5 rounded-md border font-medium flex items-center gap-1 transition-colors ${
+          state.assignMode
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+            : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--secondary)]'
+        }`;
+        assignBtn.innerHTML = state.assignMode ? '<span>✓ Asignando FX</span>' : '<span>✎ Asignar FX</span>';
+
+        const m3 = document.getElementById('mode3Btn');
+        const m4 = document.getElementById('mode4Btn');
+        const badge = document.getElementById('fxCountBadge');
+
+        m3.className = `px-2 py-1 rounded font-medium transition-colors ${state.fxPerColumn === 3 ? activeLockCls : idleCls}`;
+        m4.className = `px-2 py-1 rounded font-medium transition-colors ${state.fxPerColumn === 4 ? activeLockCls : idleCls}`;
+        badge.textContent = `${state.fxPerColumn * 4} FX / Deck · Sampler 64-Pad`;
+
+        // View Switcher (EFECTOS / SAMPLE PAD / PIANO ROLL / BIBLIOTECA / SPLIT)
+        const tabMap = {
+          fx: document.getElementById('viewTabFx'),
+          sampler: document.getElementById('viewTabSampler'),
+          piano: document.getElementById('viewTabPiano'),
+          library: document.getElementById('viewTabLibrary'),
+          split: document.getElementById('viewTabSplit')
+        };
+        const pmSec = document.getElementById('padmasterSection');
+        const fxWrap = document.getElementById('fxConsoleWrapper');
+        const prSec = document.getElementById('pianoRollSection');
+        const libSec = document.getElementById('librarySection');
+        const curView = state.activeView || 'fx';
+
+        Object.entries(tabMap).forEach(([k, el]) => {
+          if (el) el.className = `px-2.5 py-1 rounded transition-colors ${curView === k ? activeLockCls : idleCls}`;
+        });
+
+        if (pmSec) pmSec.classList.toggle('hidden', curView !== 'sampler' && curView !== 'split');
+        if (fxWrap) fxWrap.classList.toggle('hidden', curView !== 'fx' && curView !== 'split');
+        if (prSec) prSec.classList.toggle('hidden', curView !== 'piano');
+        if (libSec) libSec.classList.toggle('hidden', curView !== 'library');
+
+        const fxTb = document.getElementById('fxToolbarControls');
+        if (fxTb) fxTb.classList.toggle('hidden', curView !== 'fx' && curView !== 'split');
+
+        const audioDot = document.getElementById('audioDot');
+        const audioLabel = document.getElementById('audioLabel');
+        if (isAudioPlaying) {
+          audioDot.className = 'w-2 h-2 rounded-full bg-[var(--success)] animate-pulse';
+          audioLabel.textContent = 'Demo ON';
+        } else {
+          audioDot.className = 'w-2 h-2 rounded-full bg-[var(--muted-foreground)]';
+          audioLabel.textContent = 'Demo';
+        }
+      }
+
+      // Mobile Deck Tabs
+      function renderMobileTabs() {
+        const container = document.getElementById('mobileDeckTabs');
+        const items = [
+          { id: 'all', label: '4 Decks' },
+          ...state.decks.map((d, idx) => ({ id: idx, label: d.name, active: d.musicActive }))
+        ];
+        container.innerHTML = '';
+        items.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const selected = state.mobileDeckFilter === item.id;
+          btn.className = `px-3 py-1 rounded-md border text-xs font-medium whitespace-nowrap flex items-center gap-1.5 ${
+            selected
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+              : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)]'
+          }`;
+          if (item.active) {
+            const dot = document.createElement('span');
+            dot.className = 'w-1.5 h-1.5 rounded-full bg-current';
+            btn.appendChild(dot);
+          }
+          const span = document.createElement('span');
+          span.textContent = item.label;
+          btn.appendChild(span);
+          btn.addEventListener('click', () => {
+            state.mobileDeckFilter = item.id;
+            renderMobileTabs();
+            renderDecks();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      // Master FX XY Pad
+      function renderMasterFx() {
+        const targetBadge = document.getElementById('masterFxTargetBadge');
+        targetBadge.textContent = state.masterFx.vdjName ? `(${state.masterFx.vdjName})` : '(Slot 1)';
+
+        const btn = document.getElementById('masterFxToggle');
+        btn.textContent = state.masterFx.enabled ? 'ON' : 'OFF';
+        btn.className = `text-xs px-2 py-0.5 rounded font-mono border transition-colors shrink-0 ${
+          state.masterFx.enabled
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+            : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
+        }`;
+
+        const cursor = document.getElementById('xyCursor');
+        cursor.style.left = `${state.masterFx.x * 100}%`;
+        cursor.style.top = `${(1 - state.masterFx.y) * 100}%`;
+        cursor.style.opacity = state.masterFx.enabled ? '1' : '0.5';
+
+        document.getElementById('xyReadoutX').textContent = `X: ${Math.round(state.masterFx.x * 100)}%`;
+        document.getElementById('xyReadoutY').textContent = `Y: ${Math.round(state.masterFx.y * 100)}%`;
+      }
+
+      function buildMasterSliderScript(x, y) {
+        const target = state.masterFx.vdjName ? vdjQuote(state.masterFx.vdjName) : '1';
+        return `master effect_slider ${target} 1 ${x.toFixed(3)} & master effect_slider ${target} 2 ${y.toFixed(3)}`;
+      }
+
+      function buildMasterToggleScript(enabled) {
+        const target = state.masterFx.vdjName ? vdjQuote(state.masterFx.vdjName) : '1';
+        return `master effect_active ${target} ${enabled ? 'on' : 'off'}`;
+      }
+
+      function bindMomentaryHold(el, onEngage, onRelease) {
+        let activeHold = false;
+        const finish = (ev) => {
+          if (!activeHold) return;
+          activeHold = false;
+          if (ev && el.hasPointerCapture?.(ev.pointerId)) {
+            try { el.releasePointerCapture(ev.pointerId); } catch (_) {}
+          }
+          onRelease();
+        };
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          activeHold = true;
+          try { el.setPointerCapture(e.pointerId); } catch (_) {}
+          onEngage();
+        });
+        el.addEventListener('pointerup', finish);
+        el.addEventListener('pointercancel', finish);
+        el.addEventListener('lostpointercapture', () => finish(null));
+      }
+
+      function initXyPad() {
+        const pad = document.getElementById('xyPad');
+        const updateFromPointer = (e, immediate = false) => {
+          const rect = pad.getBoundingClientRect();
+          const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+          const y = Math.min(1, Math.max(0, 1 - (e.clientY - rect.top) / rect.height));
+          state.masterFx.x = x;
+          state.masterFx.y = y;
+          renderMasterFx();
+          updateAudioParams();
+          sendVdjExecuteThrottled('master_xy', buildMasterSliderScript(x, y), immediate);
+        };
+
+        pad.addEventListener('pointerdown', (e) => {
+          pad.setPointerCapture(e.pointerId);
+          updateFromPointer(e, false);
+          const onMove = (ev) => updateFromPointer(ev, false);
+          const onUp = (ev) => {
+            updateFromPointer(ev, true);
+            pad.releasePointerCapture(ev.pointerId);
+            pad.removeEventListener('pointermove', onMove);
+            pad.removeEventListener('pointerup', onUp);
+            saveState();
+          };
+          pad.addEventListener('pointermove', onMove);
+          pad.addEventListener('pointerup', onUp);
+        });
+
+        pad.addEventListener('dblclick', () => {
+          state.masterFx.x = 0.5;
+          state.masterFx.y = 0.5;
+          renderMasterFx();
+          updateAudioParams();
+          saveState();
+          sendVdjExecuteThrottled('master_xy', buildMasterSliderScript(0.5, 0.5), true);
+        });
+
+        document.getElementById('masterFxToggle').addEventListener('click', () => {
+          state.masterFx.enabled = !state.masterFx.enabled;
+          renderMasterFx();
+          updateAudioParams();
+          saveState();
+          sendVdjExecuteThrottled('master_active', buildMasterToggleScript(state.masterFx.enabled), true);
+        });
+
+        const holdBtn = document.getElementById('masterFxHoldBtn');
+        bindMomentaryHold(
+          holdBtn,
+          () => {
+            state.masterFx.enabled = true;
+            holdBtn.classList.add('bg-[var(--amber)]', 'text-black');
+            renderMasterFx();
+            updateAudioParams();
+            sendVdjExecuteThrottled('master_active', buildMasterToggleScript(true), true);
+          },
+          () => {
+            state.masterFx.enabled = false;
+            holdBtn.classList.remove('bg-[var(--amber)]', 'text-black');
+            renderMasterFx();
+            updateAudioParams();
+            saveState();
+            sendVdjExecuteThrottled('master_active', buildMasterToggleScript(false), true);
+          }
+        );
+
+        document.getElementById('masterFxConfigBtn').addEventListener('click', openVdjModal);
+      }
+
+      // EQ Section (Bajos, Medios, Altos por Deck)
+      function renderEqSection() {
+        const selector = document.getElementById('eqDeckSelector');
+        const deckLabel = document.getElementById('eqDeckLabel');
+        const currentDeck = state.decks[state.selectedEqDeck];
+        deckLabel.textContent = currentDeck.name;
+
+        selector.innerHTML = '';
+        state.decks.forEach((d, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const isSel = idx === state.selectedEqDeck;
+          btn.className = `py-1 rounded font-mono text-xs border transition-colors relative ${
+            isSel
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold'
+              : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+          }`;
+          btn.textContent = `D${d.id}`;
+          const indicator = document.createElement('span');
+          indicator.id = `eqSelDot_${idx}`;
+          indicator.className = `absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full transition-opacity ${
+            isSel ? 'bg-[var(--primary-foreground)]' : 'bg-[var(--primary)]'
+          }`;
+          indicator.style.opacity = d.musicActive ? '1' : '0';
+          btn.appendChild(indicator);
+
+          btn.addEventListener('click', () => {
+            state.selectedEqDeck = idx;
+            renderEqSection();
+            renderDecks();
+            updateAudioParams();
+            setInspector(`EQ enfocado en deck ${d.id} (eq_low / eq_mid / eq_high)`);
+          });
+          selector.appendChild(btn);
+        });
+
+        const fadersWrap = document.getElementById('eqFadersContainer');
+        fadersWrap.innerHTML = '';
+        eqDomRefs = {};
+
+        EQ_BANDS.forEach(band => {
+          const val = currentDeck.eq[band.key];
+          const db = ((val - 0.5) * 24).toFixed(1);
+          const dbFormatted = (db > 0 ? `+${db}` : db) + 'dB';
+
+          const col = document.createElement('div');
+          col.className = 'flex flex-col items-center justify-between gap-1.5';
+
+          const labelTop = document.createElement('span');
+          labelTop.className = 'text-xs font-medium text-[var(--foreground)]';
+          labelTop.textContent = band.label;
+
+          const track = document.createElement('div');
+          track.className = 'relative w-9 flex-1 min-h-[170px] rounded-md bg-[var(--background)] border border-[var(--border)] flex justify-center cursor-ns-resize fader-touch';
+
+          const zeroLine = document.createElement('div');
+          zeroLine.className = 'absolute inset-x-1.5 top-1/2 h-px bg-[var(--border)] pointer-events-none';
+          track.appendChild(zeroLine);
+
+          const groove = document.createElement('div');
+          groove.className = 'w-1 h-full bg-[var(--secondary)] rounded-full pointer-events-none';
+          track.appendChild(groove);
+
+          const fill = document.createElement('div');
+          fill.className = 'absolute bottom-0 w-1 bg-[var(--primary)] rounded-full pointer-events-none';
+          fill.style.height = `${val * 100}%`;
+          track.appendChild(fill);
+
+          const cap = document.createElement('div');
+          cap.className = 'absolute left-1 right-1 h-4 -mt-2 rounded-sm bg-[var(--foreground)] text-[var(--background)] flex items-center justify-center shadow pointer-events-none';
+          cap.style.top = `${(1 - val) * 100}%`;
+          const capLine = document.createElement('div');
+          capLine.className = 'w-4 h-0.5 bg-[var(--background)]';
+          cap.appendChild(capLine);
+          track.appendChild(cap);
+
+          const readout = document.createElement('span');
+          readout.className = 'text-xs font-mono tabular-nums text-[var(--muted-foreground)]';
+          readout.textContent = dbFormatted;
+
+          eqDomRefs[band.key] = { fill, cap, readout };
+
+          const applyEqValue = (next, immediate = false) => {
+            const clamped = Math.min(1, Math.max(0, next));
+            currentDeck.eq[band.key] = clamped;
+            fill.style.height = `${clamped * 100}%`;
+            cap.style.top = `${(1 - clamped) * 100}%`;
+            const nextDb = ((clamped - 0.5) * 24).toFixed(1);
+            readout.textContent = (nextDb > 0 ? `+${nextDb}` : nextDb) + 'dB';
+            updateAudioParams();
+            sendVdjExecuteThrottled(
+              `eq_d${currentDeck.id}_${band.key}`,
+              `deck ${currentDeck.id} ${band.vdjVerb} ${clamped.toFixed(3)}`,
+              immediate
+            );
+          };
+
+          const updateFader = (clientY, immediate = false) => {
+            const rect = track.getBoundingClientRect();
+            const next = 1 - (clientY - rect.top) / rect.height;
+            applyEqValue(next, immediate);
+          };
+
+          track.addEventListener('pointerdown', (e) => {
+            isDraggingEq = true;
+            track.setPointerCapture(e.pointerId);
+            updateFader(e.clientY, false);
+            const onMove = (ev) => updateFader(ev.clientY, false);
+            const onUp = (ev) => {
+              updateFader(ev.clientY, true);
+              isDraggingEq = false;
+              track.releasePointerCapture(ev.pointerId);
+              track.removeEventListener('pointermove', onMove);
+              track.removeEventListener('pointerup', onUp);
+              saveState();
+            };
+            track.addEventListener('pointermove', onMove);
+            track.addEventListener('pointerup', onUp);
+          });
+
+          track.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const step = e.deltaY < 0 ? 0.03 : -0.03;
+            applyEqValue(currentDeck.eq[band.key] + step, true);
+            saveState();
+          }, { passive: false });
+
+          track.addEventListener('dblclick', () => {
+            applyEqValue(0.5, true);
+            saveState();
+          });
+
+          col.appendChild(labelTop);
+          col.appendChild(track);
+          col.appendChild(readout);
+          fadersWrap.appendChild(col);
+        });
+      }
+
+      // Helper for SVG arcs
+      function polarToCartesian(cx, cy, r, angleDeg) {
+        const rad = ((angleDeg - 90) * Math.PI) / 180;
+        return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+      }
+
+      // Dedicated Bipolar Sound Color FX Section per Deck (12 o'clock center detent = OFF)
+      function createDeckColorFxStrip(deck, dIdx) {
+        const wrap = document.createElement('div');
+        wrap.className = 'px-2 py-1.5 border-b border-[var(--card-border)] bg-[var(--background)]/75 flex items-center gap-2';
+
+        // Left: Bipolar 12-o'clock Knob
+        const knobCol = document.createElement('div');
+        knobCol.className = 'knob-touch flex flex-col items-center justify-center cursor-ns-resize shrink-0 w-14';
+        knobCol.title = 'Perilla Sound Color FX (12 en punto = OFF · Izquierda = variante A/LPF · Derecha = variante B/HPF · Doble clic = centrar)';
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 42 42');
+        svg.setAttribute('class', 'w-10 h-10 overflow-visible');
+
+        // 12 o'clock center detent tick mark
+        const centerTick = document.createElementNS(svgNS, 'line');
+        centerTick.setAttribute('x1', '21');
+        centerTick.setAttribute('y1', '1.5');
+        centerTick.setAttribute('x2', '21');
+        centerTick.setAttribute('y2', '5');
+        centerTick.setAttribute('stroke', 'var(--muted-foreground)');
+        centerTick.setAttribute('stroke-width', '1.6');
+        centerTick.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(centerTick);
+
+        const bgCircle = document.createElementNS(svgNS, 'circle');
+        bgCircle.setAttribute('cx', '21');
+        bgCircle.setAttribute('cy', '21');
+        bgCircle.setAttribute('r', '13.5');
+        bgCircle.setAttribute('fill', 'var(--card)');
+        bgCircle.setAttribute('stroke', 'var(--border)');
+        bgCircle.setAttribute('stroke-width', '2.2');
+        svg.appendChild(bgCircle);
+
+        const bipolarArc = document.createElementNS(svgNS, 'path');
+        bipolarArc.setAttribute('fill', 'none');
+        bipolarArc.setAttribute('stroke-width', '3');
+        bipolarArc.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(bipolarArc);
+
+        const pointer = document.createElementNS(svgNS, 'line');
+        pointer.setAttribute('x1', '21');
+        pointer.setAttribute('y1', '21');
+        pointer.setAttribute('stroke-width', '2.3');
+        pointer.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(pointer);
+
+        const readout = document.createElement('span');
+        readout.className = 'text-[10px] font-mono leading-none mt-0.5 tabular-nums';
+
+        const getPresetMeta = () => COLOR_FX_PRESETS.find(p => p.id === deck.colorFx.effect) || COLOR_FX_PRESETS[0];
+
+        const renderColorVisual = () => {
+          const v = deck.colorFx.knob;
+          const meta = getPresetMeta();
+          const currentAngle = -135 + v * 270; // 0.5 -> 0 deg (12 o'clock)
+          const pTip = polarToCartesian(21, 21, 10.8, currentAngle);
+          pointer.setAttribute('x2', pTip.x.toFixed(2));
+          pointer.setAttribute('y2', pTip.y.toFixed(2));
+
+          const dist = Math.abs(v - 0.5);
+          if (dist <= 0.015) {
+            bipolarArc.setAttribute('d', '');
+            pointer.setAttribute('stroke', 'var(--muted-foreground)');
+            readout.textContent = '12h OFF';
+            readout.className = 'text-[10px] font-mono leading-none mt-0.5 tabular-nums text-[var(--muted-foreground)]';
+          } else if (v < 0.5) {
+            // Left of 12 o'clock (counter-clockwise from 0 down to currentAngle)
+            const start = polarToCartesian(21, 21, 16.2, currentAngle);
+            const end = polarToCartesian(21, 21, 16.2, 0);
+            bipolarArc.setAttribute('d', `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A 16.2 16.2 0 0 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`);
+            bipolarArc.setAttribute('stroke', 'var(--amber)');
+            pointer.setAttribute('stroke', 'var(--amber)');
+            const pct = Math.round(((0.5 - v) / 0.5) * 100);
+            readout.textContent = `${meta.leftTag} ${pct}%`;
+            readout.className = 'text-[10px] font-mono font-semibold leading-none mt-0.5 tabular-nums text-[var(--amber)]';
+          } else {
+            // Right of 12 o'clock (clockwise from 0 up to currentAngle)
+            const start = polarToCartesian(21, 21, 16.2, 0);
+            const end = polarToCartesian(21, 21, 16.2, currentAngle);
+            bipolarArc.setAttribute('d', `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A 16.2 16.2 0 0 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`);
+            bipolarArc.setAttribute('stroke', 'var(--primary)');
+            pointer.setAttribute('stroke', 'var(--primary)');
+            const pct = Math.round(((v - 0.5) / 0.5) * 100);
+            readout.textContent = `${meta.rightTag} ${pct}%`;
+            readout.className = 'text-[10px] font-mono font-semibold leading-none mt-0.5 tabular-nums text-[var(--primary)]';
+          }
+        };
+
+        renderColorVisual();
+
+        const throttleKey = `colorfx_d${deck.id}`;
+        const setColorKnob = (rawNext, immediate = false, snapDetent = true) => {
+          let next = Math.min(1, Math.max(0, rawNext));
+          // Soft center detent at 12 o'clock just like Pioneer DJM-A9 Center Lock feel
+          if (snapDetent && Math.abs(next - 0.5) < 0.022) {
+            next = 0.5;
+          }
+          deck.colorFx.knob = next;
+          renderColorVisual();
+          if (state.selectedEqDeck === dIdx) updateAudioParams();
+          sendVdjExecuteThrottled(throttleKey, `deck ${deck.id} filter ${next.toFixed(3)}`, immediate);
+        };
+
+        knobCol.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          isDraggingColorFx[dIdx] = true;
+          knobCol.setPointerCapture(e.pointerId);
+          const startY = e.clientY;
+          const startVal = deck.colorFx.knob;
+
+          const onMove = (ev) => {
+            const delta = (startY - ev.clientY) / 130;
+            setColorKnob(startVal + delta, false, true);
+          };
+          const onUp = (ev) => {
+            setColorKnob(deck.colorFx.knob, true, true);
+            isDraggingColorFx[dIdx] = false;
+            knobCol.releasePointerCapture(ev.pointerId);
+            knobCol.removeEventListener('pointermove', onMove);
+            knobCol.removeEventListener('pointerup', onUp);
+            saveState();
+          };
+          knobCol.addEventListener('pointermove', onMove);
+          knobCol.addEventListener('pointerup', onUp);
+        });
+
+        knobCol.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const step = e.deltaY < 0 ? 0.03 : -0.03;
+          setColorKnob(deck.colorFx.knob + step, true, false);
+          saveState();
+        }, { passive: false });
+
+        knobCol.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          setColorKnob(0.5, true, false);
+          saveState();
+        });
+
+        knobCol.appendChild(svg);
+        knobCol.appendChild(readout);
+
+        // Right: Color FX Selector Buttons (6 quick buttons + title)
+        const rightBox = document.createElement('div');
+        rightBox.className = 'flex-1 min-w-0 space-y-1';
+
+        const topRow = document.createElement('div');
+        topRow.className = 'flex items-center justify-between gap-1';
+        const cTitle = document.createElement('span');
+        cTitle.className = 'text-[10px] font-bold tracking-wider uppercase text-[var(--muted-foreground)]';
+        cTitle.textContent = 'COLOR FX';
+        const centerBtn = document.createElement('button');
+        centerBtn.type = 'button';
+        centerBtn.className = 'text-[10px] font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] underline';
+        centerBtn.textContent = '12h';
+        centerBtn.title = 'Centrar perilla Sound Color FX (50% = OFF)';
+        centerBtn.addEventListener('click', () => {
+          setColorKnob(0.5, true, false);
+          saveState();
+        });
+        topRow.appendChild(cTitle);
+        topRow.appendChild(centerBtn);
+
+        const btnsGrid = document.createElement('div');
+        btnsGrid.className = 'grid grid-cols-4 gap-1';
+
+        COLOR_FX_PRESETS.forEach((preset) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          const isSel = deck.colorFx.effect === preset.id;
+          b.className = `px-1 py-0.5 rounded text-[10px] font-semibold truncate border transition-colors ${
+            isSel
+              ? 'bg-[var(--primary)]/20 text-[var(--primary)] border-[var(--primary)]'
+              : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+          }`;
+          b.textContent = preset.label;
+          b.title = `${preset.label}: ${preset.desc}`;
+          b.addEventListener('click', () => {
+            deck.colorFx.effect = preset.id;
+            saveState();
+            renderDecks();
+            sendVdjExecuteThrottled(
+              `colorfx_sel_d${deck.id}`,
+              `deck ${deck.id} filter_selectcolorfx '${preset.id}' & deck ${deck.id} filter_activate on`,
+              true
+            );
+          });
+          btnsGrid.appendChild(b);
+        });
+
+        rightBox.appendChild(topRow);
+        rightBox.appendChild(btnsGrid);
+
+        wrap.appendChild(knobCol);
+        wrap.appendChild(rightBox);
+
+        return { element: wrap, renderColorVisual };
+      }
+
+      // Stem FX Routing Bar per Deck (`ALL | VOC | INST | BASS | BEAT`)
+      function createDeckStemFxBar(deck) {
+        const bar = document.createElement('div');
+        bar.className = 'px-2 py-1 border-b border-[var(--card-border)] bg-[var(--secondary)]/30 flex items-center justify-between gap-1';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] shrink-0';
+        lbl.textContent = 'STEM FX';
+        lbl.title = 'Elige a qué Stems se aplican los efectos de este Deck (ej. solo VOC para eco en la voz sin ensuciar la base)';
+
+        const btnGroup = document.createElement('div');
+        btnGroup.className = 'grid grid-cols-5 gap-1 flex-1 max-w-[235px]';
+
+        const anyStemOn = STEM_TARGETS.some(s => deck.stems[s.key]);
+
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = `py-0.5 rounded text-[10px] font-mono font-semibold border transition-colors ${
+          !anyStemOn
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+            : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+        }`;
+        allBtn.textContent = 'ALL';
+        allBtn.title = 'Aplicar efectos a la canción completa (desactiva filtrado por Stems)';
+        allBtn.addEventListener('click', () => {
+          STEM_TARGETS.forEach(s => { deck.stems[s.key] = false; });
+          saveState();
+          renderDecks();
+          const resetCmd = STEM_TARGETS.map(s => `deck ${deck.id} effect_stems ${s.key} off`).join(' & ');
+          sendVdjExecuteThrottled(`stems_all_d${deck.id}`, resetCmd, true);
+        });
+        btnGroup.appendChild(allBtn);
+
+        STEM_TARGETS.forEach((st) => {
+          const isOn = Boolean(deck.stems[st.key]);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `py-0.5 rounded text-[10px] font-mono font-semibold border transition-colors ${
+            isOn
+              ? 'bg-[var(--violet)] text-white border-[var(--violet)]'
+              : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+          }`;
+          btn.textContent = st.label;
+          btn.title = st.title;
+          btn.addEventListener('click', () => {
+            deck.stems[st.key] = !deck.stems[st.key];
+            saveState();
+            renderDecks();
+            const syncCmd = STEM_TARGETS
+              .map(s => `deck ${deck.id} effect_stems ${s.key} ${deck.stems[s.key] ? 'on' : 'off'}`)
+              .join(' & ');
+            sendVdjExecuteThrottled(`stems_d${deck.id}`, syncCmd, true);
+          });
+          btnGroup.appendChild(btn);
+        });
+
+        bar.appendChild(lbl);
+        bar.appendChild(btnGroup);
+        return bar;
+      }
+
+      // Release FX Lever Bar per Deck (Pioneer RMX-1000 momentary spring paddle style)
+      function createDeckReleaseFxBar(deck) {
+        const bar = document.createElement('div');
+        bar.className = 'px-2 py-1 border-b border-[var(--card-border)] bg-[var(--card)] flex items-center justify-between gap-1';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'text-[10px] font-bold uppercase tracking-wider text-[var(--amber)] shrink-0';
+        lbl.textContent = 'RELEASE';
+        lbl.title = 'Palancas de salida estilo RMX-1000: mantén presionado para limpiar efectos previos y disparar salida limpia; suelta para cortar';
+
+        const grp = document.createElement('div');
+        grp.className = 'grid grid-cols-4 gap-1 flex-1 max-w-[235px]';
+
+        RELEASE_FX_ITEMS.forEach((rel) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const isLocked = deck.activeReleaseFx === rel.vdjName;
+          btn.className = `px-1 py-0.5 rounded text-[10px] font-semibold truncate border transition-colors ${
+            isLocked
+              ? 'bg-[var(--amber)] text-black border-[var(--amber)] font-bold'
+              : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--amber)]/60'
+          }`;
+          btn.textContent = rel.label;
+          btn.title = `${rel.hint} (Mantener = Palanca Momentánea · Doble clic = Fijar)`;
+
+          bindMomentaryHold(
+            btn,
+            () => {
+              // Turn off active matrix slots locally & trigger Release FX cleanly
+              deck.columns.forEach(col => col.forEach(s => { s.active = false; }));
+              deck.activeReleaseFx = rel.vdjName;
+              btn.classList.add('bg-[var(--amber)]', 'text-black', 'border-[var(--amber)]', 'hold-active-pulse');
+              sendVdjExecuteThrottled(
+                `rel_d${deck.id}`,
+                `deck ${deck.id} effect_disable_all & deck ${deck.id} effect_active ${vdjQuote(rel.vdjName)} on`,
+                true
+              );
+            },
+            () => {
+              deck.activeReleaseFx = '';
+              btn.classList.remove('bg-[var(--amber)]', 'text-black', 'border-[var(--amber)]', 'hold-active-pulse');
+              renderDecks();
+              saveState();
+              sendVdjExecuteThrottled(
+                `rel_d${deck.id}`,
+                `deck ${deck.id} effect_active ${vdjQuote(rel.vdjName)} off`,
+                true
+              );
+            }
+          );
+
+          grp.appendChild(btn);
+        });
+
+        bar.appendChild(lbl);
+        bar.appendChild(grp);
+        return bar;
+      }
+
+      // Kill all FX + center Color FX on a specific Deck
+      function killDeckAllFx(dIdx) {
+        const deck = state.decks[dIdx];
+        deck.columns.forEach(col => col.forEach(slot => { slot.active = false; }));
+        deck.colorFx.knob = 0.5;
+        deck.activeReleaseFx = '';
+        saveState();
+        renderDecks();
+        if (state.selectedEqDeck === dIdx) updateAudioParams();
+        sendVdjExecuteThrottled(
+          `kill_fx_d${deck.id}`,
+          `deck ${deck.id} effect_disable_all & deck ${deck.id} filter 0.500`,
+          true
+        );
+      }
+
+      // Rotary Knob Element ("Cada cuadro una perilla")
+      function createKnobElement(deck, fxSlot, knobIdx, colIdx, rowIdx) {
+        const cell = document.createElement('div');
+        const altShade = colIdx % 2 === 1 ? 'bg-[var(--secondary)]/55' : 'bg-[var(--background)]';
+        const isUnused = fxSlot.params[knobIdx] === '—';
+        cell.className = `knob-touch relative flex flex-col items-center justify-center p-1 border-t border-[var(--card-border)] cursor-ns-resize select-none ${altShade} ${
+          isUnused ? 'opacity-45' : ''
+        }`;
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 36 36');
+        svg.setAttribute('class', 'w-7 h-7 overflow-visible');
+
+        const bgCircle = document.createElementNS(svgNS, 'circle');
+        bgCircle.setAttribute('cx', '18');
+        bgCircle.setAttribute('cy', '18');
+        bgCircle.setAttribute('r', '12');
+        bgCircle.setAttribute('fill', 'var(--card)');
+        bgCircle.setAttribute('stroke', 'var(--border)');
+        bgCircle.setAttribute('stroke-width', '2');
+        svg.appendChild(bgCircle);
+
+        const valueArc = document.createElementNS(svgNS, 'path');
+        valueArc.setAttribute('fill', 'none');
+        valueArc.setAttribute('stroke', fxSlot.active ? 'var(--primary)' : 'var(--muted-foreground)');
+        valueArc.setAttribute('stroke-width', '2.5');
+        valueArc.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(valueArc);
+
+        const pointer = document.createElementNS(svgNS, 'line');
+        pointer.setAttribute('x1', '18');
+        pointer.setAttribute('y1', '18');
+        pointer.setAttribute('stroke', fxSlot.active ? 'var(--foreground)' : 'var(--muted-foreground)');
+        pointer.setAttribute('stroke-width', '2');
+        pointer.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(pointer);
+
+        const paramLabel = document.createElement('span');
+        paramLabel.className = 'text-[11px] leading-tight text-[var(--muted-foreground)] truncate max-w-full mt-0.5';
+        paramLabel.textContent = fxSlot.params[knobIdx] || `P${knobIdx + 1}`;
+
+        const renderKnobVisual = () => {
+          const v = fxSlot.knobs[knobIdx];
+          const startAngle = -135;
+          const currentAngle = -135 + v * 270;
+
+          const pTip = polarToCartesian(18, 18, 9.5, currentAngle);
+          pointer.setAttribute('x2', pTip.x.toFixed(2));
+          pointer.setAttribute('y2', pTip.y.toFixed(2));
+
+          if (v <= 0.01) {
+            valueArc.setAttribute('d', '');
+          } else {
+            const start = polarToCartesian(18, 18, 14.2, startAngle);
+            const end = polarToCartesian(18, 18, 14.2, currentAngle);
+            const largeArc = currentAngle - startAngle > 180 ? 1 : 0;
+            valueArc.setAttribute('d', `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A 14.2 14.2 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`);
+          }
+          valueArc.setAttribute('stroke', fxSlot.active ? 'var(--primary)' : 'var(--muted-foreground)');
+          pointer.setAttribute('stroke', fxSlot.active ? 'var(--foreground)' : 'var(--muted-foreground)');
+        };
+
+        renderKnobVisual();
+
+        const throttleKey = `knob_${deck.id}_${colIdx}_${rowIdx}_${knobIdx}`;
+        const setKnobValue = (nextVal, immediate = false) => {
+          const next = Math.min(1, Math.max(0, nextVal));
+          fxSlot.knobs[knobIdx] = next;
+          renderKnobVisual();
+          if (fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
+            sendVdjExecuteThrottled(
+              throttleKey,
+              `deck ${deck.id} effect_slider ${vdjQuote(fxSlot.vdjName)} ${knobIdx + 1} ${next.toFixed(3)}`,
+              immediate
+            );
+          }
+        };
+
+        cell.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          cell.setPointerCapture(e.pointerId);
+          const startY = e.clientY;
+          const startVal = fxSlot.knobs[knobIdx];
+
+          const onMove = (ev) => {
+            const delta = (startY - ev.clientY) / 110;
+            setKnobValue(startVal + delta, false);
+          };
+
+          const onUp = (ev) => {
+            setKnobValue(fxSlot.knobs[knobIdx], true);
+            cell.releasePointerCapture(ev.pointerId);
+            cell.removeEventListener('pointermove', onMove);
+            cell.removeEventListener('pointerup', onUp);
+            saveState();
+          };
+
+          cell.addEventListener('pointermove', onMove);
+          cell.addEventListener('pointerup', onUp);
+        });
+
+        cell.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const step = e.deltaY < 0 ? 0.04 : -0.04;
+          setKnobValue(fxSlot.knobs[knobIdx] + step, true);
+          saveState();
+        }, { passive: false });
+
+        cell.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          setKnobValue(0.5, true);
+          saveState();
+        });
+
+        cell.appendChild(svg);
+        cell.appendChild(paramLabel);
+        return cell;
+      }
+
+      // Render 4 Decks Matrix
+      function renderDecks() {
+        const grid = document.getElementById('decksGrid');
+        grid.innerHTML = '';
+        deckDomRefs.length = 0;
+
+        state.decks.forEach((deck, dIdx) => {
+          if (state.mobileDeckFilter !== 'all' && state.mobileDeckFilter !== dIdx) {
+            return;
+          }
+
+          const card = document.createElement('section');
+          card.className = `bg-[var(--card)] rounded-lg border transition-all flex flex-col overflow-hidden ${
+            deck.musicActive ? 'border-[var(--primary)] deck-active-glow' : 'border-[var(--border)]'
+          }`;
+
+          // DECK HEADER ("Se ilumina con música activa")
+          const header = document.createElement('div');
+          header.className = `relative px-2 py-1.5 flex items-center justify-between gap-1 cursor-pointer border-b transition-colors overflow-hidden ${
+            deck.musicActive
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+              : 'bg-[var(--secondary)]/40 text-[var(--foreground)] border-[var(--card-border)]'
+          }`;
+          header.title = vdjConnected
+            ? 'Clic para Play/Pause en VirtualDJ (se ilumina automáticamente con música activa)'
+            : 'Clic para simular música activa en este Deck';
+
+          const vuBar = document.createElement('div');
+          vuBar.className = 'absolute bottom-0 left-0 h-0.5 bg-current opacity-60 transition-all duration-150 pointer-events-none';
+          vuBar.style.width = `${Math.round((deck.vu || 0) * 100)}%`;
+          header.appendChild(vuBar);
+
+          const leftHdr = document.createElement('div');
+          leftHdr.className = 'flex items-center gap-1.5 min-w-0 relative z-10';
+
+          const led = document.createElement('span');
+          led.className = `w-2.5 h-2.5 rounded-full shrink-0 ${
+            deck.musicActive ? 'bg-[var(--primary-foreground)] animate-pulse' : 'bg-[var(--muted-foreground)] opacity-40'
+          }`;
+
+          const title = document.createElement('h2');
+          title.className = 'text-xs sm:text-sm font-bold tracking-wider uppercase truncate';
+          title.textContent = deck.name;
+
+          const bpmSpan = document.createElement('span');
+          bpmSpan.className = 'text-xs font-mono opacity-85 ml-0.5';
+          bpmSpan.textContent = deck.bpm > 0 ? `${deck.bpm.toFixed(1)}` : (deck.musicActive ? 'PLAY' : 'IDLE');
+
+          leftHdr.appendChild(led);
+          leftHdr.appendChild(title);
+          leftHdr.appendChild(bpmSpan);
+
+          const rightHdr = document.createElement('div');
+          rightHdr.className = 'flex items-center gap-1 relative z-10 shrink-0';
+
+          // FX OFF panic button per Deck
+          const fxOffBtn = document.createElement('button');
+          fxOffBtn.type = 'button';
+          fxOffBtn.className = 'text-[10px] px-1.5 py-0.5 rounded bg-black/25 hover:bg-black/45 border border-current/30 font-mono font-bold';
+          fxOffBtn.textContent = 'FX OFF';
+          fxOffBtn.title = `Apagar todos los efectos activos y centrar Color FX en ${deck.name}`;
+          fxOffBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            killDeckAllFx(dIdx);
+          });
+
+          const cloneBtn = document.createElement('button');
+          cloneBtn.type = 'button';
+          cloneBtn.className = 'text-[10px] px-1.5 py-0.5 rounded border border-current/30 opacity-85 hover:opacity-100 font-mono';
+          cloneBtn.textContent = 'Clonar';
+          cloneBtn.title = `Copiar plantilla de efectos de ${deck.name} a los 4 Decks`;
+          cloneBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            cloneDeckFxToAll(dIdx);
+          });
+
+          const eqQuickBtn = document.createElement('button');
+          eqQuickBtn.type = 'button';
+          eqQuickBtn.className = `text-[10px] px-1.5 py-0.5 rounded font-mono border ${
+            state.selectedEqDeck === dIdx
+              ? 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] font-bold'
+              : 'border-current/30 opacity-85 hover:opacity-100'
+          }`;
+          eqQuickBtn.textContent = 'EQ';
+          eqQuickBtn.title = `Controlar faders Bajos/Medios/Altos de ${deck.name}`;
+          eqQuickBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.selectedEqDeck = dIdx;
+            renderEqSection();
+            renderDecks();
+            updateAudioParams();
+            setInspector(`Faders EQ asignados a ${deck.name}`);
+          });
+
+          rightHdr.appendChild(fxOffBtn);
+          rightHdr.appendChild(cloneBtn);
+          rightHdr.appendChild(eqQuickBtn);
+
+          header.appendChild(leftHdr);
+          header.appendChild(rightHdr);
+
+          header.addEventListener('click', () => {
+            if (vdjConnected) {
+              sendVdjExecuteThrottled(`play_${deck.id}`, `deck ${deck.id} play_pause`, true);
+              setTimeout(pollVdjTelemetry, 80);
+            } else {
+              deck.musicActive = !deck.musicActive;
+              saveState();
+              renderDecks();
+              renderEqSection();
+              renderMobileTabs();
+              setInspector(`${deck.name}: ${deck.musicActive ? 'Música activa' : 'En espera'}`);
+            }
+          });
+
+          card.appendChild(header);
+
+          // 1. STEM FX BAR (`ALL | VOC | INST | BASS | BEAT`)
+          card.appendChild(createDeckStemFxBar(deck));
+
+          // 2. DEDICATED SOUND COLOR FX STRIP (12 o'clock knob + 8 Color buttons)
+          const colorFxStrip = createDeckColorFxStrip(deck, dIdx);
+          card.appendChild(colorFxStrip.element);
+
+          // 3. RELEASE FX PADDLES BAR (`Echo Out | Backspin | Brake | Loop Out`)
+          card.appendChild(createDeckReleaseFxBar(deck));
+
+          deckDomRefs[dIdx] = {
+            card,
+            header,
+            led,
+            bpmSpan,
+            vuBar,
+            renderColorVisual: colorFxStrip.renderColorVisual
+          };
+
+          // 4. MATRIX OF 4 COLUMNS OF EFFECTS PER DECK
+          const colsGrid = document.createElement('div');
+          colsGrid.className = 'grid grid-cols-4 divide-x divide-[var(--card-border)]';
+
+          deck.columns.forEach((colSlots, cIdx) => {
+            const colEl = document.createElement('div');
+            colEl.className = 'flex flex-col divide-y-2 divide-[var(--border)] min-w-0';
+
+            for (let rIdx = 0; rIdx < state.fxPerColumn; rIdx++) {
+              const fxSlot = colSlots[rIdx];
+              const fxBlock = document.createElement('div');
+              fxBlock.className = 'flex flex-col min-w-0';
+
+              const headerRow = document.createElement('div');
+              const baseHeaderBg = fxSlot.active
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : cIdx % 2 === 1
+                  ? 'bg-[var(--secondary)] text-[var(--foreground)]'
+                  : 'bg-[var(--card)] text-[var(--foreground)]';
+              headerRow.className = `flex items-stretch min-w-0 ${baseHeaderBg} ${
+                state.assignMode ? 'ring-1 ring-inset ring-[var(--primary)]' : ''
+              }`;
+
+              const fxToggleBtn = document.createElement('button');
+              fxToggleBtn.type = 'button';
+              fxToggleBtn.className = 'flex-1 min-w-0 px-1 py-1 text-[11px] font-semibold truncate text-left hover:opacity-85 transition-opacity';
+              fxToggleBtn.textContent = state.assignMode ? `✎ ${fxSlot.name}` : fxSlot.name;
+              fxToggleBtn.title = state.assignMode
+                ? `Cambiar efecto (${fxSlot.vdjName})`
+                : state.triggerMode === 'hold'
+                  ? `Modo HOLD: mantén presionado "${fxSlot.name}" para sonar; suelta para apagar`
+                  : `Clic = LOCK ON/OFF · Clic derecho mantenido o botón ⚡ = HOLD momentáneo (${fxSlot.vdjName})`;
+
+              const setSlotActive = (activeState) => {
+                fxSlot.active = activeState;
+                sendVdjExecuteThrottled(
+                  `fx_act_${deck.id}_${cIdx}_${rIdx}`,
+                  `deck ${deck.id} effect_active ${vdjQuote(fxSlot.vdjName)} ${activeState ? 'on' : 'off'}`,
+                  true
+                );
+              };
+
+              if (!state.assignMode && fxSlot.vdjName && fxSlot.vdjName !== 'Libre' && state.triggerMode === 'hold') {
+                // Global HOLD mode: main button acts as a spring paddle
+                bindMomentaryHold(
+                  fxToggleBtn,
+                  () => {
+                    headerRow.classList.add('bg-[var(--amber)]', 'text-black', 'hold-active-pulse');
+                    setSlotActive(true);
+                  },
+                  () => {
+                    setSlotActive(false);
+                    saveState();
+                    renderDecks();
+                  }
+                );
+              } else {
+                // Standard LOCK mode (with right-click momentary hold support)
+                fxToggleBtn.addEventListener('click', () => {
+                  if (state.assignMode || !fxSlot.vdjName || fxSlot.vdjName === 'Libre') {
+                    openFxModal(dIdx, cIdx, rIdx);
+                    return;
+                  }
+                  setSlotActive(!fxSlot.active);
+                  saveState();
+                  renderDecks();
+                });
+
+                fxToggleBtn.addEventListener('contextmenu', (e) => {
+                  e.preventDefault();
+                });
+
+                fxToggleBtn.addEventListener('pointerdown', (e) => {
+                  if (e.button !== 2 || state.assignMode || !fxSlot.vdjName || fxSlot.vdjName === 'Libre') return;
+                  e.preventDefault();
+                  fxToggleBtn.setPointerCapture(e.pointerId);
+                  headerRow.classList.add('bg-[var(--amber)]', 'text-black', 'hold-active-pulse');
+                  setSlotActive(true);
+                  const endRightHold = (ev) => {
+                    try { fxToggleBtn.releasePointerCapture(ev.pointerId); } catch (_) {}
+                    fxToggleBtn.removeEventListener('pointerup', endRightHold);
+                    fxToggleBtn.removeEventListener('pointercancel', endRightHold);
+                    setSlotActive(false);
+                    saveState();
+                    renderDecks();
+                  };
+                  fxToggleBtn.addEventListener('pointerup', endRightHold);
+                  fxToggleBtn.addEventListener('pointercancel', endRightHold);
+                });
+              }
+
+              headerRow.appendChild(fxToggleBtn);
+
+              // Dedicated Momentary Paddle Button (`⚡`) when in LOCK mode
+              if (!state.assignMode && state.triggerMode === 'lock' && fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
+                const holdPaddleBtn = document.createElement('button');
+                holdPaddleBtn.type = 'button';
+                holdPaddleBtn.className = 'px-1 py-1 text-[10px] opacity-80 hover:opacity-100 border-l border-current/15 shrink-0 text-[var(--amber)]';
+                holdPaddleBtn.textContent = '⚡';
+                holdPaddleBtn.title = `Palanca HOLD: mantén presionado para disparar "${fxSlot.name}" momentáneamente y apagar al soltar`;
+                bindMomentaryHold(
+                  holdPaddleBtn,
+                  () => {
+                    headerRow.classList.add('bg-[var(--amber)]', 'text-black', 'hold-active-pulse');
+                    setSlotActive(true);
+                  },
+                  () => {
+                    setSlotActive(false);
+                    saveState();
+                    renderDecks();
+                  }
+                );
+                headerRow.appendChild(holdPaddleBtn);
+              }
+
+              const swapBtn = document.createElement('button');
+              swapBtn.type = 'button';
+              swapBtn.className = 'px-1 py-1 text-[10px] opacity-75 hover:opacity-100 border-l border-current/15 shrink-0';
+              swapBtn.textContent = '▾';
+              swapBtn.title = 'Cambiar este efecto o editar sus 3 perillas';
+              swapBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openFxModal(dIdx, cIdx, rIdx);
+              });
+
+              headerRow.appendChild(swapBtn);
+              fxBlock.appendChild(headerRow);
+
+              for (let kIdx = 0; kIdx < 3; kIdx++) {
+                fxBlock.appendChild(createKnobElement(deck, fxSlot, kIdx, cIdx, rIdx));
+              }
+
+              colEl.appendChild(fxBlock);
+            }
+
+            colsGrid.appendChild(colEl);
+          });
+
+          card.appendChild(colsGrid);
+          grid.appendChild(card);
+        });
+      }
+
+      // Effect Customizer Modal — merges dynamic `.ini`/`.dll` catalog from Python bridge + built-in VDJ 8.5 library
+      function getCombinedFxCatalog() {
+        const merged = [];
+        const seen = new Set();
+
+        // 1. Curated built-in library first for friendly categories, enriched by real bridge controls if present
+        const bridgeMap = new Map();
+        detectedVdjCatalog.forEach(item => {
+          bridgeMap.set(item.vdjName.toLowerCase(), item);
+        });
+
+        BASE_FX_LIBRARY.forEach(item => {
+          const key = item.vdjName.toLowerCase();
+          if (seen.has(key)) return;
+          seen.add(key);
+          const fromBridge = bridgeMap.get(key);
+          merged.push({
+            category: item.category,
+            name: item.name,
+            vdjName: item.vdjName,
+            params: fromBridge?.params || item.params
+          });
+        });
+
+        // 2. All extra native_*.ini and DLL plugins discovered in user's VirtualDJ folder
+        detectedVdjCatalog.forEach(item => {
+          const key = item.vdjName.toLowerCase();
+          if (seen.has(key)) return;
+          seen.add(key);
+          merged.push({
+            category: item.category || 'Tu VirtualDJ',
+            name: item.name,
+            vdjName: item.vdjName,
+            params: item.params || ['Slider 1', 'Slider 2', 'Slider 3']
+          });
+        });
+
+        // 3. Fallback if running with older bridge returning only `plugins` string list
+        detectedVdjPlugins.forEach(pName => {
+          const key = pName.toLowerCase();
+          if (seen.has(key)) return;
+          seen.add(key);
+          merged.push({
+            category: 'Plugin DLL',
+            name: pName.slice(0, 18),
+            vdjName: pName,
+            params: ['Slider 1', 'Slider 2', 'Slider 3']
+          });
+        });
+
+        return merged;
+      }
+
+      function openFxModal(deckIdx, colIdx, rowIdx) {
+        editingTarget = { deckIdx, colIdx, rowIdx };
+        const deck = state.decks[deckIdx];
+        const slot = deck.columns[colIdx][rowIdx];
+
+        document.getElementById('modalSubtitle').textContent = `${deck.name} · Columna ${colIdx + 1} · Efecto ${rowIdx + 1}`;
+        document.getElementById('customFxName').value = slot.name === 'Libre' ? '' : slot.name;
+        document.getElementById('customVdjName').value = slot.vdjName === 'Libre' ? '' : (slot.vdjName || slot.name);
+        document.getElementById('customParam0').value = slot.params[0] || '';
+        document.getElementById('customParam1').value = slot.params[1] || '';
+        document.getElementById('customParam2').value = slot.params[2] || '';
+        document.getElementById('applyAllDecksChk').checked = false;
+        document.getElementById('presetSearchInput').value = '';
+
+        const totalCatalog = getCombinedFxCatalog().length;
+        const countBadge = document.getElementById('detectedPluginsCount');
+        countBadge.textContent = `${totalCatalog} efectos disponibles`;
+
+        renderPresetList('');
+
+        const backdrop = document.getElementById('fxModalBackdrop');
+        backdrop.classList.remove('hidden');
+        backdrop.classList.add('flex');
+        document.getElementById('presetSearchInput').focus();
+      }
+
+      function closeFxModal() {
+        editingTarget = null;
+        const backdrop = document.getElementById('fxModalBackdrop');
+        backdrop.classList.add('hidden');
+        backdrop.classList.remove('flex');
+      }
+
+      function renderPresetList(query) {
+        const container = document.getElementById('presetListGrid');
+        container.innerHTML = '';
+        const q = query.trim().toLowerCase();
+        const currentVdj = document.getElementById('customVdjName').value.trim().toLowerCase();
+
+        const catalog = getCombinedFxCatalog().filter(item =>
+          !q ||
+          item.name.toLowerCase().includes(q) ||
+          item.vdjName.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q)
+        );
+
+        catalog.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const isMatch = item.vdjName.toLowerCase() === currentVdj;
+          btn.className = `p-2 rounded-md border text-left transition-colors flex flex-col gap-0.5 ${
+            isMatch
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+              : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--secondary)]'
+          }`;
+
+          const top = document.createElement('div');
+          top.className = 'flex items-center justify-between gap-1';
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'font-semibold truncate';
+          nameSpan.textContent = item.name;
+          const catSpan = document.createElement('span');
+          catSpan.className = 'text-[10px] opacity-70 truncate shrink-0';
+          catSpan.textContent = item.category;
+          top.appendChild(nameSpan);
+          top.appendChild(catSpan);
+
+          const sub = document.createElement('div');
+          sub.className = 'text-[10px] opacity-75 font-mono truncate';
+          sub.textContent = `${item.vdjName} · [${item.params.join(', ')}]`;
+
+          btn.appendChild(top);
+          btn.appendChild(sub);
+
+          btn.addEventListener('click', () => {
+            document.getElementById('customFxName').value = item.name;
+            document.getElementById('customVdjName').value = item.vdjName;
+            document.getElementById('customParam0').value = item.params[0];
+            document.getElementById('customParam1').value = item.params[1];
+            document.getElementById('customParam2').value = item.params[2];
+            renderPresetList(document.getElementById('presetSearchInput').value);
+          });
+
+          container.appendChild(btn);
+        });
+      }
+
+      function saveFxModal(clearSlot = false) {
+        if (!editingTarget) return;
+        const { deckIdx, colIdx, rowIdx } = editingTarget;
+
+        const labelInput = document.getElementById('customFxName').value.trim();
+        const vdjInput = document.getElementById('customVdjName').value.trim();
+
+        const nameVal = clearSlot ? 'Libre' : (labelInput || vdjInput || 'Custom FX');
+        const vdjVal = clearSlot ? 'Libre' : (vdjInput || labelInput || 'Echo');
+        const p0 = clearSlot ? '—' : (document.getElementById('customParam0').value.trim() || 'Slider 1');
+        const p1 = clearSlot ? '—' : (document.getElementById('customParam1').value.trim() || 'Slider 2');
+        const p2 = clearSlot ? '—' : (document.getElementById('customParam2').value.trim() || 'Slider 3');
+        const applyAll = document.getElementById('applyAllDecksChk').checked;
+
+        const targets = applyAll ? [0, 1, 2, 3] : [deckIdx];
+        targets.forEach(dI => {
+          const slot = state.decks[dI].columns[colIdx][rowIdx];
+          if (vdjConnected && slot.active && slot.vdjName && slot.vdjName !== 'Libre') {
+            sendVdjRequest('execute', `deck ${dI + 1} effect_active ${vdjQuote(slot.vdjName)} off`).catch(() => {});
+          }
+          slot.name = nameVal;
+          slot.vdjName = vdjVal;
+          slot.params = [p0, p1, p2];
+          slot.active = false;
+        });
+
+        saveState();
+        renderDecks();
+        setInspector(`Asignado "${nameVal}" → VDJ: effect_active "${vdjVal}"`);
+        closeFxModal();
+      }
+
+      function cloneDeckFxToAll(sourceDeckIdx) {
+        const src = state.decks[sourceDeckIdx];
+        state.decks.forEach((d, idx) => {
+          if (idx === sourceDeckIdx) return;
+          d.colorFx.effect = src.colorFx.effect;
+          d.columns.forEach((col, cIdx) => {
+            col.forEach((slot, rIdx) => {
+              const srcSlot = src.columns[cIdx][rIdx];
+              slot.name = srcSlot.name;
+              slot.vdjName = srcSlot.vdjName;
+              slot.params = [...srcSlot.params];
+            });
+          });
+        });
+        saveState();
+        renderDecks();
+        setInspector(`Plantilla de efectos y Color FX de ${src.name} clonada en los 4 Decks.`);
+      }
+
+      // VirtualDJ Connection Modal
+      function openVdjModal() {
+        document.getElementById('vdjBaseUrlInput').value = state.vdjConfig.baseUrl || 'http://127.0.0.1:8088';
+        document.getElementById('vdjTokenInput').value = state.vdjConfig.token || '';
+        document.getElementById('masterFxNameInput').value = state.masterFx.vdjName || '';
+        document.getElementById('vdjTestResultBox').classList.add('hidden');
+        updateBridgeInfoUI();
+
+        const backdrop = document.getElementById('vdjModalBackdrop');
+        backdrop.classList.remove('hidden');
+        backdrop.classList.add('flex');
+      }
+
+      function closeVdjModal() {
+        const backdrop = document.getElementById('vdjModalBackdrop');
+        backdrop.classList.add('hidden');
+        backdrop.classList.remove('flex');
+      }
+
+      function applyVdjModalInputs() {
+        state.vdjConfig.baseUrl = document.getElementById('vdjBaseUrlInput').value.trim() || 'http://127.0.0.1:8088';
+        state.vdjConfig.token = document.getElementById('vdjTokenInput').value.trim();
+        state.masterFx.vdjName = document.getElementById('masterFxNameInput').value.trim();
+        renderMasterFx();
+        saveState();
+      }
+
+      // Export & Import JSON Presets
+      function exportPresetJson() {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'panel_fx_virtualdj.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        setInspector('Plantilla exportada a panel_fx_virtualdj.json');
+      }
+
+      function importPresetJson(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            state = normalizeLoadedState(parsed);
+            saveState();
+            renderAll();
+            setInspector(`Plantilla "${file.name}" importada correctamente.`);
+          } catch (_) {
+            setInspector('Error: el archivo JSON no tiene un formato válido.');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      // Wire Controls
+      document.getElementById('vdjConnectBtn').addEventListener('click', openVdjModal);
+      document.getElementById('vdjModalCloseBtn').addEventListener('click', closeVdjModal);
+      document.getElementById('vdjModalBackdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'vdjModalBackdrop') closeVdjModal();
+      });
+
+      document.getElementById('vdjTestBtn').addEventListener('click', async () => {
+        applyVdjModalInputs();
+        const box = document.getElementById('vdjTestResultBox');
+        box.classList.remove('hidden');
+        box.textContent = 'Probando conexión con VirtualDJ...';
+        const res = await startVdjConnection(false);
+        if (res.ok) {
+          box.className = 'rounded-md border border-[var(--primary)] bg-[var(--primary)]/10 p-2.5 font-mono text-xs text-[var(--foreground)]';
+          box.textContent = `✓ Conectado con éxito a VirtualDJ (versión ${res.version || 'detectada'}).`;
+        } else {
+          box.className = 'rounded-md border border-[var(--border)] bg-[var(--secondary)] p-2.5 font-mono text-xs text-[var(--foreground)]';
+          box.textContent = `✕ Sin respuesta: ${res.error}. Verifica que PanelFXBridge o Network Control esté activo en puerto 8088.`;
+        }
+      });
+
+      document.getElementById('vdjConnectConfirmBtn').addEventListener('click', async () => {
+        applyVdjModalInputs();
+        const res = await startVdjConnection(false);
+        if (res.ok) {
+          closeVdjModal();
+        } else {
+          const box = document.getElementById('vdjTestResultBox');
+          box.classList.remove('hidden');
+          box.textContent = `✕ No se pudo conectar: ${res.error}`;
+        }
+      });
+
+      document.getElementById('vdjDisconnectBtn').addEventListener('click', () => {
+        stopVdjConnection();
+        closeVdjModal();
+      });
+
+      document.getElementById('postFaderBtn').addEventListener('click', () => {
+        state.postFaderFx = !state.postFaderFx;
+        saveState();
+        renderToolbar();
+        const modeVal = state.postFaderFx ? 'post-fader' : 'pre-fader';
+        sendVdjExecuteThrottled('fx_proc', `setting "fxProcessing" "${modeVal}"`, true);
+      });
+
+      document.getElementById('trigLockBtn').addEventListener('click', () => {
+        state.triggerMode = 'lock';
+        saveState();
+        renderToolbar();
+        renderDecks();
+        setInspector('Modo LOCK: clic fija encendido/apagado · Usa ⚡ o clic derecho mantenido para disparo momentáneo (HOLD).');
+      });
+
+      document.getElementById('trigHoldBtn').addEventListener('click', () => {
+        state.triggerMode = 'hold';
+        saveState();
+        renderToolbar();
+        renderDecks();
+        setInspector('Modo HOLD (Palanca): todos los efectos se activan al mantener presionado y se apagan al soltar.');
+      });
+
+      document.getElementById('assignModeBtn').addEventListener('click', () => {
+        state.assignMode = !state.assignMode;
+        renderToolbar();
+        renderDecks();
+        setInspector(
+          state.assignMode
+            ? 'Modo Asignar FX: toca cualquier nombre de efecto para cambiarlo.'
+            : 'Modo en vivo activo.'
+        );
+      });
+
+      document.getElementById('mode3Btn').addEventListener('click', () => {
+        state.fxPerColumn = 3;
+        saveState();
+        renderToolbar();
+        renderDecks();
+      });
+
+      document.getElementById('mode4Btn').addEventListener('click', () => {
+        state.fxPerColumn = 4;
+        saveState();
+        renderToolbar();
+        renderDecks();
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', exportPresetJson);
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        importPresetJson(e.target.files?.[0]);
+        e.target.value = '';
+      });
+
+      document.getElementById('audioToggleBtn').addEventListener('click', toggleAudioDemo);
+
+      document.getElementById('eqModeToggleBtn').addEventListener('click', () => {
+        const d = state.decks[state.selectedEqDeck];
+        sendVdjExecuteThrottled(`eq_mode_d${d.id}`, `deck ${d.id} eq_mode +1`, true);
+      });
+
+      document.getElementById('eqFlatBtn').addEventListener('click', () => {
+        const d = state.decks[state.selectedEqDeck];
+        d.eq = { low: 0.5, mid: 0.5, high: 0.5 };
+        saveState();
+        renderEqSection();
+        updateAudioParams();
+        sendVdjExecuteThrottled(
+          `eq_flat_${d.id}`,
+          `deck ${d.id} eq_low 0.500 & deck ${d.id} eq_mid 0.500 & deck ${d.id} eq_high 0.500`,
+          true
+        );
+      });
+
+      document.getElementById('panicAllDecksBtn').addEventListener('click', () => {
+        state.masterFx.enabled = false;
+        state.decks.forEach((d) => {
+          d.columns.forEach(col => col.forEach(s => { s.active = false; }));
+          d.colorFx.knob = 0.5;
+          d.activeReleaseFx = '';
+        });
+        saveState();
+        renderAll();
+        updateAudioParams();
+        sendVdjExecuteThrottled(
+          'panic_all',
+          'deck 1 effect_disable_all & deck 2 effect_disable_all & deck 3 effect_disable_all & deck 4 effect_disable_all & master effect_disable_all & deck 1 filter 0.500 & deck 2 filter 0.500 & deck 3 filter 0.500 & deck 4 filter 0.500',
+          true
+        );
+      });
+
+      document.getElementById('resetAllBtn').addEventListener('click', () => {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+        } catch (_) {}
+        state = createInitialState();
+        saveState();
+        renderAll();
+        updateAudioParams();
+        setInspector('Panel reiniciado a la configuración profesional por defecto.');
+      });
+
+      document.getElementById('customFxName').addEventListener('input', (e) => {
+        const vdjField = document.getElementById('customVdjName');
+        if (!vdjField.value.trim()) {
+          vdjField.placeholder = e.target.value.trim() || 'Echo';
+        }
+      });
+
+      document.getElementById('presetSearchInput').addEventListener('input', (e) => {
+        renderPresetList(e.target.value);
+      });
+      document.getElementById('modalCloseBtn').addEventListener('click', closeFxModal);
+      document.getElementById('modalCancelBtn').addEventListener('click', closeFxModal);
+      document.getElementById('modalSaveBtn').addEventListener('click', () => saveFxModal(false));
+      document.getElementById('clearSlotBtn').addEventListener('click', () => saveFxModal(true));
+      document.getElementById('fxModalBackdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'fxModalBackdrop') closeFxModal();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (editingTarget) closeFxModal();
+          closeVdjModal();
+        }
+      });
+
+      function renderAll() {
+        renderToolbar();
+        renderMobileTabs();
+        renderMasterFx();
+        renderEqSection();
+        renderDecks();
+      }
+
+      ['sampler', 'fx', 'piano', 'library', 'split'].forEach((vKey) => {
+        const idMap = {
+          sampler: 'viewTabSampler',
+          fx: 'viewTabFx',
+          piano: 'viewTabPiano',
+          library: 'viewTabLibrary',
+          split: 'viewTabSplit'
+        };
+        const btn = document.getElementById(idMap[vKey]);
+        if (btn) {
+          btn.addEventListener('click', () => {
+            state.activeView = vKey;
+            saveState();
+            renderToolbar();
+            if (vKey === 'library') renderLibraryGrid();
+            if (vKey === 'piano') renderPianoRollGrid();
+          });
+        }
+      });
+
+      document.getElementById('viewTabConfig')?.addEventListener('click', openVdjModal);
+      document.getElementById('sideGoPianoBtn')?.addEventListener('click', () => {
+        state.activeView = 'piano'; saveState(); renderToolbar(); renderPianoRollGrid();
+      });
+      document.getElementById('sideGoSamplerBtn')?.addEventListener('click', () => {
+        state.activeView = 'sampler'; saveState(); renderToolbar();
+      });
+
+      // VOICE RECORD real (Micrófono del sistema -> PADMASTER.bank + VirtualDJ)
+      let voiceRecorder = null;
+      let voiceChunks = [];
+      let voiceStream = null;
+      document.getElementById('sideVoiceGenBtn')?.addEventListener('click', async () => {
+        const lbl = document.getElementById('sideVoiceLbl');
+        const bdg = document.getElementById('sideVoiceBadge');
+        if (vdjConnected) {
+          sendVdjExecuteThrottled('side_voice_rec', "sampler_rec 'mic'", true);
+        }
+        if (voiceRecorder && voiceRecorder.state === 'recording') {
+          voiceRecorder.stop();
+          return;
+        }
+        try {
+          voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          voiceChunks = [];
+          voiceRecorder = new MediaRecorder(voiceStream);
+          voiceRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) voiceChunks.push(ev.data); };
+          voiceRecorder.onstop = async () => {
+            voiceStream?.getTracks().forEach(t => t.stop());
+            if (lbl) lbl.textContent = '🎙 VOICE RECORD';
+            if (bdg) bdg.textContent = 'REC';
+            const blob = new Blob(voiceChunks, { type: voiceRecorder.mimeType || 'audio/webm' });
+            const fname = `VoiceRec_${Math.floor(Date.now() / 1000)}.webm`;
+            if (bridgeAvailable) {
+              const b64 = await new Promise((res) => {
+                const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(blob);
+              });
+              const up = await fetch('/api/upload-sample', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename: fname, bank: 'PADMASTER', dataBase64: b64 })
+              });
+              const upRes = await up.json();
+              if (upRes.ok) {
+                if (typeof window.initPadmasterSampler === 'function') window.initPadmasterSampler();
+                setInspector(`✓ Grabación de voz "${fname}" guardada en PADMASTER.bank.`);
+                return;
+              }
+            }
+            const u = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = u; a.download = fname; a.click();
+            URL.revokeObjectURL(u);
+          };
+          voiceRecorder.start();
+          if (lbl) lbl.textContent = '⏹ DETENER REC';
+          if (bdg) bdg.textContent = 'ON';
+          setInspector('🎙 Grabando voz desde tu micrófono... vuelve a pulsar para guardar.');
+        } catch (err) {
+          setInspector(`No se pudo acceder al micrófono (${err.message}).`);
+        }
+      });
+      document.getElementById('sideStemsSepBtn')?.addEventListener('click', () => {
+        const dId = state.decks[state.selectedEqDeck]?.id || 1;
+        sendVdjExecuteThrottled('side_stems_sep', `deck ${dId} eq_mode "Stems"`, true);
+      });
+
+      // VOL MASTER & MASTER BPM (- 125 +)
+      let masterBpmVal = 125.0;
+      document.getElementById('masterVolSlider')?.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value) || 0;
+        document.getElementById('masterVolReadout').textContent = `${Math.round(v * 100)}%`;
+        sendVdjExecuteThrottled('master_vol', `master_volume ${v.toFixed(3)}`);
+      });
+      document.getElementById('masterBpmMinusBtn')?.addEventListener('click', () => {
+        masterBpmVal = Math.max(60, masterBpmVal - 1);
+        document.getElementById('masterBpmReadout').textContent = masterBpmVal.toFixed(1);
+        sendVdjExecuteThrottled('master_bpm_m', `master_bpm -1`, true);
+      });
+      document.getElementById('masterBpmPlusBtn')?.addEventListener('click', () => {
+        masterBpmVal = Math.min(200, masterBpmVal + 1);
+        document.getElementById('masterBpmReadout').textContent = masterBpmVal.toFixed(1);
+        sendVdjExecuteThrottled('master_bpm_p', `master_bpm +1`, true);
+      });
+
+      // SAMPLE 3x3 en columna derecha
+      function renderMiniSample3x3() {
+        const grid = document.getElementById('miniSample3x3Grid');
+        if (!grid) return;
+        grid.innerHTML = '';
+        for (let i = 0; i < 9; i++) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'py-1.5 rounded bg-[var(--secondary)] hover:bg-[var(--primary)] hover:text-white text-[10px] font-mono font-bold border border-[var(--border)] transition-colors';
+          b.textContent = `S${i + 1}`;
+          b.title = `Disparar Sample ${i + 1} en VirtualDJ`;
+          b.addEventListener('click', () => {
+            sendVdjExecuteThrottled(`mini_s_${i}`, `sampler_pad ${i + 1}`, true);
+          });
+          grid.appendChild(b);
+        }
+      }
+      renderMiniSample3x3();
+
+      // PIANO ROLL & SYNTH STUDIO (Teclado + 6 Sintetizadores + 16 pasos)
+      const PR_BASE_NOTES = [
+        { label: 'C', semi: 0, black: false }, { label: 'C#', semi: 1, black: true },
+        { label: 'D', semi: 2, black: false }, { label: 'D#', semi: 3, black: true },
+        { label: 'E', semi: 4, black: false }, { label: 'F', semi: 5, black: false },
+        { label: 'F#', semi: 6, black: true }, { label: 'G', semi: 7, black: false },
+        { label: 'G#', semi: 8, black: true }, { label: 'A', semi: 9, black: false },
+        { label: 'A#', semi: 10, black: true }, { label: 'B', semi: 11, black: false },
+        { label: 'C+', semi: 12, black: false }
+      ];
+      const PR_NOTES = [
+        { label: 'C5', freq: 523.25 }, { label: 'B4', freq: 493.88 },
+        { label: 'A4', freq: 440.00 }, { label: 'G4', freq: 392.00 },
+        { label: 'F4', freq: 349.23 }, { label: 'E4', freq: 329.63 },
+        { label: 'D4', freq: 293.66 }, { label: 'C4', freq: 261.63 }
+      ];
+      const prPattern = Array.from({ length: 8 }, () => Array(16).fill(false));
+      let prTimer = null;
+      let prStep = 0;
+      let prOctave = 4;
+      let prAudioCtx = null;
+
+      function playPrTone(freq) {
+        if (!prAudioCtx) prAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (prAudioCtx.state === 'suspended') prAudioCtx.resume().catch(() => {});
+        const now = prAudioCtx.currentTime;
+        const synth = document.getElementById('prSynthType')?.value || 'piano';
+
+        const osc = prAudioCtx.createOscillator();
+        const filt = prAudioCtx.createBiquadFilter();
+        const g = prAudioCtx.createGain();
+
+        let dur = 0.25;
+        if (synth === 'piano') {
+          osc.type = 'triangle'; filt.type = 'lowpass'; filt.frequency.setValueAtTime(2600, now);
+          g.gain.setValueAtTime(0.28, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.42); dur = 0.45;
+        } else if (synth === 'saw') {
+          osc.type = 'sawtooth'; filt.type = 'lowpass'; filt.frequency.setValueAtTime(3800, now);
+          g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.28); dur = 0.3;
+        } else if (synth === 'bass808') {
+          osc.type = 'sine'; filt.type = 'lowpass'; filt.frequency.setValueAtTime(320, now);
+          osc.frequency.setValueAtTime(freq * 0.5, now);
+          g.gain.setValueAtTime(0.45, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.55); dur = 0.58;
+        } else if (synth === 'pluck') {
+          osc.type = 'square'; filt.type = 'lowpass'; filt.frequency.setValueAtTime(4200, now);
+          filt.frequency.exponentialRampToValueAtTime(280, now + 0.16);
+          g.gain.setValueAtTime(0.2, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.18); dur = 0.2;
+        } else if (synth === 'acid') {
+          osc.type = 'sawtooth'; filt.type = 'lowpass'; filt.Q.value = 11;
+          filt.frequency.setValueAtTime(2600, now); filt.frequency.exponentialRampToValueAtTime(220, now + 0.2);
+          g.gain.setValueAtTime(0.22, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.22); dur = 0.24;
+        } else {
+          osc.type = 'triangle'; filt.type = 'lowpass'; filt.frequency.setValueAtTime(1400, now);
+          g.gain.setValueAtTime(0.01, now); g.gain.linearRampToValueAtTime(0.22, now + 0.12);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.75); dur = 0.78;
+        }
+
+        if (synth !== 'bass808') osc.frequency.setValueAtTime(freq, now);
+        osc.connect(filt); filt.connect(g); g.connect(prAudioCtx.destination);
+        osc.start(now); osc.stop(now + dur);
+      }
+
+      function renderPianoKeyboard() {
+        const kb = document.getElementById('pianoKeyboardRow');
+        if (!kb) return;
+        kb.innerHTML = '';
+        PR_BASE_NOTES.forEach((n) => {
+          const freq = 261.63 * Math.pow(2, (prOctave - 4) + n.semi / 12);
+          const keyBtn = document.createElement('button');
+          keyBtn.type = 'button';
+          keyBtn.className = n.black
+            ? 'flex-1 bg-slate-900 hover:bg-sky-600 text-slate-200 border border-slate-700 rounded-b-md text-[10px] font-mono font-bold flex items-end justify-center pb-1.5 -mx-1 z-10 h-14'
+            : 'flex-1 bg-slate-100 hover:bg-sky-200 text-slate-900 border border-slate-400 rounded-b-md text-[11px] font-mono font-black flex items-end justify-center pb-1.5 h-full';
+          keyBtn.textContent = `${n.label}${prOctave}`;
+          keyBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); playPrTone(freq); });
+          kb.appendChild(keyBtn);
+        });
+      }
+
+      document.getElementById('prOctMinusBtn')?.addEventListener('click', () => {
+        prOctave = Math.max(2, prOctave - 1);
+        document.getElementById('prOctLabel').textContent = `OCT ${prOctave}`;
+        renderPianoKeyboard();
+      });
+      document.getElementById('prOctPlusBtn')?.addEventListener('click', () => {
+        prOctave = Math.min(6, prOctave + 1);
+        document.getElementById('prOctLabel').textContent = `OCT ${prOctave}`;
+        renderPianoKeyboard();
+      });
+
+      function renderPianoRollGrid() {
+        renderPianoKeyboard();
+        const box = document.getElementById('pianoRollGrid');
+        if (!box) return;
+        box.innerHTML = '';
+        PR_NOTES.forEach((note, r) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-1';
+          const lbl = document.createElement('button');
+          lbl.type = 'button';
+          lbl.className = 'w-10 py-1.5 rounded bg-[var(--secondary)] text-[11px] font-mono font-bold shrink-0';
+          lbl.textContent = note.label;
+          lbl.addEventListener('click', () => playPrTone(note.freq));
+          row.appendChild(lbl);
+          for (let c = 0; c < 16; c++) {
+            const cell = document.createElement('button');
+            cell.type = 'button';
+            cell.className = `flex-1 min-w-[26px] h-7 rounded border text-[10px] font-mono transition-colors ${
+              prPattern[r][c] ? 'bg-sky-500 border-sky-300' : (c % 4 === 0 ? 'bg-[var(--secondary)]/50 border-[var(--border)]' : 'bg-[var(--background)] border-[var(--border)]')
+            }`;
+            cell.addEventListener('click', () => {
+              prPattern[r][c] = !prPattern[r][c];
+              if (prPattern[r][c]) playPrTone(note.freq);
+              renderPianoRollGrid();
+            });
+            row.appendChild(cell);
+          }
+          box.appendChild(row);
+        });
+      }
+
+      document.getElementById('prPlayToggleBtn')?.addEventListener('click', (e) => {
+        if (prTimer) {
+          clearInterval(prTimer); prTimer = null;
+          e.currentTarget.textContent = '▶ Play Loop';
+          return;
+        }
+        e.currentTarget.textContent = '⏹ Stop Loop';
+        prStep = 0;
+        prTimer = setInterval(() => {
+          PR_NOTES.forEach((n, r) => { if (prPattern[r][prStep]) playPrTone(n.freq); });
+          prStep = (prStep + 1) % 16;
+        }, Math.max(80, (60000 / masterBpmVal) / 4));
+      });
+      document.getElementById('prClearBtn')?.addEventListener('click', () => {
+        prPattern.forEach(r => r.fill(false));
+        renderPianoRollGrid();
+      });
+
+      // Renderizar patrón del Piano Roll a WAV estéreo real y exportar a Sample Pad / VDJ / Biblioteca
+      function encodeWavFromAudioBuffer(buffer) {
+        const numCh = buffer.numberOfChannels;
+        const sr = buffer.sampleRate;
+        const len = buffer.length;
+        const bytesPerSample = 2;
+        const dataSize = len * numCh * bytesPerSample;
+        const ab = new ArrayBuffer(44 + dataSize);
+        const view = new DataView(ab);
+        const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+        writeStr(0, 'RIFF'); view.setUint32(4, 36 + dataSize, true); writeStr(8, 'WAVE');
+        writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+        view.setUint16(22, numCh, true); view.setUint32(24, sr, true);
+        view.setUint32(28, sr * numCh * bytesPerSample, true); view.setUint16(32, numCh * bytesPerSample, true);
+        view.setUint16(34, 16, true); writeStr(36, 'data'); view.setUint32(40, dataSize, true);
+        let offset = 44;
+        for (let i = 0; i < len; i++) {
+          for (let ch = 0; ch < numCh; ch++) {
+            const s = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
+            view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            offset += 2;
+          }
+        }
+        return new Blob([ab], { type: 'audio/wav' });
+      }
+
+      async function renderPianoRollToWavBlob() {
+        const stepSec = Math.max(0.08, (60 / masterBpmVal) / 4);
+        const totalSec = stepSec * 16 + 0.35;
+        const sr = 44100;
+        const offCtx = new OfflineAudioContext(2, Math.ceil(totalSec * sr), sr);
+        const synth = document.getElementById('prSynthType')?.value || 'piano';
+
+        for (let step = 0; step < 16; step++) {
+          const t0 = step * stepSec;
+          PR_NOTES.forEach((n, r) => {
+            if (!prPattern[r][step]) return;
+            const osc = offCtx.createOscillator();
+            const g = offCtx.createGain();
+            osc.type = synth === 'saw' || synth === 'acid' ? 'sawtooth' : (synth === 'pluck' ? 'square' : 'triangle');
+            osc.frequency.setValueAtTime(synth === 'bass808' ? n.freq * 0.5 : n.freq, t0);
+            g.gain.setValueAtTime(0.24, t0);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + stepSec * 1.4);
+            osc.connect(g); g.connect(offCtx.destination);
+            osc.start(t0); osc.stop(t0 + stepSec * 1.5);
+          });
+        }
+        const rendered = await offCtx.startRendering();
+        return encodeWavFromAudioBuffer(rendered);
+      }
+
+      async function exportPianoRollTarget(target) {
+        const hasNotes = prPattern.some(row => row.some(Boolean));
+        if (!hasNotes) {
+          setInspector('Piano Roll vacío: marca al menos una nota en la cuadrícula antes de exportar.');
+          return;
+        }
+        const synth = document.getElementById('prSynthType')?.value || 'piano';
+        const fname = `PianoRoll_${synth}_${Math.round(masterBpmVal)}bpm.wav`;
+        const blob = await renderPianoRollToWavBlob();
+
+        if (bridgeAvailable) {
+          const b64 = await new Promise((resolve) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result));
+            r.readAsDataURL(blob);
+          });
+          const resp = await fetch('/api/upload-sample', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: fname, bank: 'PADMASTER', dataBase64: b64 })
+          });
+          const res = await resp.json();
+          if (res.ok) {
+            if (typeof window.initPadmasterSampler === 'function') window.initPadmasterSampler();
+            if (target === 'sampler') {
+              state.activeView = 'sampler'; saveState(); renderToolbar();
+              setInspector(`✓ Pista "${fname}" guardada en PADMASTER.bank y cargada en el Sample Pad.`);
+            } else if (target === 'vdj') {
+              sendVdjExecuteThrottled('pr_to_vdj', `sampler_bank "PADMASTER" & sampler_pad 1`, true);
+              setInspector(`✓ Pista "${fname}" enviada a VirtualDJ (Banco PADMASTER).`);
+            } else {
+              state.activeView = 'library'; saveState(); renderToolbar(); renderLibraryGrid();
+              setInspector(`✓ Pista "${fname}" guardada en tu Biblioteca.`);
+            }
+            return;
+          }
+        }
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = fname; a.click();
+        URL.revokeObjectURL(url);
+        setInspector(`✓ Descargada pista "${fname}".`);
+      }
+
+      document.getElementById('prExportSampleBtn')?.addEventListener('click', () => exportPianoRollTarget('sampler'));
+      document.getElementById('prExportVdjBtn')?.addEventListener('click', () => exportPianoRollTarget('vdj'));
+      document.getElementById('prExportLibBtn')?.addEventListener('click', () => exportPianoRollTarget('library'));
+
+      // BIBLIOTECA
+      async function renderLibraryGrid() {
+        const box = document.getElementById('libraryContentGrid');
+        if (!box) return;
+        const q = (document.getElementById('libSearchInput')?.value || '').trim().toLowerCase();
+        let items = [];
+        try {
+          const r = await fetch('/api/samples', { cache: 'no-store' });
+          if (r.ok) {
+            const d = await r.json();
+            (d.stems || []).forEach(s => items.push({ title: s.name, tag: `STEM · ${s.bank}` }));
+            (d.samples || []).forEach(s => items.push({ title: s.name, tag: `${s.bank} · .${s.ext}` }));
+          }
+        } catch (_) {}
+        const filtered = items.filter(i => !q || i.title.toLowerCase().includes(q) || i.tag.toLowerCase().includes(q));
+        box.innerHTML = filtered.slice(0, 120).map(i => `
+          <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">
+            <div class="font-bold truncate text-[var(--foreground)]">${i.title}</div>
+            <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate">${i.tag}</div>
+          </div>
+        `).join('') || '<div class="col-span-4 text-center text-[var(--muted-foreground)] py-6">Sin elementos coincidentes</div>';
+      }
+      document.getElementById('libSearchInput')?.addEventListener('input', renderLibraryGrid);
+
+      window.PADMASTER_BRIDGE = {
+        sendVdjRequest,
+        sendVdjExecuteThrottled,
+        isVdjConnected: () => vdjConnected,
+        isBridgeAvailable: () => bridgeAvailable,
+        setInspector,
+        getMasterBpm: () => {
+          const playing = state.decks.find(d => d.musicActive && d.bpm > 40) || state.decks.find(d => d.bpm > 40);
+          return playing ? playing.bpm : 0;
+        }
+      };
+
+      initXyPad();
+      renderAll();
+      if (typeof window.initPadmasterSampler === 'function') {
+        window.initPadmasterSampler();
+      }
+      probeLocalBridge();
+    })();
+  </script>
+</body>
+</html>
