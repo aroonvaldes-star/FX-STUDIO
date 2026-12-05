@@ -1333,6 +1333,116 @@
           boxHdr.appendChild(unitTag);
           box.appendChild(boxHdr);
 
+          if (isVol) {
+            // 4 Faders verticales de volumen (D1, D2, D3, D4) estilo mixer DJ
+            const fadersRow = document.createElement('div');
+            fadersRow.className = 'grid grid-cols-4 gap-1.5 pt-1';
+
+            state.decks.forEach((deck, dIdx) => {
+              const col = document.createElement('div');
+              col.className = 'flex flex-col items-center gap-1 select-none';
+
+              const deckTag = document.createElement('span');
+              deckTag.className = `text-[10px] font-mono font-bold leading-none ${
+                deck.musicActive ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'
+              }`;
+              deckTag.textContent = `D${deck.id}`;
+
+              const track = document.createElement('div');
+              track.className = 'relative w-7 h-36 rounded-md bg-[var(--background)] border border-[var(--border)] flex justify-center cursor-ns-resize fader-touch';
+              track.title = `${deck.name} Volumen (level): arrastra o usa rueda del ratón (2×clic = 100%)`;
+
+              const groove = document.createElement('div');
+              groove.className = 'w-1 h-full bg-[var(--secondary)] rounded-full pointer-events-none';
+              track.appendChild(groove);
+
+              const fill = document.createElement('div');
+              fill.className = 'absolute bottom-0 w-1.5 bg-emerald-500 rounded-full pointer-events-none';
+              track.appendChild(fill);
+
+              const cap = document.createElement('div');
+              cap.className = 'absolute left-0.5 right-0.5 h-4 -mt-2 rounded-sm bg-[var(--foreground)] border border-emerald-400/70 flex items-center justify-center shadow pointer-events-none';
+              const capLine = document.createElement('div');
+              capLine.className = 'w-3.5 h-0.5 bg-[var(--background)]';
+              cap.appendChild(capLine);
+              track.appendChild(cap);
+
+              const readout = document.createElement('span');
+              readout.className = 'text-[10px] font-mono font-bold leading-none tabular-nums text-emerald-400';
+
+              const renderVisual = () => {
+                deckTag.className = `text-[10px] font-mono font-bold leading-none ${
+                  deck.musicActive ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'
+                }`;
+                const v = typeof deck.eq.level === 'number' ? deck.eq.level : 1.0;
+                fill.style.height = `${v * 100}%`;
+                cap.style.top = `${(1 - v) * 100}%`;
+                readout.textContent = `${Math.round(v * 100)}%`;
+              };
+
+              renderVisual();
+              eqDomRefs[`${dIdx}_${band.key}`] = { renderVisual };
+
+              const applyVol = (next, immediate = false) => {
+                const clamped = Math.min(1, Math.max(0, next));
+                deck.eq.level = clamped;
+                renderVisual();
+                if (state.selectedEqDeck === dIdx) updateAudioParams();
+                sendVdjExecuteThrottled(
+                  `eq_d${deck.id}_level`,
+                  `deck ${deck.id} level ${clamped.toFixed(3)}`,
+                  immediate
+                );
+              };
+
+              const updateFromPointer = (clientY, immediate = false) => {
+                const rect = track.getBoundingClientRect();
+                const next = 1 - (clientY - rect.top) / rect.height;
+                applyVol(next, immediate);
+              };
+
+              track.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                isDraggingEq = true;
+                track.setPointerCapture(e.pointerId);
+                updateFromPointer(e.clientY, false);
+                const onMove = (ev) => updateFromPointer(ev.clientY, false);
+                const onUp = (ev) => {
+                  updateFromPointer(ev.clientY, true);
+                  isDraggingEq = false;
+                  try { track.releasePointerCapture(ev.pointerId); } catch (_) {}
+                  track.removeEventListener('pointermove', onMove);
+                  track.removeEventListener('pointerup', onUp);
+                  saveState();
+                };
+                track.addEventListener('pointermove', onMove);
+                track.addEventListener('pointerup', onUp);
+              });
+
+              track.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const cur = typeof deck.eq.level === 'number' ? deck.eq.level : 1.0;
+                applyVol(cur + (e.deltaY < 0 ? 0.04 : -0.04), true);
+                saveState();
+              }, { passive: false });
+
+              track.addEventListener('dblclick', (e) => {
+                e.stopPropagation();
+                applyVol(1.0, true);
+                saveState();
+              });
+
+              col.appendChild(deckTag);
+              col.appendChild(track);
+              col.appendChild(readout);
+              fadersRow.appendChild(col);
+            });
+
+            box.appendChild(fadersRow);
+            knobsWrap.appendChild(box);
+            return;
+          }
+
           const grid4 = document.createElement('div');
           grid4.className = 'grid grid-cols-2 gap-1.5';
 
