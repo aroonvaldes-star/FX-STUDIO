@@ -15,13 +15,17 @@ Funciones:
 from __future__ import annotations
 
 import argparse
+import array
 import base64
 import hashlib
 import json
+import math
 import mimetypes
 import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -32,24 +36,69 @@ import urllib.parse
 import urllib.request
 import webbrowser
 import zipfile
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-SSD_VDJ_DIR = Path("/home/aroonvaldes/.wine/drive_c/users/aroonvaldes/AppData/Local/VirtualDJ")
-USB_VDJ_DIR = Path("/run/media/aroonvaldes/ARCHIVOS/APPS_WINDOWS/Wine_AppData/VirtualDJ")
-DEFAULT_VDJ_DIR = str(SSD_VDJ_DIR if SSD_VDJ_DIR.is_dir() else USB_VDJ_DIR)
+def _detect_default_vdj_dir() -> str:
+    if sys.platform == "win32":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        candidates = [
+            Path(local_app) / "VirtualDJ" if local_app else None,
+            Path.home() / "Documents" / "VirtualDJ",
+            Path.home() / "Documentos" / "VirtualDJ",
+        ]
+        for c in candidates:
+            if c and c.is_dir():
+                return str(c)
+        return str(Path(local_app) / "VirtualDJ") if local_app else str(Path.home() / "Documents" / "VirtualDJ")
+
+    user = os.environ.get("USER") or Path.home().name
+    candidates = [
+        Path.home() / ".wine" / "drive_c" / "users" / user / "AppData" / "Local" / "VirtualDJ",
+        Path("/home/aroonvaldes/.wine/drive_c/users/aroonvaldes/AppData/Local/VirtualDJ"),
+        Path("/run/media/aroonvaldes/ARCHIVOS/APPS_WINDOWS/Wine_AppData/VirtualDJ"),
+    ]
+    for c in candidates:
+        if c.is_dir():
+            return str(c)
+    return str(candidates[0])
+
+
+DEFAULT_VDJ_DIR = _detect_default_vdj_dir()
 DEFAULT_PANEL_PORT = 8765
 DEFAULT_VDJ_URL = "http://127.0.0.1:8088"
 
-EXTRA_SAMPLES_DIR = Path("/home/aroonvaldes/Escritorio/drumps samples")
+EXTRA_SAMPLES_DIR = Path.home() / ("Desktop" if sys.platform == "win32" else "Escritorio") / "drumps samples"
 MUSICA_DIRS = [
-    Path("/home/aroonvaldes/Música/VDJ"),
-    Path("/home/aroonvaldes/Música"),
+    p for p in (
+        Path.home() / "Música" / "VDJ",
+        Path.home() / "Música",
+        Path.home() / "Music" / "VDJ",
+        Path.home() / "Music",
+    )
+    if p.is_dir()
 ]
 STEM_CACHE_DIR = Path(tempfile.gettempdir()) / "padmaster_vdjstems_cache"
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 HTML_FILE = SCRIPT_DIR / "panel_efectos_dj.html"
+PHONE_HTML_FILE = SCRIPT_DIR / "phone_live.html"
+
+PHONE_MIDI_LOCK = threading.Lock()
+PHONE_MIDI_EVENTS: deque[dict] = deque(maxlen=256)
+PHONE_MIDI_SEQ = 0
+
+
+def _get_lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
 
 AUDIO_EXTENSIONS = {".wav", ".mp3", ".ogg", ".opus", ".flac", ".m4a", ".aac", ".vdjsample"}
 STEM_CONTAINER_EXTENSIONS = {".vdjstems", ".mka"}
@@ -550,6 +599,327 @@ def _resolve_safe_path(root: Path, rel: str) -> Path | None:
     return None
 
 
+def get_active_pulse_monitor() -> str:
+    """Detecta la fuente .monitor activa de PipeWire/PulseAudio para grabar el Master real."""
+    try:
+        out = subprocess.check_output(["pactl", "list", "short", "sources"], text=True, timeout=2)
+        running = []
+        monitors = []
+        for line in out.splitlines():
+            cols = line.split("\t")
+            if len(cols) >= 2 and ".monitor" in cols[1]:
+                monitors.append(cols[1])
+                if "RUNNING" in line:
+                    running.append(cols[1])
+        if running:
+            return running[0]
+        def_sink = subprocess.check_output(["pactl", "get-default-sink"], text=True, timeout=2).strip()
+        if def_sink:
+            return f"{def_sink}.monitor"
+        if monitors:
+            return monitors[0]
+    except Exception:
+        pass
+    return "default"
+
+
+class MasterRecorderState:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.proc: subprocess.Popen | None = None
+        self.filepath: Path | None = None
+        self.started_at: float = 0.0
+        self.source_name: str = ""
+
+    def start(self, vdj_dir: Path) -> dict:
+        with self.lock:
+            if self.proc and self.proc.poll() is None:
+                return {"ok": True, "alreadyRecording": True, "filename": self.filepath.name if self.filepath else ""}
+            sampler_root = vdj_dir / "Sampler"
+            bank_dir = sampler_root / "PADMASTER.bank"
+            bank_dir.mkdir(parents=True, exist_ok=True)
+            ts = time.strftime("%H%M%S")
+            dest = bank_dir / f"MasterRec_{ts}.wav"
+            mon = get_active_pulse_monitor()
+            ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+            cmd = [
+                ffmpeg_bin, "-v", "error", "-y",
+                "-f", "pulse", "-i", mon,
+                "-ac", "2", "-ar", "44100", "-acodec", "pcm_s16le",
+                "-f", "wav", str(dest),
+            ]
+            self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.filepath = dest
+            self.started_at = time.time()
+            self.source_name = mon
+            return {"ok": True, "recording": True, "filename": dest.name, "monitor": mon}
+
+    def status(self) -> dict:
+        with self.lock:
+            active = self.proc is not None and self.proc.poll() is None
+            elapsed = round(max(0.0, time.time() - self.started_at), 2) if active else 0.0
+            peaks: list[float] = []
+            if active and self.filepath and self.filepath.is_file():
+                try:
+                    size = self.filepath.stat().st_size
+                    if size > 44:
+                        # Leer hasta los últimos ~1.2 MB (~7s de stereo 44.1kHz) para forma de onda fluida en vivo
+                        read_bytes = min(size - 44, 1200000)
+                        with open(self.filepath, "rb") as f:
+                            f.seek(max(44, size - read_bytes))
+                            raw = f.read(read_bytes)
+                        usable = len(raw) - (len(raw) % 2)
+                        if usable > 0:
+                            samples = array.array("h")
+                            samples.frombytes(raw[:usable])
+                            bars = 96
+                            step = max(1, len(samples) // bars)
+                            for b in range(bars):
+                                seg = samples[b * step : (b + 1) * step : max(1, step // 32)]
+                                if seg:
+                                    mx = max(abs(x) for x in seg) / 32768.0
+                                    peaks.append(round(min(1.0, mx), 3))
+                                else:
+                                    peaks.append(0.0)
+                except Exception:
+                    pass
+            return {
+                "ok": True,
+                "recording": active,
+                "elapsed": elapsed,
+                "filename": self.filepath.name if self.filepath else "",
+                "peaks": peaks,
+            }
+
+    def stop(self, vdj_dir: Path) -> dict:
+        with self.lock:
+            proc = self.proc
+            dest = self.filepath
+            self.proc = None
+            if proc and proc.poll() is None:
+                try:
+                    proc.send_signal(signal.SIGINT)
+                    proc.wait(timeout=3.0)
+                except Exception:
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=1.5)
+                    except Exception:
+                        proc.kill()
+            if not dest or not dest.is_file() or dest.stat().st_size <= 44:
+                return {"ok": False, "error": "No se capturó audio del Master"}
+            sampler_root = vdj_dir / "Sampler"
+            rel = dest.relative_to(sampler_root).as_posix()
+            src_token = f"file::{rel}"
+            return {
+                "ok": True,
+                "recording": False,
+                "sample": {
+                    "id": src_token,
+                    "name": dest.stem,
+                    "bank": "PADMASTER",
+                    "vdjBank": "PADMASTER",
+                    "vdjSlot": 0,
+                    "ext": "wav",
+                    "sourceType": "bank",
+                    "url": f"/api/sample-audio?src={urllib.parse.quote(src_token)}",
+                },
+            }
+
+
+MASTER_REC = MasterRecorderState()
+
+
+def _vdj_query_sync(base_url: str, token: str, script: str) -> str:
+    url = f"{base_url.rstrip('/')}/query?{urllib.parse.urlencode({'script': script})}"
+    headers = {"Content-Type": "text/plain; charset=utf-8"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    with urllib.request.urlopen(req, timeout=1.2) as resp:
+        return resp.read().decode("utf-8", errors="replace").strip()
+
+
+def _wine_path_to_linux(win_path: str) -> Path | None:
+    p = (win_path or "").strip().strip('"')
+    if not p:
+        return None
+    if p.startswith("/"):
+        cand = Path(p)
+        return cand if cand.is_file() else None
+    if len(p) >= 3 and p[1:3] in (":\\", ":/"):
+        drive = p[0].lower()
+        rest = p[2:].replace("\\", "/").lstrip("/")
+        if drive == "z":
+            cand = Path("/") / rest
+        else:
+            cand = Path.home() / ".wine" / "dosdevices" / f"{drive}:" / rest
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _detect_pitch_hz(samples: array.array, sr: int = 16000) -> float:
+    """Detecta la frecuencia fundamental (Hz) de un segmento PCM mono usando autocorrelación."""
+    n = len(samples)
+    if n < 256:
+        return 0.0
+    # Energía RMS para descartar silencios
+    rms = math.sqrt(sum(s * s for s in samples) / n) / 32768.0
+    if rms < 0.015:
+        return 0.0
+
+    # Rango melódico ~130 Hz (C3) a ~1050 Hz (C6)
+    min_lag = max(8, sr // 1050)
+    max_lag = min(n // 2, sr // 130)
+    if max_lag <= min_lag:
+        return 0.0
+
+    # Downsample ligero x2 si es largo para velocidad instantánea
+    step = 2
+    best_lag = 0
+    best_corr = 0.0
+    zero_e = sum(samples[i] * samples[i] for i in range(0, n - max_lag, step))
+    if zero_e <= 0:
+        return 0.0
+
+    for lag in range(min_lag, max_lag):
+        corr = 0.0
+        for i in range(0, n - max_lag, step):
+            corr += samples[i] * samples[i + lag]
+        norm = corr / zero_e
+        if norm > best_corr:
+            best_corr = norm
+            best_lag = lag
+
+    if best_corr < 0.28 or best_lag == 0:
+        return 0.0
+    return sr / float(best_lag)
+
+
+def extract_melody_for_piano_roll(base_url: str, token: str, req_deck: int = 0, stem_mode: str = "instruments") -> dict:
+    """Extrae la melodía de 16 pasos de la canción actual en VirtualDJ (o del audio del Master)."""
+    track_path: Path | None = None
+    track_name = "Audio en Vivo (Master)"
+    elapsed_sec = 0.0
+    bpm = 125.0
+    song_key = ""
+    deck_used = 0
+
+    try:
+        decks_to_check = [req_deck] if req_deck in (1, 2, 3, 4) else [1, 2, 3, 4]
+        chosen = None
+        for d in decks_to_check:
+            raw = _vdj_query_sync(
+                base_url,
+                token,
+                f'get_text "`deck {d} play ? 1 : 0`|`deck {d} get_filepath`|`deck {d} get_time elapsed`|`deck {d} get_bpm`|`deck {d} get_key`|`deck {d} get_title`"',
+            )
+            parts = raw.split("|")
+            if len(parts) >= 6:
+                is_play = parts[0].strip() in ("1", "true")
+                fpath = _wine_path_to_linux(parts[1])
+                if fpath and (is_play or chosen is None):
+                    # Convertir mm:ss.x o segundos a float
+                    t_str = parts[2].strip()
+                    t_sec = 0.0
+                    try:
+                        if ":" in t_str:
+                            mm, ss = t_str.split(":", 1)
+                            t_sec = float(mm) * 60.0 + float(ss)
+                        else:
+                            t_sec = float(t_str)
+                    except Exception:
+                        t_sec = 0.0
+                    d_bpm = float(parts[3]) if parts[3].replace(".", "", 1).isdigit() else 125.0
+                    chosen = (d, fpath, max(0.0, t_sec), d_bpm if d_bpm > 50 else 125.0, parts[4].strip(), parts[5].strip() or fpath.stem)
+                    if is_play:
+                        break
+        if chosen:
+            deck_used, track_path, elapsed_sec, bpm, song_key, track_name = chosen
+    except Exception:
+        pass
+
+    step_sec = max(0.08, (60.0 / max(60.0, min(200.0, bpm))) / 4.0)
+    total_sec = step_sec * 16.0
+    sr = 16000
+    ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+    source_used = "Master Live"
+
+    if track_path and track_path.is_file():
+        stem_file = Path(f"{track_path}.vdjstems")
+        if stem_file.is_file():
+            stream_idx = 0 if stem_mode == "vocal" else 3
+            source_used = f"VDJ Stems ({'Voz' if stream_idx == 0 else 'Melodía'})"
+            cmd = [
+                ffmpeg_bin, "-v", "error",
+                "-ss", f"{elapsed_sec:.2f}", "-t", f"{total_sec:.2f}",
+                "-i", str(stem_file),
+                "-map", f"0:a:{stream_idx}",
+                "-af", "highpass=f=180,lowpass=f=1200",
+                "-ac", "1", "-ar", str(sr), "-f", "s16le", "-",
+            ]
+        else:
+            source_used = f"Deck {deck_used} Audio"
+            cmd = [
+                ffmpeg_bin, "-v", "error",
+                "-ss", f"{elapsed_sec:.2f}", "-t", f"{total_sec:.2f}",
+                "-i", str(track_path),
+                "-af", "highpass=f=220,lowpass=f=1100",
+                "-ac", "1", "-ar", str(sr), "-f", "s16le", "-",
+            ]
+    else:
+        mon = get_active_pulse_monitor()
+        source_used = f"Monitor Sistema ({total_sec:.1f}s)"
+        cmd = [
+            ffmpeg_bin, "-v", "error",
+            "-f", "pulse", "-i", mon,
+            "-t", f"{total_sec:.2f}",
+            "-af", "highpass=f=200,lowpass=f=1200",
+            "-ac", "1", "-ar", str(sr), "-f", "s16le", "-",
+        ]
+
+    raw_pcm = subprocess.check_output(cmd, timeout=15)
+    usable = len(raw_pcm) - (len(raw_pcm) % 2)
+    pcm = array.array("h")
+    pcm.frombytes(raw_pcm[:usable])
+
+    # 8 filas del Piano Roll: 0=C5, 1=B4, 2=A4, 3=G4, 4=F4, 5=E4, 6=D4, 7=C4
+    row_notes = [
+        (0, "C5", 523.25), (1, "B4", 493.88), (2, "A4", 440.00), (3, "G4", 392.00),
+        (4, "F4", 349.23), (5, "E4", 329.63), (6, "D4", 293.66), (7, "C4", 261.63),
+    ]
+    pattern = [[False] * 16 for _ in range(8)]
+    notes_detected: list[str] = []
+    step_samples = max(256, len(pcm) // 16)
+
+    for s_idx in range(16):
+        seg = pcm[s_idx * step_samples : (s_idx + 1) * step_samples]
+        f0 = _detect_pitch_hz(seg, sr)
+        if f0 > 0:
+            # Plegar octava al rango C4 (261.63) .. C5 (523.25)
+            while f0 < 246.94:
+                f0 *= 2.0
+            while f0 > 554.37:
+                f0 /= 2.0
+            best_row, best_name, _ = min(row_notes, key=lambda rn: abs(math.log2(f0 / rn[2])))
+            pattern[best_row][s_idx] = True
+            notes_detected.append(best_name)
+        else:
+            notes_detected.append("—")
+
+    return {
+        "ok": True,
+        "trackName": track_name,
+        "deck": deck_used,
+        "bpm": round(bpm, 1),
+        "key": song_key,
+        "sourceUsed": source_used,
+        "pattern": pattern,
+        "notesDetected": notes_detected,
+    }
+
+
 class PanelHandler(BaseHTTPRequestHandler):
     vdj_dir: Path = Path(DEFAULT_VDJ_DIR)
 
@@ -585,6 +955,25 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_bytes(200, HTML_FILE.read_bytes(), "text/html; charset=utf-8", "no-store")
             return
 
+        if parsed.path in ("/phone", "/phone.html", "/phone_live.html"):
+            if not PHONE_HTML_FILE.is_file():
+                self._send_json(404, {"ok": False, "error": "phone_live.html no encontrado"})
+                return
+            self._send_bytes(200, PHONE_HTML_FILE.read_bytes(), "text/html; charset=utf-8", "no-store")
+            return
+
+        if parsed.path == "/api/midi/phone-events":
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                since = int((qs.get("since") or ["0"])[0])
+            except Exception:
+                since = 0
+            with PHONE_MIDI_LOCK:
+                evts = [e for e in PHONE_MIDI_EVENTS if e["seq"] > since]
+                latest = PHONE_MIDI_SEQ
+            self._send_json(200, {"ok": True, "latest": latest, "events": evts})
+            return
+
         if parsed.path in ("/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg"):
             asset_file = SCRIPT_DIR / parsed.path.lstrip("/")
             if asset_file.is_file():
@@ -603,6 +992,8 @@ class PanelHandler(BaseHTTPRequestHandler):
             catalog = scan_vdj_full_catalog(self.vdj_dir, plugins)
             preset_path = get_preset_path(self.vdj_dir)
             sample_data = scan_vdj_samples(self.vdj_dir)
+            lan_ip = _get_lan_ip()
+            srv_port = self.server.server_address[1] if hasattr(self.server, "server_address") else DEFAULT_PANEL_PORT
             self._send_json(
                 200,
                 {
@@ -616,6 +1007,8 @@ class PanelHandler(BaseHTTPRequestHandler):
                     "sampleCount": len(sample_data["samples"]),
                     "stemTrackCount": len(sample_data["stems"]),
                     "samplerBanks": sample_data["banks"],
+                    "lanIp": lan_ip,
+                    "phoneUrl": f"http://{lan_ip}:{srv_port}/phone",
                 },
             )
             return
@@ -719,6 +1112,10 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "preset": None, "path": str(preset_path)})
             return
 
+        if parsed.path == "/api/master-rec/status":
+            self._send_json(200, MASTER_REC.status())
+            return
+
         if parsed.path == "/api/padmaster":
             pm_path = get_padmaster_preset_path(self.vdj_dir)
             if pm_path.is_file():
@@ -743,6 +1140,32 @@ class PanelHandler(BaseHTTPRequestHandler):
             data = json.loads(body.decode("utf-8"))
         except Exception as exc:
             self._send_json(400, {"ok": False, "error": f"JSON inválido: {exc}"})
+            return
+
+        if parsed.path == "/api/master-rec/start":
+            try:
+                self._send_json(200, MASTER_REC.start(self.vdj_dir))
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
+        if parsed.path == "/api/master-rec/stop":
+            try:
+                self._send_json(200, MASTER_REC.stop(self.vdj_dir))
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
+        if parsed.path == "/api/piano/extract-melody":
+            try:
+                base_url = str(data.get("baseUrl") or DEFAULT_VDJ_URL).rstrip("/")
+                token = str(data.get("token") or "").strip()
+                req_deck = int(data.get("deck") or 0)
+                stem_mode = str(data.get("stemMode") or "instruments").strip()
+                result = extract_melody_for_piano_roll(base_url, token, req_deck, stem_mode)
+                self._send_json(200, result)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
             return
 
         if parsed.path == "/api/preset":
@@ -849,6 +1272,28 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send_json(500, {"ok": False, "error": str(exc)})
             return
 
+        if parsed.path == "/api/midi/phone-event":
+            global PHONE_MIDI_SEQ
+            evt_type = str(data.get("type") or "noteon")
+            note = max(0, min(127, int(data.get("note") or 60)))
+            velocity = max(0, min(127, int(data.get("velocity") or 110)))
+            label = str(data.get("label") or "")[:24]
+            pad = int(data.get("pad") or 0)
+            with PHONE_MIDI_LOCK:
+                PHONE_MIDI_SEQ += 1
+                evt = {
+                    "seq": PHONE_MIDI_SEQ,
+                    "type": evt_type,
+                    "note": note,
+                    "velocity": velocity,
+                    "label": label,
+                    "pad": pad,
+                    "ts": time.time(),
+                }
+                PHONE_MIDI_EVENTS.append(evt)
+            self._send_json(200, {"ok": True, "seq": evt["seq"]})
+            return
+
         if parsed.path == "/api/vdj":
             base_url = str(data.get("baseUrl") or DEFAULT_VDJ_URL).rstrip("/")
             mode = "query" if data.get("mode") == "query" else "execute"
@@ -901,7 +1346,20 @@ class PanelHandler(BaseHTTPRequestHandler):
 
 def open_app_window(url: str) -> None:
     time.sleep(0.4)
-    for browser_bin in ("chromium", "chromium-browser", "google-chrome", "brave-browser", "brave"):
+    if sys.platform == "win32":
+        win_browsers = [
+            Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+        ]
+        for wb in win_browsers:
+            if wb.is_file():
+                try:
+                    subprocess.Popen([str(wb), f"--app={url}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    return
+                except Exception:
+                    pass
+    for browser_bin in ("chromium", "chromium-browser", "google-chrome", "brave-browser", "brave", "msedge", "chrome"):
         path = shutil.which(browser_bin)
         if path:
             try:
@@ -943,7 +1401,7 @@ def main() -> None:
 
     ThreadingHTTPServer.allow_reuse_address = True
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), PanelHandler)
+        server = ThreadingHTTPServer(("0.0.0.0", args.port), PanelHandler)
     except OSError:
         print(f"[PADMASTER VDJ] El servidor ya está activo en {panel_url}. Abriendo ventana...")
         if not args.no_browser:

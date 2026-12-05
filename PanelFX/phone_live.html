@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FX STUDIO — Teléfono Live Audio & MIDI</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b0e14; color: #f1f5f9; padding: 12px; }
+    .card { background: #131822; border: 1px solid #283347; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 16px; color: #38bdf8; letter-spacing: 0.06em; text-transform: uppercase; }
+    .badge { font-family: monospace; font-size: 11px; padding: 4px 8px; border-radius: 999px; background: #1c2433; border: 1px solid #283347; }
+    .badge.ok { border-color: #22c55e; color: #4ade80; }
+    .btn { background: #1c2433; color: #f1f5f9; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .btn.primary { background: #0ea5e9; color: #082f49; border-color: #38bdf8; }
+    .btn.rec { background: #e11d48; color: #fff; border-color: #fb7185; }
+    .piano { display: flex; gap: 4px; height: 140px; margin-top: 10px; }
+    .key { flex: 1; border-radius: 0 0 8px 8px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; font-family: monospace; font-weight: 800; font-size: 11px; cursor: pointer; transition: transform 0.05s, background 0.08s; }
+    .key.white { background: #f1f5f9; color: #0f172a; border: 1px solid #94a3b8; }
+    .key.black { background: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 86px; margin: 0 -6px; z-index: 2; }
+    .key.active { background: #38bdf8 !important; color: #082f49 !important; transform: scale(0.97); }
+    .drums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .pad { padding: 18px 8px; border-radius: 10px; border: 2px solid #334155; background: #1c2433; text-align: center; font-weight: 900; font-size: 13px; cursor: pointer; }
+    .pad span { display: block; font-size: 10px; font-family: monospace; opacity: 0.7; margin-top: 4px; }
+    .pad.hit { border-color: #38bdf8; background: #0ea5e9; color: #082f49; }
+    .meter { height: 10px; background: #090c12; border: 1px solid #283347; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #38bdf8, #f43f5e); transition: width 0.05s; }
+    .hint { font-size: 11px; color: #94a3b8; margin-top: 6px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="row">
+      <h1>📱 FX STUDIO LIVE</h1>
+      <span id="statusBadge" class="badge ok">Conectado a PC</span>
+    </div>
+    <div class="hint">Toca el piano, dispara beatbox/percusión o activa el micrófono en vivo para enviar notas MIDI directo al Piano Roll, Sample Pad y VirtualDJ de tu PC.</div>
+  </div>
+
+  <!-- Micrófono en vivo Audio-a-MIDI -->
+  <div class="card">
+    <div class="row">
+      <strong>🎙 Micrófono en Vivo → MIDI</strong>
+      <div class="row">
+        <select id="micMode" class="btn" style="padding:6px 8px;font-size:12px;">
+          <option value="beatbox">🥁 Beatbox (Kick/Snare/Hat)</option>
+          <option value="pitch">🎹 Melodía / Voz (Notas)</option>
+        </select>
+        <button id="micToggleBtn" class="btn primary">▶ Activar Mic</button>
+      </div>
+    </div>
+    <div class="meter"><div id="micMeter" class="meter-fill"></div></div>
+    <div id="micReadout" class="hint">Listo. (Si abres por Wi-Fi HTTP y el navegador bloquea el mic, conecta el teléfono por cable Aux/USB-Audio a la PC o usa <code>adb reverse tcp:8765 tcp:8765</code>).</div>
+  </div>
+
+  <!-- Piano MIDI táctil -->
+  <div class="card">
+    <div class="row">
+      <strong>🎹 Piano MIDI Táctil</strong>
+      <div class="row">
+        <button id="octDown" class="btn">-</button>
+        <span id="octLbl" class="badge">OCT 4</span>
+        <button id="octUp" class="btn">+</button>
+      </div>
+    </div>
+    <div id="pianoRow" class="piano"></div>
+  </div>
+
+  <!-- Beatbox / Drum Pads MIDI -->
+  <div class="card">
+    <div class="row">
+      <strong>🥁 Beatbox / Pads MIDI</strong>
+      <span id="lastEvtBadge" class="badge">—</span>
+    </div>
+    <div id="drumGrid" class="drums"></div>
+  </div>
+
+  <script>
+    (() => {
+      const NOTES = [
+        { l: 'C', s: 0, b: false }, { l: 'C#', s: 1, b: true }, { l: 'D', s: 2, b: false },
+        { l: 'D#', s: 3, b: true }, { l: 'E', s: 4, b: false }, { l: 'F', s: 5, b: false },
+        { l: 'F#', s: 6, b: true }, { l: 'G', s: 7, b: false }, { l: 'G#', s: 8, b: true },
+        { l: 'A', s: 9, b: false }, { l: 'A#', s: 10, b: true }, { l: 'B', s: 11, b: false },
+        { l: 'C+', s: 12, b: false }
+      ];
+      const DRUMS = [
+        { label: 'KICK', midi: 36, pad: 1 },
+        { label: 'SNARE', midi: 38, pad: 2 },
+        { label: 'HI-HAT', midi: 42, pad: 3 },
+        { label: 'CLAP', midi: 39, pad: 4 },
+        { label: 'TOM / PERC', midi: 45, pad: 5 },
+        { label: '808 BASS', midi: 35, pad: 6 }
+      ];
+      let octave = 4;
+
+      function sendMidiEvent(payload) {
+        document.getElementById('lastEvtBadge').textContent = `${payload.label || payload.note} (MIDI ${payload.note})`;
+        fetch('/api/midi/phone-event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).catch(() => {
+          document.getElementById('statusBadge').textContent = 'Sin conexión';
+          document.getElementById('statusBadge').className = 'badge';
+        });
+      }
+
+      function renderPiano() {
+        const row = document.getElementById('pianoRow');
+        row.innerHTML = '';
+        NOTES.forEach(n => {
+          const midi = (octave + 1) * 12 + n.s;
+          const lbl = n.s === 12 ? `C${octave + 1}` : `${n.l}${octave}`;
+          const el = document.createElement('div');
+          el.className = `key ${n.b ? 'black' : 'white'}`;
+          el.textContent = lbl;
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            el.classList.add('active');
+            sendMidiEvent({ type: 'noteon', note: midi, velocity: 112, label: lbl });
+            setTimeout(() => el.classList.remove('active'), 160);
+          });
+          row.appendChild(el);
+        });
+      }
+
+      function renderDrums() {
+        const grid = document.getElementById('drumGrid');
+        grid.innerHTML = '';
+        DRUMS.forEach(d => {
+          const el = document.createElement('div');
+          el.className = 'pad';
+          el.innerHTML = `${d.label}<span>MIDI ${d.midi} · PAD ${d.pad}</span>`;
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            el.classList.add('hit');
+            sendMidiEvent({ type: 'drum', note: d.midi, velocity: 120, label: d.label, pad: d.pad });
+            setTimeout(() => el.classList.remove('hit'), 150);
+          });
+          grid.appendChild(el);
+        });
+      }
+
+      document.getElementById('octDown').onclick = () => { octave = Math.max(2, octave - 1); document.getElementById('octLbl').textContent = `OCT ${octave}`; renderPiano(); };
+      document.getElementById('octUp').onclick = () => { octave = Math.min(6, octave + 1); document.getElementById('octLbl').textContent = `OCT ${octave}`; renderPiano(); };
+      renderPiano();
+      renderDrums();
+
+      // Micrófono del teléfono Audio -> MIDI en vivo
+      let micCtx = null, micStream = null, micRaf = null, lastHitMs = 0, lastNote = -1;
+      function detectPitch(buf, sr) {
+        let rms = 0;
+        for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+        rms = Math.sqrt(rms / buf.length);
+        if (rms < 0.025) return 0;
+        let bestLag = 0, bestCorr = 0;
+        const minLag = Math.floor(sr / 1000), maxLag = Math.min(Math.floor(buf.length / 2), Math.floor(sr / 85));
+        for (let lag = minLag; lag < maxLag; lag++) {
+          let c = 0;
+          for (let i = 0; i < buf.length - maxLag; i += 2) c += buf[i] * buf[i + lag];
+          if (c > bestCorr) { bestCorr = c; bestLag = lag; }
+        }
+        return bestLag > 0 ? sr / bestLag : 0;
+      }
+
+      document.getElementById('micToggleBtn').onclick = async () => {
+        const btn = document.getElementById('micToggleBtn');
+        const readout = document.getElementById('micReadout');
+        if (micStream) {
+          cancelAnimationFrame(micRaf);
+          micStream.getTracks().forEach(t => t.stop());
+          micCtx?.close();
+          micStream = null; micCtx = null;
+          btn.textContent = '▶ Activar Mic';
+          btn.className = 'btn primary';
+          readout.textContent = 'Micrófono detenido.';
+          return;
+        }
+        try {
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+          micCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const src = micCtx.createMediaStreamSource(micStream);
+          const analyser = micCtx.createAnalyser();
+          analyser.fftSize = 1024;
+          src.connect(analyser);
+          const td = new Float32Array(analyser.fftSize);
+          const fd = new Uint8Array(analyser.frequencyBinCount);
+          btn.textContent = '⏹ Detener Mic';
+          btn.className = 'btn rec';
+          readout.textContent = 'Escuchando en vivo... haz beatbox o toca una nota.';
+
+          const loop = () => {
+            if (!micStream) return;
+            analyser.getFloatTimeDomainData(td);
+            analyser.getByteFrequencyData(fd);
+            let peak = 0;
+            for (let i = 0; i < td.length; i++) peak = Math.max(peak, Math.abs(td[i]));
+            document.getElementById('micMeter').style.width = `${Math.min(100, Math.round(peak * 180))}%`;
+
+            const now = performance.now();
+            const mode = document.getElementById('micMode').value;
+            if (mode === 'beatbox') {
+              if (peak > 0.14 && now - lastHitMs > 135) {
+                let low = 0, mid = 0, hi = 0;
+                for (let i = 1; i < 10; i++) low += fd[i];
+                for (let i = 10; i < 70; i++) mid += fd[i];
+                for (let i = 70; i < 240; i++) hi += fd[i];
+                low /= 9; mid /= 60; hi /= 170;
+                let drum = { label: 'KICK', midi: 36, pad: 1 };
+                if (hi > low * 0.65 && hi > mid * 0.85) drum = { label: 'HI-HAT', midi: 42, pad: 3 };
+                else if (mid > low * 0.9) drum = { label: 'SNARE', midi: 38, pad: 2 };
+                lastHitMs = now;
+                readout.textContent = `🥁 Detectado: ${drum.label} (MIDI ${drum.midi})`;
+                sendMidiEvent({ type: 'drum', note: drum.midi, velocity: 120, label: drum.label, pad: drum.pad });
+              }
+            } else {
+              const hz = detectPitch(td, micCtx.sampleRate);
+              if (hz > 75 && hz < 1100 && now - lastHitMs > 120) {
+                const midi = Math.round(69 + 12 * Math.log2(hz / 440));
+                if (midi !== lastNote || now - lastHitMs > 320) {
+                  lastNote = midi; lastHitMs = now;
+                  const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+                  const lbl = `${names[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+                  readout.textContent = `🎹 Nota detectada: ${lbl} (${Math.round(hz)} Hz · MIDI ${midi})`;
+                  sendMidiEvent({ type: 'noteon', note: midi, velocity: 108, label: lbl });
+                }
+              }
+            }
+            micRaf = requestAnimationFrame(loop);
+          };
+          loop();
+        } catch (err) {
+          readout.textContent = `No se pudo abrir mic (${err.message}). Conecta el teléfono por cable a la interfaz USB o usa adb reverse.`;
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

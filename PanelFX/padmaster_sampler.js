@@ -1359,8 +1359,8 @@
                 <input id="pmQuickUploadInput" type="file" accept="${FILE_ACCEPT}" class="hidden" />
               </label>
               <button id="pmKbdToggleBtn" type="button" class="akai-hw-btn py-1.5" title="Tocar pads con el teclado de tu PC (1-8, Q-I, A-K, Z-,)">⌨ TECLAS</button>
-              <button id="pmRecMasterBtn" type="button" class="akai-hw-btn py-1.5" title="Grabar sample desde el Master de VirtualDJ">● REC VDJ</button>
               <button id="pmTapTempoBtn" type="button" class="akai-hw-btn py-1.5" title="Marcar BPM con clics">TAP BPM</button>
+              <button id="pmBankPrevBtn" type="button" class="akai-hw-btn py-1.5" title="Banco anterior en VirtualDJ (sampler_bank -1)">◀ BANK VDJ</button>
               <button id="pmBankNextBtn" type="button" class="akai-hw-btn py-1.5" title="Cambiar banco en VirtualDJ (sampler_bank +1)">BANK VDJ ▶</button>
             </div>
 
@@ -1389,6 +1389,9 @@
                 </button>
                 <button id="pmStopPadBtn" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-[11px]">
                   ⏹ STOP
+                </button>
+                <button id="pmRecMasterBtn" type="button" class="px-2.5 py-1 rounded bg-rose-600/90 hover:bg-rose-500 text-white font-extrabold text-[11px] shadow flex items-center gap-1" title="Grabar audio del Master en vivo con forma de onda y cargarlo al Pad seleccionado">
+                  ● GRABAR MASTER
                 </button>
                 <button id="pmOpenEditorBtn" type="button" class="px-3 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[11px] shadow">
                   ✎ EDITAR + FX
@@ -2825,12 +2828,105 @@
       if (b) b.setInspector(`✓ Sincronizado: ${discoveredStems.length} archivos .vdjstems y ${discoveredSamples.length} samples listos (${n} pads rellenados).`);
     });
 
-    document.getElementById('pmRecMasterBtn').addEventListener('click', (e) => {
-      const b = bridge();
-      if (b) {
-        b.sendVdjExecuteThrottled('pm_rec', "sampler_rec 'master'", true);
-        e.currentTarget.classList.toggle('is-danger-active');
+    let masterRecActive = false;
+    let masterRecPollTimer = null;
+
+    function drawLiveMasterRecWaveform(peaks, elapsed) {
+      const canvas = document.getElementById('pmWaveformCanvas');
+      if (!canvas) return;
+      const ctx2d = canvas.getContext('2d');
+      const W = canvas.width;
+      const H = canvas.height;
+      ctx2d.clearRect(0, 0, W, H);
+      ctx2d.fillStyle = '#12070b';
+      ctx2d.fillRect(0, 0, W, H);
+
+      ctx2d.strokeStyle = 'rgba(244, 63, 94, 0.28)';
+      ctx2d.beginPath(); ctx2d.moveTo(0, H / 2); ctx2d.lineTo(W, H / 2); ctx2d.stroke();
+
+      const bars = peaks.length || 1;
+      const barW = W / bars;
+      ctx2d.fillStyle = '#fb7185';
+      for (let i = 0; i < bars; i++) {
+        const amp = Math.max(0.04, peaks[i] || 0);
+        const h = amp * (H - 8);
+        ctx2d.fillRect(i * barW, (H - h) / 2, Math.max(2, barW - 1.5), h);
       }
+
+      ctx2d.fillStyle = '#fecdd3';
+      ctx2d.font = 'bold 11px monospace';
+      ctx2d.fillText(`● GRABANDO MASTER  ${elapsed.toFixed(1)}s`, 10, 15);
+    }
+
+    document.getElementById('pmRecMasterBtn').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const b = bridge();
+      if (!masterRecActive) {
+        try {
+          const resp = await fetch('/api/master-rec/start', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+          });
+          const res = await resp.json();
+          if (!res.ok) throw new Error(res.error || 'No se pudo iniciar grabación');
+          masterRecActive = true;
+          btn.textContent = '⏹ DETENER REC';
+          btn.className = 'px-2.5 py-1 rounded bg-red-500 animate-pulse text-white font-black text-[11px] shadow flex items-center gap-1';
+          if (b) b.setInspector(`● Grabando audio del Master (${res.monitor || 'PipeWire'})... vuelve a pulsar para guardar en Pad #${pmState.selectedPad + 1}.`);
+
+          if (masterRecPollTimer) clearInterval(masterRecPollTimer);
+          masterRecPollTimer = setInterval(async () => {
+            if (!masterRecActive) return;
+            try {
+              const st = await (await fetch('/api/master-rec/status', { cache: 'no-store' })).json();
+              if (st.ok && st.recording) {
+                btn.textContent = `⏹ REC ${st.elapsed.toFixed(1)}s`;
+                drawLiveMasterRecWaveform(st.peaks || [], st.elapsed || 0);
+              }
+            } catch (_) {}
+          }, 120);
+        } catch (err) {
+          if (b) b.setInspector(`Error al grabar Master: ${err.message}`);
+        }
+      } else {
+        masterRecActive = false;
+        if (masterRecPollTimer) { clearInterval(masterRecPollTimer); masterRecPollTimer = null; }
+        btn.textContent = '● GRABAR MASTER';
+        btn.className = 'px-2.5 py-1 rounded bg-rose-600/90 hover:bg-rose-500 text-white font-extrabold text-[11px] shadow flex items-center gap-1';
+        try {
+          const resp = await fetch('/api/master-rec/stop', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+          });
+          const res = await resp.json();
+          if (res.ok && res.sample) {
+            const idx = pmState.selectedPad;
+            const pad = pmState.pads[idx];
+            pad.name = res.sample.name.slice(0, 18);
+            pad.sourceType = 'url';
+            pad.sampleId = res.sample.id;
+            pad.sampleUrl = res.sample.url;
+            pad.stemBaseId = '';
+            pad.stemBaseUrl = '';
+            pad.vdjBank = 'PADMASTER';
+            pad.vdjSlot = 0;
+            pad.trimStart = 0;
+            pad.trimEnd = 1;
+            pad.color = '#fb7185';
+            discoveredSamples.unshift(res.sample);
+            savePmState();
+            renderPadmasterAll();
+            if (b) b.setInspector(`✓ Grabación del Master "${res.sample.name}" cargada en Pad #${idx + 1} con su forma de onda lista.`);
+          } else if (b) {
+            b.setInspector(`Aviso grabación Master: ${res.error || 'sin audio'}`);
+          }
+        } catch (err) {
+          if (b) b.setInspector(`Error al guardar Master: ${err.message}`);
+        }
+      }
+    });
+
+    document.getElementById('pmBankPrevBtn')?.addEventListener('click', () => {
+      const b = bridge();
+      if (b) b.sendVdjExecuteThrottled('pm_bprev', 'sampler_bank -1', true);
     });
     document.getElementById('pmBankNextBtn').addEventListener('click', () => {
       const b = bridge();
