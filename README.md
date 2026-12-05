@@ -1,4 +1,4 @@
-# ARDESY61 Master FX — Consola Maestra DJ (VST3 / C++ JUCE)
+# FX STUDIO — Consola Maestra DJ (VST3 / C++ JUCE)
 
 Plugin VST3 + App Standalone diseñada en C++ / JUCE 8 con estética **ARDESY61**, optimizada para usarse en vivo sobre **Virtual DJ** (incluyendo Virtual DJ corriendo en **Bottles / Wine** en Linux) y totalmente compatible con los efectos nativos y descargados de Virtual DJ.
 
