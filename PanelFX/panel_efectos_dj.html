@@ -40,8 +40,8 @@
     }
   </style>
 </head>
-<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-2.5 sm:p-3.5 m-0 no-select">
-  <div class="max-w-[1720px] mx-auto space-y-2.5">
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-2 m-0 no-select">
+  <div class="w-full space-y-2">
 
     <!-- Top Toolbar -->
     <header class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 flex flex-wrap items-center justify-between gap-2.5">
@@ -138,9 +138,54 @@
         </div>
       </aside>
 
-      <!-- RIGHT SECTION: 4 DECKS MATRIX -->
-      <main class="lg:col-span-10 overflow-x-auto">
+      <!-- RIGHT SECTION: 4 DECKS MATRIX + PIANO EN VIVO CON EFECTOS -->
+      <main class="lg:col-span-10 flex flex-col gap-2.5 min-w-0">
         <div id="decksGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5 min-w-0"></div>
+
+        <!-- LIVE FX PIANO (Conectado a los efectos activos del Deck elegido) -->
+        <section id="liveFxPianoBar" class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-black tracking-wider uppercase text-sky-400">🎹 LIVE FX PIANO</span>
+              <div class="flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--background)] px-1.5 py-0.5">
+                <span class="text-[10px] font-mono text-[var(--muted-foreground)]">FX DE:</span>
+                <select id="pianoFxDeckSel" class="bg-transparent text-[11px] font-mono font-bold text-[var(--primary)] focus:outline-none">
+                  <option value="0">DECK 1</option>
+                  <option value="1">DECK 2</option>
+                  <option value="2">DECK 3</option>
+                  <option value="3">DECK 4</option>
+                </select>
+              </div>
+              <span id="pianoActiveFxBadges" class="text-[11px] font-mono text-[var(--muted-foreground)] truncate max-w-[380px]">Sin FX activos (señal limpia)</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <select id="pianoVoiceSel" class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] text-[11px] font-semibold">
+                <option value="piano">🎹 Piano Eléctrico</option>
+                <option value="saw">⚡ Future Saw Lead</option>
+                <option value="bass808">🔊 808 Sub Bass</option>
+                <option value="pluck">✨ Pluck Bell</option>
+                <option value="acid">🧪 Acid 303</option>
+                <option value="pad">🌌 Pad Atmos</option>
+              </select>
+              <div class="flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--background)] px-1.5 py-0.5 font-mono">
+                <button id="pianoOctDownBtn" type="button" class="px-1 hover:text-sky-400 font-bold">-</button>
+                <span id="pianoOctLbl">OCT 3–4</span>
+                <button id="pianoOctUpBtn" type="button" class="px-1 hover:text-sky-400 font-bold">+</button>
+              </div>
+              <label class="flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-[11px] font-mono">
+                <span>VOL</span>
+                <input id="pianoVolSlider" type="range" min="0" max="1" step="0.02" value="0.75" class="w-16 accent-[var(--primary)]" />
+              </label>
+              <button id="pianoQwertyBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-[11px] font-mono" title="Activar teclado PC (A W S E D F T G Y H U J K) para tocar el piano en vivo">
+                ⌨ Teclado OFF
+              </button>
+            </div>
+          </div>
+
+          <!-- Teclado Piano 2 Octavas (25 teclas) -->
+          <div id="livePianoKeys" class="relative flex items-stretch gap-[3px] h-24 bg-[#070a10] border border-[var(--card-border)] rounded-md p-1.5 select-none"></div>
+        </section>
       </main>
 
     </div>
@@ -1003,6 +1048,7 @@
       let audioNodes = null;
 
       function updateAudioParams() {
+        if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
         if (!audioCtx || !audioNodes) return;
         const eqDeck = state.decks[state.selectedEqDeck];
         const mapDb = (v) => (v - 0.5) * 30;
@@ -1349,21 +1395,21 @@
               deckTag.textContent = `D${deck.id}`;
 
               const track = document.createElement('div');
-              track.className = 'relative w-7 h-36 rounded-md bg-[var(--background)] border border-[var(--border)] flex justify-center cursor-ns-resize fader-touch';
+              track.className = 'relative w-9 h-48 rounded-md bg-[var(--background)] border border-[var(--border)] flex justify-center cursor-ns-resize fader-touch';
               track.title = `${deck.name} Volumen (level): arrastra o usa rueda del ratón (2×clic = 100%)`;
 
               const groove = document.createElement('div');
-              groove.className = 'w-1 h-full bg-[var(--secondary)] rounded-full pointer-events-none';
+              groove.className = 'w-1.5 h-full bg-[var(--secondary)] rounded-full pointer-events-none';
               track.appendChild(groove);
 
               const fill = document.createElement('div');
-              fill.className = 'absolute bottom-0 w-1.5 bg-emerald-500 rounded-full pointer-events-none';
+              fill.className = 'absolute bottom-0 w-2 bg-emerald-500 rounded-full pointer-events-none';
               track.appendChild(fill);
 
               const cap = document.createElement('div');
-              cap.className = 'absolute left-0.5 right-0.5 h-4 -mt-2 rounded-sm bg-[var(--foreground)] border border-emerald-400/70 flex items-center justify-center shadow pointer-events-none';
+              cap.className = 'absolute left-0.5 right-0.5 h-5 -mt-2.5 rounded-sm bg-[var(--foreground)] border border-emerald-400/80 flex items-center justify-center shadow pointer-events-none';
               const capLine = document.createElement('div');
-              capLine.className = 'w-3.5 h-0.5 bg-[var(--background)]';
+              capLine.className = 'w-4 h-0.5 bg-[var(--background)]';
               cap.appendChild(capLine);
               track.appendChild(cap);
 
@@ -1461,7 +1507,7 @@
 
             const svg = document.createElementNS(svgNS, 'svg');
             svg.setAttribute('viewBox', '0 0 44 44');
-            svg.setAttribute('class', 'w-10 h-10 overflow-visible');
+            svg.setAttribute('class', 'w-12 h-12 overflow-visible');
 
             if (!isVol) {
               const tick = document.createElementNS(svgNS, 'line');
@@ -2030,6 +2076,7 @@
           const next = Math.min(1, Math.max(0, nextVal));
           fxSlot.knobs[knobIdx] = next;
           renderKnobVisual();
+          if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
           if (fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
             sendVdjExecuteThrottled(
               throttleKey,
@@ -2357,6 +2404,7 @@
           card.appendChild(colsGrid);
           grid.appendChild(card);
         });
+        if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
       }
 
       // Effect Customizer Modal — merges dynamic `.ini`/`.dll` catalog from Python bridge + built-in VDJ 8.5 library
@@ -2878,12 +2926,447 @@
         }
       });
 
+      // =========================================================================
+      // LIVE FX PIANO (2 Octavas · 25 Teclas · Conectado en vivo a los FX del Deck)
+      // =========================================================================
+      const PIANO_OCTAVE_PATTERN = [
+        { name: 'C', black: false, key: 'a' }, { name: 'C#', black: true, key: 'w' },
+        { name: 'D', black: false, key: 's' }, { name: 'D#', black: true, key: 'e' },
+        { name: 'E', black: false, key: 'd' }, { name: 'F', black: false, key: 'f' },
+        { name: 'F#', black: true, key: 't' }, { name: 'G', black: false, key: 'g' },
+        { name: 'G#', black: true, key: 'y' }, { name: 'A', black: false, key: 'h' },
+        { name: 'A#', black: true, key: 'u' }, { name: 'B', black: false, key: 'j' }
+      ];
+      let pianoBaseOctave = 3; // OCT 3–4 (C3 hasta C5)
+      let pianoFxDeckIdx = 0;
+      let pianoQwertyEnabled = false;
+      let pianoIsPointerDown = false;
+      let pianoCtx = null;
+      let pianoBus = null;
+
+      function makeDistortionCurve(amount) {
+        const k = Math.max(0, amount) * 140;
+        const n = 256;
+        const curve = new Float32Array(n);
+        if (k < 1) {
+          for (let i = 0; i < n; i++) curve[i] = (i * 2) / n - 1;
+          return curve;
+        }
+        for (let i = 0; i < n; i++) {
+          const x = (i * 2) / n - 1;
+          curve[i] = ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+        }
+        return curve;
+      }
+
+      function createReverbImpulse(ctx, seconds = 2.0, decay = 2.6) {
+        const len = Math.floor(ctx.sampleRate * seconds);
+        const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = buf.getChannelData(ch);
+          for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+          }
+        }
+        return buf;
+      }
+
+      function ensurePianoAudioBus() {
+        if (pianoCtx && pianoBus) {
+          if (pianoCtx.state === 'suspended') pianoCtx.resume().catch(() => {});
+          return pianoBus;
+        }
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        pianoCtx = new AC({ latencyHint: 'interactive' });
+
+        const input = pianoCtx.createGain();
+        const shaper = pianoCtx.createWaveShaper();
+        shaper.oversample = '2x';
+        shaper.curve = makeDistortionCurve(0);
+
+        const eqLow = pianoCtx.createBiquadFilter();
+        eqLow.type = 'lowshelf'; eqLow.frequency.value = 220;
+        const eqMid = pianoCtx.createBiquadFilter();
+        eqMid.type = 'peaking'; eqMid.frequency.value = 1100; eqMid.Q.value = 0.9;
+        const eqHigh = pianoCtx.createBiquadFilter();
+        eqHigh.type = 'highshelf'; eqHigh.frequency.value = 4200;
+
+        const colorFilter = pianoCtx.createBiquadFilter();
+        colorFilter.type = 'lowpass'; colorFilter.frequency.value = 20000; colorFilter.Q.value = 2.0;
+
+        const fxFilter = pianoCtx.createBiquadFilter();
+        fxFilter.type = 'lowpass'; fxFilter.frequency.value = 20000; fxFilter.Q.value = 1.0;
+
+        // LFO para Flanger / Phaser / Cut / Pumper / LFO Filter
+        const lfoOsc = pianoCtx.createOscillator();
+        lfoOsc.type = 'sine';
+        lfoOsc.frequency.value = 2.5;
+        const lfoFilterGain = pianoCtx.createGain();
+        lfoFilterGain.gain.value = 0;
+        const lfoAmpGain = pianoCtx.createGain();
+        lfoAmpGain.gain.value = 0;
+        const gateGain = pianoCtx.createGain();
+        gateGain.gain.value = 1;
+        lfoOsc.connect(lfoFilterGain);
+        lfoFilterGain.connect(fxFilter.frequency);
+        lfoOsc.connect(lfoAmpGain);
+        lfoAmpGain.connect(gateGain.gain);
+        lfoOsc.start();
+
+        // Delay / Echo paralelo
+        const delayNode = pianoCtx.createDelay(1.5);
+        delayNode.delayTime.value = 0.28;
+        const delayFb = pianoCtx.createGain();
+        delayFb.gain.value = 0.0;
+        const delayWet = pianoCtx.createGain();
+        delayWet.gain.value = 0.0;
+
+        // Reverb paralelo
+        const convolver = pianoCtx.createConvolver();
+        convolver.buffer = createReverbImpulse(pianoCtx, 2.2, 2.5);
+        const reverbWet = pianoCtx.createGain();
+        reverbWet.gain.value = 0.0;
+
+        const outGain = pianoCtx.createGain();
+        outGain.gain.value = 0.75;
+
+        // Cadena principal
+        input.connect(shaper);
+        shaper.connect(eqLow);
+        eqLow.connect(eqMid);
+        eqMid.connect(eqHigh);
+        eqHigh.connect(colorFilter);
+        colorFilter.connect(fxFilter);
+        fxFilter.connect(gateGain);
+        gateGain.connect(outGain);
+
+        // Envíos paralelos (Echo/Delay + Reverb)
+        gateGain.connect(delayNode);
+        delayNode.connect(delayFb);
+        delayFb.connect(delayNode);
+        delayNode.connect(delayWet);
+        delayWet.connect(outGain);
+
+        gateGain.connect(convolver);
+        convolver.connect(reverbWet);
+        reverbWet.connect(outGain);
+
+        outGain.connect(pianoCtx.destination);
+
+        pianoBus = {
+          input, shaper, eqLow, eqMid, eqHigh, colorFilter, fxFilter,
+          lfoOsc, lfoFilterGain, lfoAmpGain, gateGain,
+          delayNode, delayFb, delayWet, reverbWet, outGain
+        };
+        updatePianoFxChain();
+        return pianoBus;
+      }
+
+      function updatePianoFxChain() {
+        const deck = state.decks[pianoFxDeckIdx] || state.decks[0];
+        if (!deck) return;
+
+        // Recolectar efectos activos del Deck seleccionado
+        const activeSlots = [];
+        for (let c = 0; c < deck.columns.length; c++) {
+          for (let r = 0; r < state.fxPerColumn; r++) {
+            const s = deck.columns[c][r];
+            if (s && s.active && s.vdjName && s.vdjName !== 'Libre') {
+              activeSlots.push(s);
+            }
+          }
+        }
+
+        const cKnob = deck.colorFx?.knob ?? 0.5;
+        const colorOn = Math.abs(cKnob - 0.5) > 0.025;
+        const badgeEl = document.getElementById('pianoActiveFxBadges');
+        if (badgeEl) {
+          const names = activeSlots.map(s => s.name);
+          if (colorOn) names.unshift(`Color:${deck.colorFx.effect.toUpperCase()}`);
+          badgeEl.textContent = names.length > 0 ? `Activos: ${names.join(' · ')}` : 'Sin FX activos (señal limpia)';
+          badgeEl.className = names.length > 0
+            ? 'text-[11px] font-mono font-semibold text-emerald-400 truncate max-w-[420px]'
+            : 'text-[11px] font-mono text-[var(--muted-foreground)] truncate max-w-[420px]';
+        }
+
+        if (!pianoCtx || !pianoBus) return;
+        const now = pianoCtx.currentTime;
+
+        // 1. EQ (Bajos / Medios / Altos) y Volumen (Master VOL * Piano Vol)
+        const mapDb = (v) => ((typeof v === 'number' ? v : 0.5) - 0.5) * 28;
+        pianoBus.eqLow.gain.setTargetAtTime(mapDb(deck.eq.low), now, 0.02);
+        pianoBus.eqMid.gain.setTargetAtTime(mapDb(deck.eq.mid), now, 0.02);
+        pianoBus.eqHigh.gain.setTargetAtTime(mapDb(deck.eq.high), now, 0.02);
+
+        const deckVol = typeof deck.eq.level === 'number' ? deck.eq.level : 1.0;
+        const pVol = parseFloat(document.getElementById('pianoVolSlider')?.value || '0.75') || 0.75;
+        pianoBus.outGain.gain.setTargetAtTime(Math.max(0.001, deckVol * pVol), now, 0.02);
+
+        // 2. Sound Color FX (12h)
+        let colorDelayWet = 0, colorReverbWet = 0, colorDist = 0;
+        if (colorOn) {
+          const amt = Math.abs(cKnob - 0.5) * 2;
+          const cType = deck.colorFx.effect;
+          if (cType === 'echo') {
+            colorDelayWet = amt * 0.65;
+            pianoBus.colorFilter.type = 'lowpass';
+            pianoBus.colorFilter.frequency.setTargetAtTime(20000, now, 0.02);
+          } else if (cType === 'reverb') {
+            colorReverbWet = amt * 0.8;
+            pianoBus.colorFilter.type = 'lowpass';
+            pianoBus.colorFilter.frequency.setTargetAtTime(20000, now, 0.02);
+          } else if (cType === 'distortion') {
+            colorDist = amt * 0.85;
+            pianoBus.colorFilter.type = 'lowpass';
+            pianoBus.colorFilter.frequency.setTargetAtTime(16000, now, 0.02);
+          } else if (cKnob < 0.5) {
+            pianoBus.colorFilter.type = 'lowpass';
+            const norm = cKnob / 0.5;
+            pianoBus.colorFilter.frequency.setTargetAtTime(140 + norm * norm * 16000, now, 0.02);
+            pianoBus.colorFilter.Q.setTargetAtTime(2.8, now, 0.02);
+          } else {
+            pianoBus.colorFilter.type = 'highpass';
+            const norm = (cKnob - 0.5) / 0.5;
+            pianoBus.colorFilter.frequency.setTargetAtTime(40 + norm * norm * 4800, now, 0.02);
+            pianoBus.colorFilter.Q.setTargetAtTime(2.8, now, 0.02);
+          }
+        } else {
+          pianoBus.colorFilter.type = 'lowpass';
+          pianoBus.colorFilter.frequency.setTargetAtTime(20000, now, 0.02);
+          pianoBus.colorFilter.Q.setTargetAtTime(0.7, now, 0.02);
+        }
+
+        // 3. Efectos activos de la matriz de 4 columnas del Deck
+        let dWet = colorDelayWet, dTime = 0.28, dFb = 0.38;
+        let rWet = colorReverbWet;
+        let distAmt = colorDist;
+        let filtType = 'lowpass', filtFreq = 20000, filtQ = 0.8;
+        let lfoRate = 2.5, lfoFiltDepth = 0, lfoAmpDepth = 0;
+
+        activeSlots.forEach(s => {
+          const n = `${s.name} ${s.vdjName}`.toLowerCase();
+          const [k0, k1, k2] = s.knobs;
+          if (/echo|delay|spiral|helix/.test(n)) {
+            dWet = Math.max(dWet, 0.15 + k0 * 0.75);
+            dTime = Math.max(0.06, Math.min(1.1, 0.08 + k1 * 0.65));
+            dFb = Math.max(dFb, Math.min(0.84, 0.15 + k2 * 0.68));
+          } else if (/reverb|space/.test(n)) {
+            rWet = Math.max(rWet, 0.18 + k0 * 0.85);
+          } else if (/distort|crush|bit/.test(n)) {
+            distAmt = Math.max(distAmt, 0.2 + k0 * 0.85);
+          } else if (/filter|wah/.test(n)) {
+            filtType = /hp/.test(n) ? 'highpass' : 'lowpass';
+            filtFreq = 180 + k0 * k0 * 11000;
+            filtQ = 1.2 + k1 * 12;
+            if (/lfo|wah/.test(n)) {
+              lfoRate = 0.5 + k1 * 8;
+              lfoFiltDepth = 300 + k0 * 2400;
+            }
+          } else if (/flanger|phaser|jet|mobius|pan/.test(n)) {
+            filtType = 'bandpass';
+            filtFreq = 400 + k0 * 3200;
+            filtQ = 2.5 + k2 * 7;
+            lfoRate = 0.4 + k1 * 6;
+            lfoFiltDepth = 600 + k0 * 2200;
+          } else if (/cut|choppa|pump|slicer|roll|stutter/.test(n)) {
+            lfoRate = 2 + k1 * 14;
+            lfoAmpDepth = Math.min(0.85, 0.25 + k0 * 0.65);
+          }
+        });
+
+        pianoBus.shaper.curve = makeDistortionCurve(distAmt);
+        pianoBus.fxFilter.type = filtType;
+        pianoBus.fxFilter.frequency.setTargetAtTime(filtFreq, now, 0.025);
+        pianoBus.fxFilter.Q.setTargetAtTime(filtQ, now, 0.025);
+        pianoBus.lfoOsc.frequency.setTargetAtTime(lfoRate, now, 0.025);
+        pianoBus.lfoFilterGain.gain.setTargetAtTime(lfoFiltDepth, now, 0.025);
+        pianoBus.lfoAmpGain.gain.setTargetAtTime(lfoAmpDepth, now, 0.025);
+        pianoBus.delayNode.delayTime.setTargetAtTime(dTime, now, 0.03);
+        pianoBus.delayFb.gain.setTargetAtTime(dWet > 0.01 ? dFb : 0, now, 0.03);
+        pianoBus.delayWet.gain.setTargetAtTime(dWet, now, 0.03);
+        pianoBus.reverbWet.gain.setTargetAtTime(rWet, now, 0.03);
+      }
+
+      function playLivePianoMidi(midiNote) {
+        const bus = ensurePianoAudioBus();
+        if (!bus || !pianoCtx) return;
+        const now = pianoCtx.currentTime;
+        const freq = 440 * Math.pow(2, (midiNote - 69) / 12);
+        const voice = document.getElementById('pianoVoiceSel')?.value || 'piano';
+
+        const filt = pianoCtx.createBiquadFilter();
+        filt.type = 'lowpass';
+        const env = pianoCtx.createGain();
+
+        const mkOsc = (type, f, detune = 0) => {
+          const o = pianoCtx.createOscillator();
+          o.type = type;
+          o.frequency.setValueAtTime(f, now);
+          if (detune) o.detune.setValueAtTime(detune, now);
+          return o;
+        };
+
+        if (voice === 'piano') {
+          const o1 = mkOsc('triangle', freq);
+          const o2 = mkOsc('sine', freq * 2);
+          const g2 = pianoCtx.createGain(); g2.gain.value = 0.22;
+          filt.frequency.setValueAtTime(3400, now);
+          filt.frequency.exponentialRampToValueAtTime(850, now + 0.55);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.32, now + 0.008);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+          o1.connect(filt); o2.connect(g2); g2.connect(filt);
+          filt.connect(env); env.connect(bus.input);
+          o1.start(now); o2.start(now); o1.stop(now + 0.7); o2.stop(now + 0.7);
+        } else if (voice === 'saw') {
+          const o1 = mkOsc('sawtooth', freq, -7);
+          const o2 = mkOsc('sawtooth', freq, 7);
+          filt.frequency.setValueAtTime(4200, now);
+          filt.frequency.exponentialRampToValueAtTime(900, now + 0.42);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.2, now + 0.01);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+          o1.connect(filt); o2.connect(filt); filt.connect(env); env.connect(bus.input);
+          o1.start(now); o2.start(now); o1.stop(now + 0.52); o2.stop(now + 0.52);
+        } else if (voice === 'bass808') {
+          const o = mkOsc('sine', freq * 0.5 * 1.5);
+          o.frequency.exponentialRampToValueAtTime(Math.max(32, freq * 0.5), now + 0.045);
+          filt.frequency.setValueAtTime(380, now);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.5, now + 0.006);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+          o.connect(filt); filt.connect(env); env.connect(bus.input);
+          o.start(now); o.stop(now + 0.8);
+        } else if (voice === 'pluck') {
+          const o = mkOsc('square', freq);
+          filt.Q.value = 4;
+          filt.frequency.setValueAtTime(4800, now);
+          filt.frequency.exponentialRampToValueAtTime(260, now + 0.22);
+          env.gain.setValueAtTime(0.24, now);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          o.connect(filt); filt.connect(env); env.connect(bus.input);
+          o.start(now); o.stop(now + 0.28);
+        } else if (voice === 'acid') {
+          const o = mkOsc('sawtooth', freq);
+          filt.Q.value = 12;
+          filt.frequency.setValueAtTime(3200, now);
+          filt.frequency.exponentialRampToValueAtTime(220, now + 0.26);
+          env.gain.setValueAtTime(0.24, now);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          o.connect(filt); filt.connect(env); env.connect(bus.input);
+          o.start(now); o.stop(now + 0.34);
+        } else {
+          const o1 = mkOsc('triangle', freq, -5);
+          const o2 = mkOsc('sine', freq * 1.5, 5);
+          filt.frequency.setValueAtTime(1600, now);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.22, now + 0.12);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+          o1.connect(filt); o2.connect(filt); filt.connect(env); env.connect(bus.input);
+          o1.start(now); o2.start(now); o1.stop(now + 1.0); o2.stop(now + 1.0);
+        }
+
+        if (mixxxConnected && mixxxMidiOut) {
+          sendMixxxMidiBytes(0x90 + pianoFxDeckIdx, midiNote, 110);
+          setTimeout(() => sendMixxxMidiBytes(0x80 + pianoFxDeckIdx, midiNote, 0), 220);
+        }
+      }
+
+      function renderLivePianoKeys() {
+        const container = document.getElementById('livePianoKeys');
+        if (!container) return;
+        container.innerHTML = '';
+        const octLbl = document.getElementById('pianoOctLbl');
+        if (octLbl) octLbl.textContent = `OCT ${pianoBaseOctave}–${pianoBaseOctave + 1}`;
+
+        // 25 teclas: 2 octavas completas (C base hasta C +24)
+        for (let i = 0; i <= 24; i++) {
+          const octOffset = Math.floor(i / 12);
+          const semi = i % 12;
+          const oct = pianoBaseOctave + octOffset;
+          const noteInfo = PIANO_OCTAVE_PATTERN[semi];
+          const midi = (oct + 1) * 12 + semi;
+          const label = `${noteInfo.name}${oct}`;
+
+          const keyEl = document.createElement('button');
+          keyEl.type = 'button';
+          keyEl.dataset.pianoMidi = String(midi);
+          keyEl.className = noteInfo.black
+            ? 'flex-[0.68] bg-slate-900 hover:bg-sky-600 text-slate-300 border border-slate-700 rounded-b-md text-[9px] font-mono font-bold flex flex-col items-center justify-end pb-1 -mx-1.5 z-10 h-14 transition-colors'
+            : 'flex-1 bg-slate-100 hover:bg-sky-200 text-slate-900 border border-slate-400 rounded-b-md text-[10px] font-mono font-black flex flex-col items-center justify-end pb-1 h-full transition-colors';
+
+          const keyHint = (i < 12 && pianoQwertyEnabled) ? `<span class="text-[8px] opacity-55 uppercase">${noteInfo.key}</span>` : '';
+          keyEl.innerHTML = `${keyHint}<span>${label}</span>`;
+
+          const hitKey = () => {
+            playLivePianoMidi(midi);
+            keyEl.classList.add('!bg-sky-400', '!text-slate-950');
+            setTimeout(() => keyEl.classList.remove('!bg-sky-400', '!text-slate-950'), 140);
+          };
+
+          keyEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            pianoIsPointerDown = true;
+            hitKey();
+          });
+          keyEl.addEventListener('pointerenter', () => {
+            if (pianoIsPointerDown) hitKey();
+          });
+          container.appendChild(keyEl);
+        }
+      }
+
+      window.addEventListener('pointerup', () => { pianoIsPointerDown = false; });
+
+      document.getElementById('pianoFxDeckSel')?.addEventListener('change', (e) => {
+        pianoFxDeckIdx = Math.max(0, Math.min(3, parseInt(e.target.value, 10) || 0));
+        updatePianoFxChain();
+      });
+      document.getElementById('pianoVolSlider')?.addEventListener('input', updatePianoFxChain);
+      document.getElementById('pianoOctDownBtn')?.addEventListener('click', () => {
+        pianoBaseOctave = Math.max(1, pianoBaseOctave - 1);
+        renderLivePianoKeys();
+      });
+      document.getElementById('pianoOctUpBtn')?.addEventListener('click', () => {
+        pianoBaseOctave = Math.min(5, pianoBaseOctave + 1);
+        renderLivePianoKeys();
+      });
+      document.getElementById('pianoQwertyBtn')?.addEventListener('click', (e) => {
+        pianoQwertyEnabled = !pianoQwertyEnabled;
+        e.currentTarget.textContent = pianoQwertyEnabled ? '⌨ Teclado ON' : '⌨ Teclado OFF';
+        e.currentTarget.className = pianoQwertyEnabled
+          ? 'px-2 py-1 rounded border border-sky-400 bg-sky-500/20 text-sky-300 text-[11px] font-mono font-bold'
+          : 'px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-[11px] font-mono';
+        renderLivePianoKeys();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (!pianoQwertyEnabled || e.repeat) return;
+        const tag = (e.target?.tagName || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        const k = e.key.toLowerCase();
+        const idx = PIANO_OCTAVE_PATTERN.findIndex(n => n.key === k);
+        if (idx >= 0) {
+          e.preventDefault();
+          const midi = (pianoBaseOctave + 1) * 12 + idx;
+          playLivePianoMidi(midi);
+          const el = document.querySelector(`[data-piano-midi="${midi}"]`);
+          if (el) {
+            el.classList.add('!bg-sky-400', '!text-slate-950');
+            setTimeout(() => el.classList.remove('!bg-sky-400', '!text-slate-950'), 140);
+          }
+        }
+      });
+
       function renderAll() {
         renderToolbar();
         renderMobileTabs();
         renderMasterFx();
         renderEqSection();
         renderDecks();
+        renderLivePianoKeys();
+        updatePianoFxChain();
       }
 
       initXyPad();
