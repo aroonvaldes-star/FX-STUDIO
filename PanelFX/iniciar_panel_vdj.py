@@ -974,7 +974,7 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "latest": latest, "events": evts})
             return
 
-        if parsed.path in ("/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg"):
+        if parsed.path in ("/panel_fx.css", "/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg"):
             asset_file = SCRIPT_DIR / parsed.path.lstrip("/")
             if asset_file.is_file():
                 mime_map = {

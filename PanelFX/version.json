@@ -1,0 +1,29 @@
+{
+  "app": "FX STUDIO",
+  "version": "2.4.0",
+  "updatedAt": "2026-12-07T12:18:42Z",
+  "files": {
+    "panel_efectos_dj.html": "1dc0deeb55cf961c50b8a056728a5ebe151ecf634dd6dddf693a57d6a94ef26a",
+    "panel_fx.css": "25acb136bb91f8c674614a379ab332b2206081c00fc01e2d276b22415bf43dd8",
+    "iniciar_panel_vdj.py": "664f55e9581f15321aae8331d5cad92abb7f42d5c34867535c6806b0db348a45",
+    "fx_studio_desktop.py": "786700d5a681cd448ed2c892862207f0e64e8b40265ba996f4dbd8fb6fb1ff6d",
+    "fx_studio_upgrade.py": "983789740e5a08f693903f0eab002a6d08941ae4e287a08bcc7434b5b4222a28",
+    "FxStudioUpgrade.cs": "d5688a08d66bea240cab76895cdff133a098ff726a8d0b60c055d4a9938b67e7",
+    "studio_tools.html": "f084353633b2e08cb0759c60da9bb982f9c611746da27807d2f7c1cc5b41d8f1",
+    "phone_live.html": "47b21e436ca7ae7b64b1270143e25eb709dc467a0a4409b5b9b892e1806540d9",
+    "padmaster_sampler.js": "049acbffd5269005266c9f9ead2c2b06e20ae23174b9270d2281e640328d75e6",
+    "padmaster_sampler.css": "1f923d3befbe8807612800847cdea969e89192144ee6666be97edda4d8d4feb2",
+    "panel-fx-vdj.svg": "02bfee766d5d06b14f675b3ffc051f352e1d05c2975b57063e8cb6c73272c8e4",
+    "PanelFXBridge64.dll": "6b6f1ea400806fea5989588b4838e47d1f52546e315800f168c563541980e561",
+    "PanelFXBridge32.dll": "16866f35f7aa154b74097ba51ff5c5ebb9e4e03f934578b64f57e19b12689a77",
+    "lanzar_panel.sh": "893e0103774dd3c09fdbfec5145fc7090e425fd9c8f5293f3aec60b5a478db45",
+    "lanzar_windows.bat": "f6c529b771149d1c8abe96cf6dc521d0a3e08e7a02afa9a59351cb640fd02e1b",
+    "instalar_linux.sh": "d06b91a2a9078e44fbb15651fd86ee43f59895f07a01d98a492cfa1bee6f3e11",
+    "instalar_windows.bat": "2dfd0f8c7eb090c0bd499113ee09262e6d04261853f1854cb5f349e60b32d04f",
+    "README.md": "9c0b82a1fd7a85b75b7c33fc253143a383daa58886fbd304cf2075dffbad5dbb",
+    "mixxx/FX_MASTER_Mixxx.js": "2a31efb6befd5ac4d0bc16d87b5bce0f8c5b1246dc3d9359cfd082cf7761411b",
+    "mixxx/FX_MASTER_Mixxx.midi.xml": "3c42610de4a37ebede687c14ea8b25368cd1dbe2e59ef870bf3d2cb5d1640d4c",
+    "mixxx/instalar_en_mixxx_linux.sh": "bf2e8e49b0555d15dbd76ca50467342a60028481e8549ed66243c170d1377831",
+    "mixxx/instalar_en_mixxx_windows.bat": "2162ddfe1009ea53f58edcb928938f6a59d49ad265e62c9d8d53692e134e3213"
+  }
+}

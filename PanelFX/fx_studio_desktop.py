@@ -105,7 +105,9 @@ class FxStudioWindow(QMainWindow):
         PROFILE_DIR.mkdir(parents=True, exist_ok=True)
         self.profile = QWebEngineProfile("fx-studio", self)
         self.profile.setPersistentStoragePath(str(PROFILE_DIR / "storage"))
-        self.profile.setCachePath(str(PROFILE_DIR / "cache"))
+        # Limitar caché HTTP a 8 MB en RAM para minimizar consumo junto a OBS Studio
+        self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
+        self.profile.setHttpCacheMaximumSize(8 * 1024 * 1024)
         self.profile.downloadRequested.connect(self._on_download)
 
         settings = self.profile.settings()
@@ -136,10 +138,23 @@ class FxStudioWindow(QMainWindow):
 
 
 def main() -> int:
-    # Habilitar Web MIDI y baja latencia de audio en QtWebEngine (Chromium)
+    # Optimizado para bajo consumo de RAM/VRAM junto a OBS Studio + baja latencia Web MIDI/Audio
     flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-    extra = "--autoplay-policy=no-user-gesture-required --enable-web-midi"
-    if extra not in flags:
+    extra = (
+        "--autoplay-policy=no-user-gesture-required "
+        "--enable-web-midi "
+        "--disable-background-timer-throttling "
+        "--disable-renderer-backgrounding "
+        "--js-flags=--max-old-space-size=128 "
+        "--renderer-process-limit=1 "
+        "--disable-dev-shm-usage "
+        "--disable-smooth-scrolling "
+        "--disable-extensions "
+        "--disable-background-networking "
+        "--disable-sync "
+        "--disable-gpu-vsync"
+    )
+    if "--renderer-process-limit=1" not in flags:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} {extra}".strip()
 
     _ensure_server_running()
