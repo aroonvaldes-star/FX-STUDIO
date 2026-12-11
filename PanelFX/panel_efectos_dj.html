@@ -2396,20 +2396,34 @@
         const muteBox = document.createElement('div');
         muteBox.className = 'rounded border border-[var(--card-border)] bg-[var(--background)]/75 p-1 flex flex-col gap-1';
 
-        const muteHdr = document.createElement('button');
-        muteHdr.type = 'button';
-        muteHdr.className = 'text-[9px] font-mono font-bold uppercase tracking-wider text-left flex items-center justify-between px-0.5 text-rose-300/90 hover:text-rose-200';
-        const stemMuteLbl = document.createElement('span');
+        const muteHdr = document.createElement('div');
+        muteHdr.className = 'text-[9px] font-mono font-bold uppercase tracking-wider text-left flex items-center justify-between gap-1 px-0.5 text-rose-300/90';
+        const stemMuteLbl = document.createElement('button');
+        stemMuteLbl.type = 'button';
+        stemMuteLbl.className = 'hover:text-rose-200 text-left truncate';
         stemMuteLbl.textContent = 'Vol Mute Stem';
-        const iaBadge = document.createElement('span');
-        iaBadge.className = 'text-[8px] font-mono';
-        muteHdr.appendChild(stemMuteLbl);
-        muteHdr.appendChild(iaBadge);
-        muteHdr.title = 'Clic para activar todos los Stems';
-        muteHdr.addEventListener('click', (e) => {
+        stemMuteLbl.title = 'Clic para activar todos los Stems';
+        stemMuteLbl.addEventListener('click', (e) => {
           e.stopPropagation();
           toggleStandaloneStemMute(dIdx, 'all', false);
         });
+        const muteHdrRight = document.createElement('div');
+        muteHdrRight.className = 'flex items-center gap-1 shrink-0';
+        const iaBadge = document.createElement('span');
+        iaBadge.className = 'text-[8px] font-mono';
+        const analyzerBtn = document.createElement('button');
+        analyzerBtn.type = 'button';
+        analyzerBtn.textContent = '🔬';
+        analyzerBtn.title = `Analizador de frecuencias, ondas y deconstrucción de Stems (${deck.name})`;
+        analyzerBtn.className = 'text-[10px] px-1 rounded border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 leading-tight';
+        analyzerBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (typeof openStemAnalyzerModal === 'function') openStemAnalyzerModal(dIdx);
+        });
+        muteHdrRight.appendChild(iaBadge);
+        muteHdrRight.appendChild(analyzerBtn);
+        muteHdr.appendChild(stemMuteLbl);
+        muteHdr.appendChild(muteHdrRight);
         muteBox.appendChild(muteHdr);
 
         const muteGrid = document.createElement('div');
@@ -4074,6 +4088,11 @@
         const outGain = ctx.createGain();
         outGain.gain.value = 0.92;
 
+        // Analizador FFT + Onda en tiempo real por Deck (para deconstrucción de Stems)
+        const deckAnalyser = ctx.createAnalyser();
+        deckAnalyser.fftSize = 1024;
+        deckAnalyser.smoothingTimeConstant = 0.78;
+
         // Cadena principal (Pre-Stems — se silencia cuando los 4 Stems IA están activos)
         input.connect(mainMixGain);
         mainMixGain.connect(subBoost);
@@ -4161,11 +4180,13 @@
         eqMid.connect(eqHigh);
         eqHigh.connect(compressor);
         compressor.connect(outGain);
+        outGain.connect(deckAnalyser);
         outGain.connect(ctx.destination);
 
         return {
           input, mainMixGain, stemInputs, shaper, eqLow, eqLowKill, eqMid, eqHigh, subBoost, subWarmth,
           stemBypassGain, fxChainInput, stemFxSends, stemDrySends, preEqSum,
+          bassLp1, bassLp2, midHp, midLp, beatHp1, beatHp2, vocGainL, vocGainR, instGainL, instGainR, deckAnalyser,
           midiFilter, lofiHp, lofiLp, colorFilter, fxFilter,
           lfoOsc, lfoFilterGain, lfoAmpGain, gateGain,
           fxPanner, panLfo, panLfoGain,
@@ -4725,6 +4746,7 @@
         peaksMid: null,
         peaksHigh: null,
         stemMutes: { vocal: false, instru: false, bass: false, beat: false },
+        stemCalib: { bassHz: 220, vocLowHz: 250, vocHighHz: 3500, stereoRatio: 0.45, monoSafe: false },
         stemMode: 'none',
         stemTrackId: '',
         stemAudios: null,
@@ -4767,6 +4789,269 @@
             ? `DECK ${getDeckLetter(dIdx)} Mute: ${mutedList.join(', ')}`
             : `DECK ${getDeckLetter(dIdx)}: Stems activos`
         );
+      }
+
+      // === ANALIZADOR DE FRECUENCIAS, ONDAS Y DECONSTRUCCIÓN ADAPTATIVA DE STEMS ===
+      function applyStemCalibration(dIdx) {
+        const sd = standaloneDecks[dIdx];
+        if (!sd || !sd.bus || !pianoCtx) return;
+        const c = sd.stemCalib || { bassHz: 220, vocLowHz: 250, vocHighHz: 3500, stereoRatio: 0.45, monoSafe: false };
+        const now = pianoCtx.currentTime;
+        const b = sd.bus;
+        if (b.bassLp1) b.bassLp1.frequency.setTargetAtTime(c.bassHz, now, 0.02);
+        if (b.bassLp2) b.bassLp2.frequency.setTargetAtTime(c.bassHz, now, 0.02);
+        if (b.midHp)   b.midHp.frequency.setTargetAtTime(c.vocLowHz, now, 0.02);
+        if (b.midLp)   b.midLp.frequency.setTargetAtTime(c.vocHighHz, now, 0.02);
+        if (b.beatHp1) b.beatHp1.frequency.setTargetAtTime(c.vocHighHz, now, 0.02);
+        if (b.beatHp2) b.beatHp2.frequency.setTargetAtTime(c.vocHighHz, now, 0.02);
+
+        // Protección anti-corte en pistas mono/estrechas: evita que mutear VOZ silencie todos los instrumentos
+        if (b.vocGainL && b.vocGainR && b.instGainL && b.instGainR) {
+          if (c.monoSafe) {
+            b.vocGainL.gain.setTargetAtTime(0.36, now, 0.02);
+            b.vocGainR.gain.setTargetAtTime(0.36, now, 0.02);
+            b.instGainL.gain.setTargetAtTime(0.45, now, 0.02);
+            b.instGainR.gain.setTargetAtTime(-0.20, now, 0.02);
+          } else {
+            b.vocGainL.gain.setTargetAtTime(0.5, now, 0.02);
+            b.vocGainR.gain.setTargetAtTime(0.5, now, 0.02);
+            b.instGainL.gain.setTargetAtTime(0.5, now, 0.02);
+            b.instGainR.gain.setTargetAtTime(-0.5, now, 0.02);
+          }
+        }
+      }
+
+      function autoAnalyzeAndCalibrateStems(dIdx) {
+        const sd = standaloneDecks[dIdx];
+        if (!sd) return null;
+        const c = sd.stemCalib;
+        const analyser = sd.bus?.deckAnalyser;
+        if (analyser && pianoCtx) {
+          const bins = new Uint8Array(analyser.frequencyBinCount);
+          analyser.getByteFrequencyData(bins);
+          const sr = pianoCtx.sampleRate || 48000;
+          const hzPerBin = (sr / 2) / bins.length;
+          let bassWeighted = 0, bassSum = 0;
+          let vocWeighted = 0, vocSum = 0;
+          for (let i = 1; i < bins.length; i++) {
+            const hz = i * hzPerBin;
+            const v = bins[i];
+            if (hz >= 45 && hz <= 340) { bassWeighted += hz * v; bassSum += v; }
+            if (hz >= 240 && hz <= 4600) { vocWeighted += hz * v; vocSum += v; }
+          }
+          if (bassSum > 100) {
+            const bassCentroid = bassWeighted / bassSum;
+            c.bassHz = Math.round(Math.max(140, Math.min(300, bassCentroid * 1.45)));
+          }
+          if (vocSum > 150) {
+            const vocCentroid = vocWeighted / vocSum;
+            c.vocLowHz = Math.round(Math.max(c.bassHz + 20, Math.min(480, vocCentroid * 0.28)));
+            c.vocHighHz = Math.round(Math.max(2400, Math.min(5400, vocCentroid * 2.4)));
+          }
+        }
+        // Si la pista es mono o muy estrecha, activar anti-corte automáticamente
+        if (c.stereoRatio < 0.16) c.monoSafe = true;
+        applyStemCalibration(dIdx);
+        setInspector(`🔬 DECK ${getDeckLetter(dIdx)} calibrado: Bass <${c.bassHz}Hz · Voz ${c.vocLowHz}–${c.vocHighHz}Hz${c.monoSafe ? ' (Anti-Corte Mono)' : ''}`);
+        return c;
+      }
+
+      let activeStemAnalyzerRaf = null;
+      function openStemAnalyzerModal(dIdx) {
+        if (activeStemAnalyzerRaf) { cancelAnimationFrame(activeStemAnalyzerRaf); activeStemAnalyzerRaf = null; }
+        document.getElementById('stemAnalyzerModal')?.remove();
+
+        const sd = standaloneDecks[dIdx];
+        if (!sd) return;
+        const c = sd.stemCalib;
+
+        const overlay = document.createElement('div');
+        overlay.id = 'stemAnalyzerModal';
+        overlay.className = 'fixed inset-0 z-[9999] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3';
+
+        const box = document.createElement('div');
+        box.className = 'bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 w-full max-w-2xl shadow-2xl flex flex-col gap-3';
+        box.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold tracking-wide text-sky-300 uppercase">🔬 Analizador de Frecuencias, Ondas y Stems — DECK ${getDeckLetter(dIdx)}</h3>
+              <div id="saModeBadge" class="text-[11px] font-mono text-[var(--muted-foreground)] mt-0.5"></div>
+            </div>
+            <button id="saCloseBtn" type="button" class="text-xs px-2.5 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">✕</button>
+          </div>
+          <div class="rounded-lg border border-[var(--border)] bg-[#05080f] p-2 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between text-[10px] font-mono text-[var(--muted-foreground)]">
+              <span>ESPECTRO FFT EN VIVO (BASS · VOZ · INST · BEAT)</span>
+              <span id="saStereoDiag" class="text-cyan-300"></span>
+            </div>
+            <canvas id="saSpecCanvas" width="600" height="145" class="w-full h-[145px] rounded bg-[#03050a]"></canvas>
+            <div class="text-[10px] font-mono text-[var(--muted-foreground)]">FORMA DE ONDA EN TIEMPO REAL</div>
+            <canvas id="saWaveCanvas" width="600" height="70" class="w-full h-[70px] rounded bg-[#03050a]"></canvas>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono">
+            <label class="flex flex-col gap-1 bg-[var(--background)] border border-[var(--border)] rounded p-2">
+              <span class="text-rose-300">BASS CORTE: <b id="saBassVal">${c.bassHz} Hz</b></span>
+              <input id="saBassSlider" type="range" min="110" max="340" step="5" value="${c.bassHz}" class="accent-rose-400" />
+            </label>
+            <label class="flex flex-col gap-1 bg-[var(--background)] border border-[var(--border)] rounded p-2">
+              <span class="text-violet-300">VOZ MÍN: <b id="saVocLoVal">${c.vocLowHz} Hz</b></span>
+              <input id="saVocLoSlider" type="range" min="140" max="600" step="10" value="${c.vocLowHz}" class="accent-violet-400" />
+            </label>
+            <label class="flex flex-col gap-1 bg-[var(--background)] border border-[var(--border)] rounded p-2">
+              <span class="text-violet-300">VOZ MÁX: <b id="saVocHiVal">${c.vocHighHz} Hz</b></span>
+              <input id="saVocHiSlider" type="range" min="2000" max="6500" step="50" value="${c.vocHighHz}" class="accent-violet-400" />
+            </label>
+            <label class="flex flex-col justify-between gap-1 bg-[var(--background)] border border-[var(--border)] rounded p-2 cursor-pointer">
+              <span class="text-amber-300">ANTI-CORTE MONO</span>
+              <div class="flex items-center gap-1.5">
+                <input id="saMonoSafeChk" type="checkbox" ${c.monoSafe ? 'checked' : ''} class="accent-amber-400" />
+                <span class="text-[9px] text-[var(--muted-foreground)]">Evita mutear inst.</span>
+              </div>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="saAutoBtn" type="button" class="px-3 py-1.5 rounded bg-sky-500/25 border border-sky-400 text-sky-200 hover:bg-sky-500/40 font-mono font-bold text-xs">⚡ Auto-Detectar Frecuencias</button>
+              <button id="saAiBtn" type="button" class="px-3 py-1.5 rounded bg-emerald-500/25 border border-emerald-400 text-emerald-200 hover:bg-emerald-500/40 font-mono font-bold text-xs">🧠 Separación Absoluta IA (Demucs)</button>
+            </div>
+            <button id="saDoneBtn" type="button" class="px-3 py-1.5 rounded border border-[var(--border)] text-xs text-[var(--foreground)] hover:bg-[var(--secondary)]">Cerrar</button>
+          </div>
+        `;
+        overlay.appendChild(box);
+        document.body.appendChild(overlay);
+
+        const specCanvas = box.querySelector('#saSpecCanvas');
+        const waveCanvas = box.querySelector('#saWaveCanvas');
+        const sCtx = specCanvas.getContext('2d');
+        const wCtx = waveCanvas.getContext('2d');
+        const modeBadge = box.querySelector('#saModeBadge');
+        const stereoDiag = box.querySelector('#saStereoDiag');
+        const bassSl = box.querySelector('#saBassSlider');
+        const vocLoSl = box.querySelector('#saVocLoSlider');
+        const vocHiSl = box.querySelector('#saVocHiSlider');
+        const monoChk = box.querySelector('#saMonoSafeChk');
+
+        const syncControls = () => {
+          bassSl.value = String(c.bassHz);
+          vocLoSl.value = String(c.vocLowHz);
+          vocHiSl.value = String(c.vocHighHz);
+          monoChk.checked = Boolean(c.monoSafe);
+          box.querySelector('#saBassVal').textContent = `${c.bassHz} Hz`;
+          box.querySelector('#saVocLoVal').textContent = `${c.vocLowHz} Hz`;
+          box.querySelector('#saVocHiVal').textContent = `${c.vocHighHz} Hz`;
+          const pct = Math.round((c.stereoRatio || 0) * 100);
+          stereoDiag.textContent = pct < 16
+            ? `⚠ Estéreo estrecho/Mono (${pct}%) — usa IA o Anti-Corte`
+            : `Estéreo: ${pct}%`;
+          modeBadge.textContent = sd.stemMode === 'ready'
+            ? '✓ Separación Absoluta IA (Demucs HTDemucs 4 pistas independientes activa)'
+            : sd.stemMode === 'processing'
+              ? '⏳ Demucs IA separando las 4 pistas en segundo plano...'
+              : 'Crossover Adaptativo en vivo (pulsa "Separación Absoluta IA" para separación total de voz/instrumentos)';
+        };
+        syncControls();
+
+        bassSl.oninput = () => { c.bassHz = parseInt(bassSl.value, 10); applyStemCalibration(dIdx); syncControls(); };
+        vocLoSl.oninput = () => { c.vocLowHz = parseInt(vocLoSl.value, 10); applyStemCalibration(dIdx); syncControls(); };
+        vocHiSl.oninput = () => { c.vocHighHz = parseInt(vocHiSl.value, 10); applyStemCalibration(dIdx); syncControls(); };
+        monoChk.onchange = () => { c.monoSafe = monoChk.checked; applyStemCalibration(dIdx); syncControls(); };
+
+        box.querySelector('#saAutoBtn').onclick = () => {
+          autoAnalyzeAndCalibrateStems(dIdx);
+          syncControls();
+        };
+
+        box.querySelector('#saAiBtn').onclick = () => {
+          if (sd.lastFile && typeof requestAiStemsForDeck === 'function') {
+            requestAiStemsForDeck(dIdx, sd.lastFile, sd.title || 'track');
+            syncControls();
+          } else {
+            setInspector('Carga una canción en este Deck para ejecutar Separación Absoluta IA (Demucs).');
+          }
+        };
+
+        const close = () => {
+          if (activeStemAnalyzerRaf) { cancelAnimationFrame(activeStemAnalyzerRaf); activeStemAnalyzerRaf = null; }
+          overlay.remove();
+        };
+        box.querySelector('#saCloseBtn').onclick = close;
+        box.querySelector('#saDoneBtn').onclick = close;
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+
+        const drawLoop = () => {
+          if (!document.getElementById('stemAnalyzerModal')) return;
+          const analyser = sd.bus?.deckAnalyser;
+          const W = specCanvas.width, H = specCanvas.height;
+          sCtx.fillStyle = '#03050a';
+          sCtx.fillRect(0, 0, W, H);
+          wCtx.fillStyle = '#03050a';
+          wCtx.fillRect(0, 0, waveCanvas.width, waveCanvas.height);
+
+          if (analyser && pianoCtx) {
+            const sr = pianoCtx.sampleRate || 48000;
+            const nyq = sr / 2;
+            const freqData = new Uint8Array(analyser.frequencyBinCount);
+            const timeData = new Uint8Array(analyser.fftSize);
+            analyser.getByteFrequencyData(freqData);
+            analyser.getByteTimeDomainData(timeData);
+
+            // Escala logarítmica 20Hz..16kHz para ver bien Bass/Voz/Inst/Beat
+            const minLog = Math.log10(25), maxLog = Math.log10(16000);
+            const hzToX = (hz) => Math.max(0, Math.min(W, ((Math.log10(Math.max(25, hz)) - minLog) / (maxLog - minLog)) * W));
+
+            const barCount = 96;
+            for (let b = 0; b < barCount; b++) {
+              const f0 = Math.pow(10, minLog + (b / barCount) * (maxLog - minLog));
+              const f1 = Math.pow(10, minLog + ((b + 1) / barCount) * (maxLog - minLog));
+              const i0 = Math.max(0, Math.floor((f0 / nyq) * freqData.length));
+              const i1 = Math.min(freqData.length - 1, Math.max(i0, Math.floor((f1 / nyq) * freqData.length)));
+              let peak = 0;
+              for (let i = i0; i <= i1; i++) if (freqData[i] > peak) peak = freqData[i];
+              const bh = (peak / 255) * (H - 16);
+              const fMid = (f0 + f1) * 0.5;
+              sCtx.fillStyle = fMid < c.bassHz ? '#fb7185'
+                : fMid < c.vocHighHz ? '#a78bfa'
+                : '#fbbf24';
+              const bx = (b / barCount) * W;
+              sCtx.fillRect(bx, H - bh, Math.max(2, W / barCount - 1), bh);
+            }
+
+            // Líneas de corte de frecuencias
+            [
+              { hz: c.bassHz, col: '#f43f5e', lbl: `${c.bassHz}Hz` },
+              { hz: c.vocLowHz, col: '#a78bfa', lbl: `${c.vocLowHz}Hz` },
+              { hz: c.vocHighHz, col: '#fbbf24', lbl: `${c.vocHighHz}Hz` }
+            ].forEach(ln => {
+              const x = hzToX(ln.hz);
+              sCtx.strokeStyle = ln.col;
+              sCtx.setLineDash([3, 3]);
+              sCtx.beginPath(); sCtx.moveTo(x, 0); sCtx.lineTo(x, H); sCtx.stroke();
+              sCtx.setLineDash([]);
+              sCtx.fillStyle = ln.col;
+              sCtx.font = '9px monospace';
+              sCtx.fillText(ln.lbl, Math.min(W - 42, x + 3), 12);
+            });
+
+            // Osciloscopio de onda en tiempo real
+            wCtx.strokeStyle = '#38bdf8';
+            wCtx.lineWidth = 1.6;
+            wCtx.beginPath();
+            const ww = waveCanvas.width, wh = waveCanvas.height;
+            for (let i = 0; i < timeData.length; i += 2) {
+              const x = (i / timeData.length) * ww;
+              const y = (timeData[i] / 255) * wh;
+              if (i === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
+            }
+            wCtx.stroke();
+          } else {
+            sCtx.fillStyle = '#64748b';
+            sCtx.font = '12px monospace';
+            sCtx.fillText('Reproduce una canción en este Deck para ver el espectro en vivo...', 24, H / 2);
+          }
+
+          activeStemAnalyzerRaf = requestAnimationFrame(drawLoop);
+        };
+        activeStemAnalyzerRaf = requestAnimationFrame(drawLoop);
       }
       let standaloneMasterDeckIdx = 0;
       let standaloneFileTargetDeck = 0;
@@ -5008,12 +5293,35 @@
       async function analyzeStandaloneWaveformAndBpm(dIdx, fileOrBlob) {
         const sd = standaloneDecks[dIdx];
         if (!sd || !fileOrBlob) return;
+        sd.lastFile = fileOrBlob;
         const tmpCtx = new (window.AudioContext || window.webkitAudioContext)();
         try {
           const arrBuf = await fileOrBlob.arrayBuffer();
           const audioBuf = await tmpCtx.decodeAudioData(arrBuf);
           const ch0 = audioBuf.getChannelData(0);
+          const ch1 = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : null;
           const sr = audioBuf.sampleRate;
+
+          // Detectar anchura estéreo real (Mid vs Side RMS) para calibrar Stems y activar Anti-Corte en pistas mono
+          if (sd.stemCalib) {
+            if (!ch1) {
+              sd.stemCalib.stereoRatio = 0.0;
+              sd.stemCalib.monoSafe = true;
+            } else {
+              let midE = 0, sideE = 0;
+              const stride = Math.max(1, Math.floor(ch0.length / 24000));
+              for (let i = 0; i < ch0.length; i += stride) {
+                const m = 0.5 * (ch0[i] + ch1[i]);
+                const s = 0.5 * (ch0[i] - ch1[i]);
+                midE += m * m;
+                sideE += s * s;
+              }
+              const ratio = Math.sqrt(sideE) / (Math.sqrt(midE) + 1e-6);
+              sd.stemCalib.stereoRatio = Math.min(1, ratio);
+              sd.stemCalib.monoSafe = ratio < 0.16;
+            }
+            applyStemCalibration(dIdx);
+          }
           const bars = 180;
           const peaks = new Float32Array(bars);
           const peaksLow = new Float32Array(bars);
