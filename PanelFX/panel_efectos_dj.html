@@ -2366,14 +2366,18 @@
           const next = Math.min(1, Math.max(0, nextVal));
           fxSlot.knobs[knobIdx] = next;
           renderKnobVisual();
-          if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
-          if (typeof updateAllStandaloneDeckFx === 'function') updateAllStandaloneDeckFx();
           if (fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
             sendVdjExecuteThrottled(
               throttleKey,
               `deck ${deck.id} effect_slider ${vdjQuote(fxSlot.vdjName)} ${knobIdx + 1} ${Math.round(next * 100)}%`,
               immediate
             );
+          }
+          try {
+            if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
+            if (typeof updateAllStandaloneDeckFx === 'function') updateAllStandaloneDeckFx();
+          } catch (err) {
+            console.error('Knob WebAudio error:', err);
           }
         };
 
@@ -3313,16 +3317,20 @@
               const setSlotActive = (activeState, isHold = false) => {
                 fxSlot.active = activeState;
                 syncSlotVisual(isHold && activeState);
-                if (typeof pianoCtx !== 'undefined' && pianoCtx && pianoCtx.state === 'suspended') {
-                  pianoCtx.resume().catch(() => {});
-                }
-                if (typeof updateAllStandaloneDeckFx === 'function') updateAllStandaloneDeckFx();
-                if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
                 if (fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
                   const cmd = activeState
                     ? `deck ${deck.id} effect_active ${vdjQuote(fxSlot.vdjName)} on`
                     : `deck ${deck.id} effect_active ${vdjQuote(fxSlot.vdjName)} off`;
                   sendVdjExecuteThrottled(`fx_act_${deck.id}_${cIdx}_${rIdx}`, cmd, true);
+                }
+                try {
+                  if (typeof pianoCtx !== 'undefined' && pianoCtx && pianoCtx.state === 'suspended') {
+                    pianoCtx.resume().catch(() => {});
+                  }
+                  if (typeof updateAllStandaloneDeckFx === 'function') updateAllStandaloneDeckFx();
+                  if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
+                } catch (err) {
+                  console.error('FX WebAudio error:', err);
                 }
               };
 
@@ -4797,11 +4805,11 @@
         // 2. Sound Color FX (12h) — soporta Filter, Sweep, Crush, Jet, Echo, Dub, Reverb, Distortion, Noise
         const cKnob = deck.colorFx?.knob ?? 0.5;
         const colorOn = Math.abs(cKnob - 0.5) > 0.02;
+        const amt = Math.abs(cKnob - 0.5) * 2;
+        const cType = String(deck.colorFx?.effect || 'filter').toLowerCase();
         let colorDelayWet = 0, colorReverbWet = 0, colorDist = 0, colorChorus = 0;
         let colorLfoFilt = 0, colorLfoRate = 0;
         if (colorOn) {
-          const amt = Math.abs(cKnob - 0.5) * 2;
-          const cType = String(deck.colorFx.effect || 'filter').toLowerCase();
           if (cType === 'echo' || cType === 'dub' || cType === 'dubecho') {
             colorDelayWet = amt * 0.85;
             bus.colorFilter.type = cKnob < 0.5 ? 'lowpass' : 'highpass';
@@ -4864,7 +4872,7 @@
         let lfoFiltDepth = colorLfoFilt;
         let lfoAmpDepth = (mfx.pump || 0) * 0.75;
         let panRate = 1.0, panDepth = 0.0;
-        let noiseLvl = (cType === 'noise' && colorActive) ? Math.min(0.28, amt * 0.28) : 0.0;
+        let noiseLvl = (cType === 'noise' && colorOn) ? Math.min(0.28, amt * 0.28) : 0.0;
         let noiseFreq = 400 + cKnob * cKnob * 7500;
         let noiseQ = 2.5 + amt * 6.0;
         let synthLvl = 0.0, synthType = 'sawtooth', synthFreq = 261.63;
