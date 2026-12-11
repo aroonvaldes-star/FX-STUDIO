@@ -30,7 +30,10 @@ fi
 python3 "$SRC_DIR/fx_studio_upgrade.py" --source "$SRC_DIR" --target "$INSTALL_DIR" --build-manifest --restart-server
 
 # 2. Permisos de ejecución
-chmod +x "$INSTALL_DIR/lanzar_panel.sh" "$INSTALL_DIR/fx_studio_desktop.py" "$INSTALL_DIR/fx_studio_upgrade.py" "$INSTALL_DIR/iniciar_panel_vdj.py" 2>/dev/null || true
+chmod +x "$INSTALL_DIR/lanzar_panel.sh" "$INSTALL_DIR/fx_studio_desktop.py" "$INSTALL_DIR/fx_studio_upgrade.py" "$INSTALL_DIR/iniciar_panel_vdj.py" "$INSTALL_DIR/actualizar_fx_studio.py" "$INSTALL_DIR/actualizar_fx_studio.sh" 2>/dev/null || true
+
+# 2b. Activar actualizaciones automáticas en segundo plano (cada 30 min desde GitHub)
+python3 "$INSTALL_DIR/actualizar_fx_studio.py" --install-auto --target "$INSTALL_DIR" || true
 
 # 3. Instalar mapeo de Mixxx si existe Mixxx en el sistema
 if [[ -d "$HOME/.mixxx" && -x "$SRC_DIR/mixxx/instalar_en_mixxx_linux.sh" ]]; then
@@ -53,7 +56,7 @@ chmod +x "$BIN_DIR/fx-studio"
 
 cat > "$BIN_DIR/fx-studio-upgrade" <<EOF
 #!/usr/bin/env bash
-exec python3 "$SRC_DIR/fx_studio_upgrade.py" --source "$SRC_DIR" --target "$INSTALL_DIR" --build-manifest --restart-server "\$@"
+exec python3 "$INSTALL_DIR/actualizar_fx_studio.py" --target "$INSTALL_DIR" "\$@"
 EOF
 chmod +x "$BIN_DIR/fx-studio-upgrade"
 

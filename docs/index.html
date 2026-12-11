@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX STUDIO v2.5.0 — Consola DJ 4 Decks para VirtualDJ & Mixxx</title>
+  <style>
+    :root {
+      --bg: #070a10;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --violet: #8b5cf6;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #0f172a 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 36px 20px 64px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: monospace; font-size: 12px; font-weight: 700;
+      color: var(--emerald); background: rgba(52,211,153,0.12);
+      border: 1px solid rgba(52,211,153,0.35); border-radius: 999px;
+      padding: 5px 12px; text-transform: uppercase; letter-spacing: 0.06em;
+    }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.3rem);
+      margin: 16px 0 10px;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #38bdf8, #a78bfa, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .lead { color: var(--muted); font-size: 1.08rem; max-width: 720px; margin: 0 0 28px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 36px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 13px 20px; border-radius: 10px; font-weight: 700;
+      text-decoration: none; font-size: 14px; transition: transform 0.12s, filter 0.12s;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.1); }
+    .btn.primary { background: linear-gradient(135deg, #0ea5e9, #6366f1); border-color: #38bdf8; color: #fff; }
+    .btn.android { background: rgba(52,211,153,0.14); border-color: rgba(52,211,153,0.45); color: #6ee7b7; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 26px 0; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 15px; color: var(--cyan); }
+    .card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    pre {
+      background: #05080f; border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px; overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #e2e8f0;
+    }
+    .section-title { font-size: 1.25rem; margin: 34px 0 12px; color: #f8fafc; }
+    footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    footer a { color: var(--cyan); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="badge">● Nueva Versión · v2.5.0 Oficial</span>
+    <h1>FX STUDIO</h1>
+    <p class="lead">
+      Consola DJ de 4 Decks en cuadrantes 2×2 con Stems bidireccionales en tiempo real, Loops personalizables (1–32 beats), SYNC con Loop y Bass &amp; Drums, Caja MIDI y actualizaciones automáticas para <strong>VirtualDJ</strong> y <strong>Mixxx</strong> en Windows, Linux y Android.
+    </p>
+
+    <div class="cta-row">
+      <a class="btn primary" href="https://github.com/aroonvaldes-star/FX-STUDIO/releases/download/v2.5.0/FX-Studio-v2.5.0-PanelFX.zip">⬇ Descargar v2.5.0 (Windows / Linux ZIP)</a>
+      <a class="btn" href="https://github.com/aroonvaldes-star/FX-STUDIO/releases/download/v2.5.0/FX-Studio-v2.5.0-PanelFX.tar.gz">🐧 Descargar v2.5.0 (Linux TAR.GZ)</a>
+      <a class="btn android" href="https://github.com/aroonvaldes-star/FX-STUDIO/releases/download/v2.5.0/FX-Studio-Live-v2.4.0.apk">📱 App Android (FX Studio Live APK)</a>
+      <a class="btn" href="https://github.com/aroonvaldes-star/FX-STUDIO/releases/latest">Ver Release en GitHub</a>
+    </div>
+
+    <h2 class="section-title">Novedades en v2.5.0</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>🎚 Stems Bidireccionales con VirtualDJ</h3>
+        <p>Sincronización real en ambos sentidos para <strong>Vol Mute Stem</strong> (<code>mute_stem</code>) y <strong>Fx Stem</strong> (<code>effect_stems</code>) tanto en PC como en el teléfono (<code>/phone</code>).</p>
+      </div>
+      <div class="card">
+        <h3>🔁 Loops 1 · 2 · 4 · 8 · 16 · 32 + Personalizar</h3>
+        <p>Botones rápidos de 1 a 32 beats y botón <strong>⚙</strong> para personalizar tus tamaños favoritos (desde 1/8 hasta 64 beats) guardados automáticamente.</p>
+      </div>
+      <div class="card">
+        <h3>⇄ SYNC + Loop / Bass &amp; Drums</h3>
+        <p>Estado <code>SYNC</code> y <code>LOOP</code> sincronizado en vivo con VirtualDJ, botón directo <strong>B&amp;D</strong> (solo Bajo + Batería) y 4 modos de SYNC personalizables.</p>
+      </div>
+      <div class="card">
+        <h3>⊞ Decks en Cuadrantes 2×2</h3>
+        <p>Distribución clara con Decks 1–2 arriba y Decks 3–4 abajo, dando el doble de espacio horizontal a cada deck.</p>
+      </div>
+      <div class="card">
+        <h3>🎛 Descripciones de Efectos</h3>
+        <p>El selector de efectos muestra qué hace cada efecto y plugin DLL en español, con búsqueda instantánea por nombre o descripción.</p>
+      </div>
+      <div class="card">
+        <h3>🔄 Actualizaciones Automáticas</h3>
+        <p>Incluye <code>actualizar_fx_studio.py</code> integrado en los instaladores de Windows y Linux para sincronizar cambios desde GitHub cada 30 min.</p>
+      </div>
+    </div>
+
+    <h2 class="section-title">Instalación Rápida</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Windows 10 / 11</h3>
+        <p>Descomprime <code>FX-Studio-v2.5.0-PanelFX.zip</code> y haz doble clic en:</p>
+        <pre>PanelFX\instalar_windows.bat</pre>
+        <p>Instala los DLLs en VirtualDJ, crea el acceso directo y activa el actualizador automático.</p>
+      </div>
+      <div class="card">
+        <h3>Linux (Fedora / Ubuntu / Arch)</h3>
+        <p>Descomprime el paquete y ejecuta:</p>
+        <pre>chmod +x PanelFX/instalar_linux.sh
+./PanelFX/instalar_linux.sh</pre>
+        <p>Crea el comando <code>fx-studio</code>, el menú de aplicaciones y el timer automático <code>systemd --user</code>.</p>
+      </div>
+    </div>
+
+    <footer>
+      <span>FX STUDIO v2.5.0 · VirtualDJ &amp; Mixxx</span>
+      <a href="https://github.com/aroonvaldes-star/FX-STUDIO">github.com/aroonvaldes-star/FX-STUDIO</a>
+    </footer>
+  </div>
+</body>
+</html>

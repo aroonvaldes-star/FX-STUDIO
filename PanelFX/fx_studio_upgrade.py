@@ -25,7 +25,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.5.0"
 
 CORE_FILES = [
     "panel_efectos_dj.html",
@@ -33,6 +33,9 @@ CORE_FILES = [
     "iniciar_panel_vdj.py",
     "fx_studio_desktop.py",
     "fx_studio_upgrade.py",
+    "actualizar_fx_studio.py",
+    "actualizar_fx_studio.sh",
+    "actualizar_fx_studio.bat",
     "FxStudioUpgrade.cs",
     "studio_tools.html",
     "phone_live.html",

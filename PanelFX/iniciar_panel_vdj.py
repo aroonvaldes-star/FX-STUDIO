@@ -197,7 +197,7 @@ def scan_vdj_full_catalog(vdj_dir: Path, dll_plugins: list[str]) -> list[dict]:
             if key in seen:
                 continue
             sliders, buttons = _parse_ini_controls(ini_path)
-            params = (sliders + ["—", "—", "—"])[:3] if sliders else ["Slider 1", "Slider 2", "Slider 3"]
+            params = sliders[:9] if sliders else ["Dry/Wet", "Param 2", "Param 3"]
             seen.add(key)
             catalog.append(
                 {
@@ -223,11 +223,11 @@ def scan_vdj_full_catalog(vdj_dir: Path, dll_plugins: list[str]) -> list[dict]:
                 sliders, buttons = _parse_ini_controls(cand)
                 break
         if len(sliders) == 1 and buttons:
-            params = [sliders[0], f"Beat ({buttons[0]}..)", "—"]
+            params = [sliders[0], f"Beat ({buttons[0]}..)"]
         elif sliders:
-            params = (sliders + ["—", "—", "—"])[:3]
+            params = sliders[:9]
         else:
-            params = ["Slider 1", "Slider 2", "Slider 3"]
+            params = ["Dry/Wet", "Param 2", "Param 3"]
         seen.add(key)
         catalog.append(
             {
@@ -920,6 +920,155 @@ def extract_melody_for_piano_roll(base_url: str, token: str, req_deck: int = 0, 
     }
 
 
+# =============================================================================
+# SEPARADOR REAL DE 4 STEMS CON IA (Demucs HTDemucs + CUDA / CPU + Caché MP3)
+# =============================================================================
+STEMS_CACHE_DIR = SCRIPT_DIR / "stems_cache"
+STEM_MAP_DEMUCS = {
+    "vocals": "vocal",
+    "other": "instru",
+    "bass": "bass",
+    "drums": "beat",
+}
+
+
+def _find_demucs_bin() -> str | None:
+    candidates = [
+        Path.home() / "stems-env" / "bin" / "demucs",
+        Path.home() / "stems-env" / "Scripts" / "demucs.exe",
+        SCRIPT_DIR / "stems-env" / "bin" / "demucs",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return str(c)
+    return shutil.which("demucs")
+
+
+class AIStemManager:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._gpu_sem = threading.Semaphore(1)
+        self._jobs: dict[str, dict] = {}
+        self.demucs_bin = _find_demucs_bin()
+        self.ffmpeg_bin = shutil.which("ffmpeg")
+        self.has_cuda = bool(shutil.which("nvidia-smi"))
+
+    def _urls_for(self, track_id: str) -> dict[str, str]:
+        return {
+            k: f"/stems/{track_id}/{k}.mp3"
+            for k in ("vocal", "instru", "bass", "beat")
+        }
+
+    def is_cached(self, track_id: str) -> bool:
+        d = STEMS_CACHE_DIR / track_id
+        return all((d / f"{k}.mp3").is_file() for k in ("vocal", "instru", "bass", "beat"))
+
+    def get_status(self, track_id: str) -> dict:
+        if not re.match(r"^[a-f0-9]{8,32}$", track_id or ""):
+            return {"ok": False, "status": "error", "error": "ID inválido"}
+        if self.is_cached(track_id):
+            return {"ok": True, "status": "ready", "trackId": track_id, "urls": self._urls_for(track_id)}
+        with self._lock:
+            job = self._jobs.get(track_id)
+            if job:
+                return {"ok": True, "trackId": track_id, **job}
+        return {"ok": True, "status": "missing", "trackId": track_id}
+
+    def submit(self, audio_bytes: bytes, filename: str) -> dict:
+        if not self.demucs_bin:
+            return {"ok": False, "status": "unavailable", "error": "Demucs no instalado en ~/stems-env"}
+        if not audio_bytes:
+            return {"ok": False, "status": "error", "error": "Archivo vacío"}
+
+        track_id = hashlib.sha1(audio_bytes).hexdigest()[:16]
+        if self.is_cached(track_id):
+            return {"ok": True, "status": "ready", "trackId": track_id, "urls": self._urls_for(track_id)}
+
+        with self._lock:
+            existing = self._jobs.get(track_id)
+            if existing and existing.get("status") == "processing":
+                return {"ok": True, "status": "processing", "trackId": track_id}
+            self._jobs[track_id] = {"status": "processing", "message": "Separando 4 Stems IA..."}
+
+        ext = Path(filename or "track.mp3").suffix.lower()
+        if ext not in AUDIO_EXTENSIONS:
+            ext = ".mp3"
+
+        t = threading.Thread(
+            target=self._run_job,
+            args=(track_id, audio_bytes, ext),
+            daemon=True,
+        )
+        t.start()
+        return {"ok": True, "status": "processing", "trackId": track_id}
+
+    def _run_job(self, track_id: str, audio_bytes: bytes, ext: str) -> None:
+        with self._gpu_sem:
+            tmp_dir = Path(tempfile.mkdtemp(prefix=f"fxstems_{track_id}_"))
+            try:
+                in_file = tmp_dir / f"input{ext}"
+                in_file.write_bytes(audio_bytes)
+                out_root = tmp_dir / "out"
+                out_root.mkdir(parents=True, exist_ok=True)
+
+                device = "cuda" if self.has_cuda else "cpu"
+                cmd = [
+                    self.demucs_bin,
+                    "-n", "htdemucs",
+                    "-d", device,
+                    "--segment", "7",
+                    "-o", str(out_root),
+                    str(in_file),
+                ]
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+                if res.returncode != 0 and device == "cuda":
+                    # Reintento automático en CPU si CUDA fallara
+                    cmd[cmd.index("cuda")] = "cpu"
+                    res = subprocess.run(cmd, capture_output=True, text=True, timeout=420)
+                if res.returncode != 0:
+                    err = (res.stderr or res.stdout or "Error en Demucs").strip().splitlines()[-1][:200]
+                    with self._lock:
+                        self._jobs[track_id] = {"status": "error", "error": err}
+                    return
+
+                stem_src_dir = out_root / "htdemucs" / in_file.stem
+                dest_dir = STEMS_CACHE_DIR / track_id
+                dest_dir.mkdir(parents=True, exist_ok=True)
+
+                for dem_name, fx_name in STEM_MAP_DEMUCS.items():
+                    wav_path = stem_src_dir / f"{dem_name}.wav"
+                    if not wav_path.is_file():
+                        raise RuntimeError(f"Falta stem {dem_name}.wav")
+                    mp3_dest = dest_dir / f"{fx_name}.mp3"
+                    if self.ffmpeg_bin:
+                        subprocess.run(
+                            [
+                                self.ffmpeg_bin, "-y", "-loglevel", "error",
+                                "-i", str(wav_path),
+                                "-codec:a", "libmp3lame", "-b:a", "192k",
+                                str(mp3_dest),
+                            ],
+                            check=True,
+                            timeout=60,
+                        )
+                    else:
+                        shutil.copy2(wav_path, mp3_dest)
+
+                with self._lock:
+                    self._jobs[track_id] = {
+                        "status": "ready",
+                        "urls": self._urls_for(track_id),
+                    }
+            except Exception as exc:
+                with self._lock:
+                    self._jobs[track_id] = {"status": "error", "error": str(exc)[:200]}
+            finally:
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+AI_STEMS = AIStemManager()
+
+
 class PanelHandler(BaseHTTPRequestHandler):
     vdj_dir: Path = Path(DEFAULT_VDJ_DIR)
 
@@ -986,6 +1135,54 @@ class PanelHandler(BaseHTTPRequestHandler):
                 cache_hdr = "public, max-age=86400" if asset_file.name == "tailwindcss.min.js" else "no-store"
                 self._send_bytes(200, asset_file.read_bytes(), ctype, cache_hdr)
                 return
+
+        if parsed.path == "/api/stems-status":
+            qs = urllib.parse.parse_qs(parsed.query)
+            track_id = (qs.get("id") or [""])[0]
+            self._send_json(200, AI_STEMS.get_status(track_id))
+            return
+
+        if parsed.path.startswith("/stems/"):
+            parts = parsed.path.strip("/").split("/")
+            if len(parts) == 3 and re.match(r"^[a-f0-9]{8,32}$", parts[1]) and parts[2] in ("vocal.mp3", "instru.mp3", "bass.mp3", "beat.mp3"):
+                stem_file = STEMS_CACHE_DIR / parts[1] / parts[2]
+                if stem_file.is_file():
+                    total = stem_file.stat().st_size
+                    range_hdr = self.headers.get("Range")
+                    if range_hdr and range_hdr.startswith("bytes="):
+                        try:
+                            spec = range_hdr[6:].split(",")[0].strip()
+                            s_str, e_str = spec.split("-", 1)
+                            start = int(s_str) if s_str else 0
+                            end = int(e_str) if e_str else total - 1
+                            start = max(0, min(start, total - 1))
+                            end = max(start, min(end, total - 1))
+                            chunk_len = end - start + 1
+                            with stem_file.open("rb") as fh:
+                                fh.seek(start)
+                                chunk = fh.read(chunk_len)
+                            self.send_response(206)
+                            self.send_header("Content-Type", "audio/mpeg")
+                            self.send_header("Accept-Ranges", "bytes")
+                            self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+                            self.send_header("Content-Length", str(len(chunk)))
+                            self.send_header("Cache-Control", "public, max-age=86400")
+                            self.end_headers()
+                            self.wfile.write(chunk)
+                            return
+                        except Exception:
+                            pass
+                    raw = stem_file.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "audio/mpeg")
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.send_header("Cache-Control", "public, max-age=86400")
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+            self._send_json(404, {"ok": False, "error": "Stem no encontrado"})
+            return
 
         if parsed.path == "/api/info":
             plugins = scan_vdj_sound_effects(self.vdj_dir)
@@ -1135,6 +1332,11 @@ class PanelHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length) if length > 0 else b"{}"
+
+        if parsed.path == "/api/separate-stems":
+            fname = urllib.parse.unquote(self.headers.get("X-Filename", "track.mp3"))
+            self._send_json(200, AI_STEMS.submit(body, fname))
+            return
 
         try:
             data = json.loads(body.decode("utf-8"))
