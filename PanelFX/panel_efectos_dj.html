@@ -2349,6 +2349,7 @@
           fxSlot.knobs[knobIdx] = next;
           renderKnobVisual();
           if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
+          if (typeof updateAllStandaloneDeckFx === 'function') updateAllStandaloneDeckFx();
           if (fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
             sendVdjExecuteThrottled(
               throttleKey,
@@ -3010,11 +3011,18 @@
 
               const setSlotActive = (activeState) => {
                 fxSlot.active = activeState;
-                sendVdjExecuteThrottled(
-                  `fx_act_${deck.id}_${cIdx}_${rIdx}`,
-                  `deck ${deck.id} effect_active ${vdjQuote(fxSlot.vdjName)} ${activeState ? 'on' : 'off'}`,
-                  true
-                );
+                if (typeof pianoCtx !== 'undefined' && pianoCtx && pianoCtx.state === 'suspended') {
+                  pianoCtx.resume().catch(() => {});
+                }
+                if (typeof updateAllStandaloneDeckFx === 'function') updateAllStandaloneDeckFx();
+                if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
+                if (fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
+                  sendVdjExecuteThrottled(
+                    `fx_act_${deck.id}_${cIdx}_${rIdx}`,
+                    `deck ${deck.id} effect_active ${vdjQuote(fxSlot.vdjName)} ${activeState ? 'on' : 'off'}`,
+                    true
+                  );
+                }
               };
 
               if (!state.assignMode && fxSlot.vdjName && fxSlot.vdjName !== 'Libre' && state.triggerMode === 'hold') {
@@ -5705,20 +5713,26 @@
             setInspector(`Loop OFF en DECK ${getDeckLetter(dIdx)}`);
             return;
           }
+          const wasActive = Boolean(sd.loop);
           sd.loop = true;
           if (sd.audio) {
             const cur = sd.audio.currentTime || 0;
             const dur = sd.audio.duration || 0;
             const beatSec = 60 / Math.max(60, getEffectiveDeckBpm(dIdx));
             const loopLen = beatSec * explicitBeats;
-            sd.loopStart = cur;
-            sd.loopEnd = dur > 0 ? Math.min(dur, cur + loopLen) : cur + loopLen;
+            // Si ya había un loop activo, mantener anclado el inicio de frase (estilo VirtualDJ)
+            sd.loopStart = (wasActive && sd.loopEnd > sd.loopStart) ? sd.loopStart : cur;
+            sd.loopEnd = dur > 0 ? Math.min(dur, sd.loopStart + loopLen) : sd.loopStart + loopLen;
+            if (cur >= sd.loopEnd && sd.loopEnd > sd.loopStart) {
+              sd.audio.currentTime = sd.loopStart;
+              if (typeof syncStemAudiosState === 'function') syncStemAudiosState(dIdx, true);
+            }
             sd.audio.loop = false;
           }
           if (vdjConnected) {
             lastLocalSyncAt[dIdx] = performance.now();
             sd.synced = true;
-            sendVdjExecuteThrottled(`loop_${dIdx + 1}`, `deck ${dIdx + 1} sync & deck ${dIdx + 1} loop ${explicitBeats}`, true);
+            sendVdjExecuteThrottled(`loop_${dIdx + 1}`, `deck ${dIdx + 1} sync & deck ${dIdx + 1} loop ${explicitBeats} on`, true);
           }
           refreshStandaloneDeckUi(dIdx);
           setInspector(`Loop ${formatLoopBeatsLabel(explicitBeats)} (Sync) en DECK ${getDeckLetter(dIdx)}`);
@@ -5733,7 +5747,7 @@
             sd.loopEnd = Math.min(dur > 0 ? dur : sd.loopStart + beatSec * sd.loopBeats, sd.loopStart + beatSec * sd.loopBeats);
           }
           if (vdjConnected && sd.loop) {
-            sendVdjExecuteThrottled(`loop_${dIdx + 1}`, `deck ${dIdx + 1} loop ${sd.loopBeats}`, true);
+            sendVdjExecuteThrottled(`loop_${dIdx + 1}`, `deck ${dIdx + 1} loop ${sd.loopBeats} on`, true);
           }
           refreshStandaloneDeckUi(dIdx);
           setInspector(`Loop DECK ${getDeckLetter(dIdx)}: ${formatLoopBeatsLabel(sd.loopBeats)}`);
@@ -5744,7 +5758,7 @@
         if (vdjConnected) {
           sendVdjExecuteThrottled(
             `loop_${dIdx + 1}`,
-            sd.loop ? `deck ${dIdx + 1} loop ${sd.loopBeats || 4}` : `deck ${dIdx + 1} loop off`,
+            sd.loop ? `deck ${dIdx + 1} loop ${sd.loopBeats || 4} on` : `deck ${dIdx + 1} loop off`,
             true
           );
         }
@@ -6283,8 +6297,8 @@
             }
             updateLiveTelemetryDOM();
           }
-          const hasShortLoop = standaloneDecks.some(d => d.playing && d.loop && (d.loopBeats || 4) <= 1);
-          standaloneMeterTimer = setTimeout(tick, hasShortLoop ? 20 : (obsLiteMode ? 140 : 65));
+          const hasActiveLoop = standaloneDecks.some(d => d.playing && d.loop);
+          standaloneMeterTimer = setTimeout(tick, hasActiveLoop ? 16 : (obsLiteMode ? 140 : 65));
         };
         standaloneMeterTimer = setTimeout(tick, 65);
       }
@@ -6409,45 +6423,45 @@
 
         ui.playBtn.textContent = sd.playing ? 'PAUSA' : 'PLAY';
         ui.playBtn.className = sd.playing
-          ? 'px-1.5 py-0.5 rounded border border-emerald-400 bg-emerald-500/25 text-emerald-300 font-bold text-[10px] font-mono whitespace-nowrap shrink-0'
-          : 'px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-sky-400 font-bold text-[10px] font-mono whitespace-nowrap shrink-0';
+          ? 'px-2 py-0.5 rounded-md border border-emerald-400 bg-emerald-500/25 text-emerald-300 font-bold text-[11px] whitespace-nowrap shrink-0 transition-colors'
+          : 'px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-sky-400 font-bold text-[11px] whitespace-nowrap shrink-0 transition-colors';
 
-        ui.loopBtn.textContent = `LP ${formatLoopBeatsLabel(sd.loopBeats || 4)}`;
+        ui.loopBtn.textContent = `LOOP ${formatLoopBeatsLabel(sd.loopBeats || 4)}`;
         ui.loopBtn.className = sd.loop
-          ? 'px-1.5 py-0.5 rounded border border-sky-400 bg-sky-500/25 text-sky-200 font-bold text-[10px] font-mono whitespace-nowrap shrink-0'
-          : 'px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-[10px] font-mono whitespace-nowrap shrink-0';
+          ? 'px-2 py-0.5 rounded-md border border-sky-400 bg-sky-500/25 text-sky-200 font-bold text-[11px] whitespace-nowrap shrink-0 transition-colors'
+          : 'px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--secondary-foreground)] hover:text-white hover:border-sky-400/60 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors';
 
         if (ui.fracLoopBtns) {
           ui.fracLoopBtns.forEach(({ val, btn }) => {
             const active = sd.loop && Math.abs((sd.loopBeats || 0) - val) < 0.001;
             btn.className = active
-              ? 'px-1 py-0.5 rounded border border-sky-400 bg-sky-500/30 text-sky-200 font-bold text-[9px] font-mono whitespace-nowrap shrink-0'
-              : 'px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-sky-300 text-[9px] font-mono whitespace-nowrap shrink-0';
+              ? 'flex-1 py-0.5 rounded border border-sky-400 bg-sky-500/30 text-sky-200 font-bold text-[11px] font-mono text-center transition-colors'
+              : 'flex-1 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--secondary-foreground)] hover:text-sky-300 hover:border-sky-400/50 text-[11px] font-mono font-medium text-center transition-colors';
           });
         }
 
         if (ui.goEndBtn) {
           ui.goEndBtn.className = sd.goEnding
-            ? 'px-1.5 py-0.5 rounded border border-fuchsia-400 bg-fuchsia-500/30 text-fuchsia-200 font-bold text-[10px] font-mono whitespace-nowrap shrink-0'
-            : 'px-1.5 py-0.5 rounded border border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300 hover:bg-fuchsia-500/25 font-semibold text-[10px] font-mono whitespace-nowrap shrink-0';
+            ? 'px-2 py-0.5 rounded-md border border-fuchsia-400 bg-fuchsia-500/30 text-fuchsia-200 font-bold text-[11px] whitespace-nowrap shrink-0'
+            : 'px-2 py-0.5 rounded-md border border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300 hover:bg-fuchsia-500/25 font-semibold text-[11px] whitespace-nowrap shrink-0';
         }
 
         const curSyncInfo = SYNC_MODES.find(m => m.id === syncBehaviorMode);
         ui.syncBtn.textContent = curSyncInfo ? curSyncInfo.label : 'SYNC';
         ui.syncBtn.className = sd.synced
-          ? 'px-1.5 py-0.5 rounded border border-cyan-400 bg-cyan-500/25 text-cyan-200 font-bold text-[10px] font-mono whitespace-nowrap shrink-0'
-          : 'px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-cyan-300 text-[10px] font-mono font-semibold whitespace-nowrap shrink-0';
+          ? 'px-2 py-0.5 rounded-md border border-cyan-400 bg-cyan-500/25 text-cyan-200 font-bold text-[11px] whitespace-nowrap shrink-0 transition-colors'
+          : 'px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--secondary-foreground)] hover:text-cyan-300 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors';
 
         if (ui.bdBtn) {
           const bdOn = isDeckBassDrumsOnly(sd);
           ui.bdBtn.className = bdOn
-            ? 'px-1.5 py-0.5 rounded border border-amber-400 bg-amber-500/30 text-amber-200 font-bold text-[10px] font-mono whitespace-nowrap shrink-0'
-            : 'px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-amber-300 text-[10px] font-mono font-semibold whitespace-nowrap shrink-0';
+            ? 'px-2 py-0.5 rounded-md border border-amber-400 bg-amber-500/30 text-amber-200 font-bold text-[11px] whitespace-nowrap shrink-0 transition-colors'
+            : 'px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--secondary-foreground)] hover:text-amber-300 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors';
         }
 
         ui.masterBtn.className = isMaster
-          ? 'px-1.5 py-0.5 rounded border border-amber-400 bg-amber-400/25 text-amber-200 font-black text-[10px] font-mono whitespace-nowrap shrink-0'
-          : 'px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-amber-300 text-[10px] font-mono font-semibold whitespace-nowrap shrink-0';
+          ? 'px-2 py-0.5 rounded-md border border-amber-400 bg-amber-400/25 text-amber-200 font-bold text-[11px] whitespace-nowrap shrink-0 transition-colors'
+          : 'px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--secondary-foreground)] hover:text-amber-300 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors';
 
         if (ui.stemMuteLbl) {
           if (sd.stemMode === 'ready') {
@@ -6572,11 +6586,16 @@
         row2.appendChild(leftBtns);
         row2.appendChild(rightBtns);
 
-        // Fila 2.5: Loops rápidos (1 · 2 · 4 · 8 · 16 · 32 + Personalizar) + Sync GoEnding
+        // Fila 2: Loops rápidos ordenados (1 · 2 · 4 · 8 · 16 · 32)
         const loopQuickRow = document.createElement('div');
-        loopQuickRow.className = 'flex items-center justify-between gap-1 flex-wrap';
+        loopQuickRow.className = 'flex items-center gap-1.5';
+        const loopTag = document.createElement('span');
+        loopTag.className = 'text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] shrink-0';
+        loopTag.textContent = 'Loops';
+        loopQuickRow.appendChild(loopTag);
+
         const fracGrp = document.createElement('div');
-        fracGrp.className = 'flex items-center gap-0.5 flex-wrap';
+        fracGrp.className = 'flex items-center gap-1 flex-1 min-w-0';
         const fracLoopBtns = [];
         LOOP_BEAT_OPTIONS.forEach(val => {
           const label = formatLoopChipLabel(val);
@@ -6592,22 +6611,11 @@
           fracGrp.appendChild(fb);
         });
 
-        const customLoopBtn = document.createElement('button');
-        customLoopBtn.type = 'button';
-        customLoopBtn.textContent = '⚙';
-        customLoopBtn.title = 'Personalizar tamaños de Loop';
-        customLoopBtn.className = 'px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-sky-300 hover:border-sky-400/60 text-[9px] font-mono shrink-0';
-        customLoopBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          openCustomLoopsModal();
-        });
-        fracGrp.appendChild(customLoopBtn);
-
         loopQuickRow.appendChild(fracGrp);
 
         // Fila 3: Control de TEMPO / Pitch (-24% a +24%)
         const row3 = document.createElement('div');
-        row3.className = 'flex items-center justify-between gap-1.5 text-[9px] font-mono text-[var(--muted-foreground)]';
+        row3.className = 'flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--muted-foreground)]';
         const pitchTag = document.createElement('span');
         pitchTag.textContent = 'BPM';
         const pitchSlider = document.createElement('input');
