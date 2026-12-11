@@ -2931,8 +2931,11 @@
                 const liveMatch = (fxSlot.vdjName && fxSlot.vdjName !== 'Libre')
                   ? detectedVdjCatalog.find(it => it.vdjName.toLowerCase() === fxSlot.vdjName.toLowerCase())
                   : null;
-                if (liveMatch && Array.isArray(liveMatch.params) && liveMatch.params.length > fxSlot.params.length) {
-                  fxSlot.params = liveMatch.params.slice(0, 9);
+                if (liveMatch && Array.isArray(liveMatch.params) && liveMatch.params.length >= 1) {
+                  const targetParams = liveMatch.params.slice(0, 9);
+                  if (fxSlot.params.length !== targetParams.length || fxSlot.params[0] !== targetParams[0]) {
+                    fxSlot.params = targetParams;
+                  }
                 }
                 while (fxSlot.knobs.length < fxSlot.params.length) fxSlot.knobs.push(0.5);
 
@@ -3973,9 +3976,11 @@
         lfoAmpGain.connect(gateGain.gain);
         lfoOsc.start(0);
 
-        // Chorus estéreo paralelo (ideal para violín, guitarra, pads y leads)
+        // Chorus / Flanger Comb paralelo con feedback real
         const chorusDelay = ctx.createDelay(0.08);
         chorusDelay.delayTime.value = 0.018;
+        const chorusFb = ctx.createGain();
+        chorusFb.gain.value = 0.0;
         const chorusLfo = ctx.createOscillator();
         chorusLfo.type = 'sine';
         chorusLfo.frequency.value = 1.35;
@@ -3985,7 +3990,61 @@
         chorusWet.gain.value = 0.0;
         chorusLfo.connect(chorusLfoGain);
         chorusLfoGain.connect(chorusDelay.delayTime);
+        chorusDelay.connect(chorusFb);
+        chorusFb.connect(chorusDelay);
         chorusLfo.start(0);
+
+        // Stereo Auto-Panner real (BFX-FlangerPan, Cyclone, AutoPan, RMX-Pan)
+        const fxPanner = ctx.createStereoPanner();
+        fxPanner.pan.value = 0;
+        const panLfo = ctx.createOscillator();
+        panLfo.type = 'sine';
+        panLfo.frequency.value = 1.0;
+        const panLfoGain = ctx.createGain();
+        panLfoGain.gain.value = 0.0;
+        panLfo.connect(panLfoGain);
+        panLfoGain.connect(fxPanner.pan);
+        panLfo.start(0);
+
+        // Generador de Ruido Blanco filtrado real (Noise, Riser, MergeFX)
+        const noiseLen = Math.floor(ctx.sampleRate * 2);
+        const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+        const noiseData = noiseBuf.getChannelData(0);
+        for (let i = 0; i < noiseLen; i++) noiseData[i] = Math.random() * 2 - 1;
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = noiseBuf;
+        noiseSrc.loop = true;
+        const noiseFilter = ctx.createBiquadFilter();
+        noiseFilter.type = 'bandpass';
+        noiseFilter.frequency.value = 1800;
+        noiseFilter.Q.value = 2.5;
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.value = 0.0;
+        noiseSrc.connect(noiseFilter);
+        noiseFilter.connect(noiseGain);
+        noiseSrc.start(0);
+
+        // Oscilador Synth/Shepard/Tone real (Mobius Saw, Mobius Tri, FDR Tone, Scale Down, Riser)
+        const synthFxOsc = ctx.createOscillator();
+        synthFxOsc.type = 'sawtooth';
+        synthFxOsc.frequency.value = 261.63;
+        const synthFxLfo = ctx.createOscillator();
+        synthFxLfo.type = 'sawtooth';
+        synthFxLfo.frequency.value = 0.5;
+        const synthFxLfoGain = ctx.createGain();
+        synthFxLfoGain.gain.value = 0.0;
+        const synthFxFilter = ctx.createBiquadFilter();
+        synthFxFilter.type = 'bandpass';
+        synthFxFilter.frequency.value = 1200;
+        synthFxFilter.Q.value = 2.2;
+        const synthFxGain = ctx.createGain();
+        synthFxGain.gain.value = 0.0;
+        synthFxLfo.connect(synthFxLfoGain);
+        synthFxLfoGain.connect(synthFxOsc.frequency);
+        synthFxOsc.connect(synthFxFilter);
+        synthFxFilter.connect(synthFxGain);
+        synthFxOsc.start(0);
+        synthFxLfo.start(0);
 
         // Delay / Echo paralelo
         const delayNode = ctx.createDelay(1.5);
@@ -4074,22 +4133,26 @@
         lofiLp.connect(colorFilter);
         colorFilter.connect(fxFilter);
         fxFilter.connect(gateGain);
-        gateGain.connect(preEqSum);
+        gateGain.connect(fxPanner);
+        fxPanner.connect(preEqSum);
 
-        // Envíos paralelos (Chorus + Echo/Delay + Reverb) -> preEqSum
-        gateGain.connect(chorusDelay);
+        // Envíos paralelos (Chorus/Flanger + Echo/Delay + Reverb + Noise + SynthTone) -> preEqSum
+        fxPanner.connect(chorusDelay);
         chorusDelay.connect(chorusWet);
         chorusWet.connect(preEqSum);
 
-        gateGain.connect(delayNode);
+        fxPanner.connect(delayNode);
         delayNode.connect(delayFb);
         delayFb.connect(delayNode);
         delayNode.connect(delayWet);
         delayWet.connect(preEqSum);
 
-        gateGain.connect(convolver);
+        fxPanner.connect(convolver);
         convolver.connect(reverbWet);
         reverbWet.connect(preEqSum);
+
+        noiseGain.connect(preEqSum);
+        synthFxGain.connect(preEqSum);
 
         // EQ Isolator 3 bandas ANTES del limitador transparente (bajos profundos, cero distorsión)
         preEqSum.connect(eqLow);
@@ -4105,7 +4168,10 @@
           stemBypassGain, fxChainInput, stemFxSends, stemDrySends, preEqSum,
           midiFilter, lofiHp, lofiLp, colorFilter, fxFilter,
           lfoOsc, lfoFilterGain, lfoAmpGain, gateGain,
-          chorusDelay, chorusLfo, chorusLfoGain, chorusWet,
+          fxPanner, panLfo, panLfoGain,
+          noiseFilter, noiseGain,
+          synthFxOsc, synthFxLfo, synthFxLfoGain, synthFxFilter, synthFxGain,
+          chorusDelay, chorusFb, chorusLfo, chorusLfoGain, chorusWet,
           delayNode, delayFb, delayWet, reverbWet, compressor, outGain
         };
       }
@@ -4304,24 +4370,195 @@
         let rWet = Math.max(colorReverbWet, (mfx.rev || 0) * 0.85);
         let distAmt = Math.max(colorDist, (mfx.drv || 0) * 0.88, lofiVal * 0.35);
         let chorusAmt = Math.max(colorChorus, (mfx.chr || 0) * 0.72);
+        let chorusFbAmt = 0.0;
+        let chorusBaseDelay = 0.018;
+        let chorusRate = 1.35;
         let filtType = 'lowpass', filtFreq = 20000, filtQ = 0.8;
+        let lfoType = 'sine';
         let lfoRate = colorLfoRate || ((mfx.pump || 0) > 0.02 ? (1 / bpmSec) : 2.5);
         let lfoFiltDepth = colorLfoFilt;
         let lfoAmpDepth = (mfx.pump || 0) * 0.75;
+        let panRate = 1.0, panDepth = 0.0;
+        let noiseLvl = (cType === 'noise' && colorActive) ? Math.min(0.28, amt * 0.28) : 0.0;
+        let noiseFreq = 400 + cKnob * cKnob * 7500;
+        let noiseQ = 2.5 + amt * 6.0;
+        let synthLvl = 0.0, synthType = 'sawtooth', synthFreq = 261.63;
+        let synthLfoType = 'sawtooth', synthLfoRate = 0.5, synthLfoDepth = 0.0, synthFiltFreq = 1800;
 
         activeSlots.forEach(s => {
           const n = `${s.name} ${s.vdjName}`.toLowerCase();
-          const [k0, k1, k2] = s.knobs;
-          if (/echo|delay|spiral|helix|dub|tape|ping/.test(n)) {
+          const k0 = s.knobs[0] ?? 0.5;
+          const k1 = s.knobs[1] ?? 0.5;
+          const k2 = s.knobs[2] ?? 0.5;
+          const k3 = s.knobs[3] ?? 0.5;
+          const k4 = s.knobs[4] ?? 0.5;
+
+          if (/\bnoise\b/.test(n)) {
+            // Ruido blanco filtrado real (NO distorsión)
+            noiseLvl = Math.max(noiseLvl, 0.06 + k1 * 0.30);
+            noiseFreq = 220 + Math.pow(k0, 2.0) * 9500;
+            noiseQ = 1.8 + k0 * 8.0;
+          } else if (/mobius\s*tri/.test(n)) {
+            // Mobius Tri: barrido triangular suave arriba-abajo + eco
+            synthLvl = Math.max(synthLvl, 0.07 + k0 * 0.16);
+            synthType = 'triangle';
+            synthLfoType = 'triangle';
+            synthFreq = 220 + k0 * 440;
+            synthLfoRate = (1 / bpmSec) * (0.25 + k1 * 2.0);
+            synthLfoDepth = 140 + k0 * 420;
+            synthFiltFreq = 900 + k0 * 2600;
+            lfoType = 'triangle';
+            filtType = 'bandpass';
+            filtFreq = 500 + k0 * 2400;
+            filtQ = 2.5 + k0 * 5.0;
+            lfoRate = synthLfoRate;
+            lfoFiltDepth = 450 + k0 * 1800;
+            dWet = Math.max(dWet, k2 * 0.55);
+            dFb = Math.max(dFb, 0.35 + k2 * 0.4);
+          } else if (/mobius/.test(n)) {
+            // Mobius / Mobius Saw: diente de sierra ascendente (Shepard) + eco
+            synthLvl = Math.max(synthLvl, 0.08 + k0 * 0.18);
+            synthType = 'sawtooth';
+            synthLfoType = 'sawtooth';
+            synthFreq = 180 + k0 * 520;
+            synthLfoRate = (1 / bpmSec) * (0.25 + k1 * 2.5);
+            synthLfoDepth = 180 + k0 * 650;
+            synthFiltFreq = 1200 + k0 * 3800;
+            lfoType = 'sawtooth';
+            filtType = 'highpass';
+            filtFreq = 180 + k0 * 2200;
+            filtQ = 3.5 + k0 * 6.0;
+            lfoRate = synthLfoRate;
+            lfoFiltDepth = 600 + k0 * 2200;
+            dWet = Math.max(dWet, k2 * 0.6);
+            dFb = Math.max(dFb, 0.4 + k2 * 0.4);
+          } else if (/fdr\s*tone/.test(n)) {
+            // FDR Tone: generador de tono musical afinado (Strength, Key, Type, Octave, Scale)
+            const waveTypes = ['sine', 'triangle', 'sawtooth', 'square'];
+            synthType = waveTypes[Math.min(3, Math.floor(k2 * 4))];
+            const semi = Math.round(k1 * 11);
+            const oct = 2 + Math.round(k3 * 3); // Octavas 2..5
+            const midiNote = (oct + 1) * 12 + semi;
+            synthFreq = 440 * Math.pow(2, (midiNote - 69) / 12);
+            synthLvl = Math.max(synthLvl, 0.04 + k0 * 0.24);
+            synthLfoType = 'sine';
+            synthLfoRate = 0.5 + k4 * 5.0;
+            synthLfoDepth = k4 > 0.55 ? (k4 - 0.55) * 45 : 0;
+            synthFiltFreq = 4000;
+          } else if (/scale\s*down/.test(n)) {
+            // Scale Down: caída progresiva de tono/filtro + paso rítmico descendente
+            synthLvl = Math.max(synthLvl, 0.06 + k0 * 0.14);
+            synthType = 'sawtooth';
+            synthLfoType = 'sawtooth';
+            synthFreq = 520 - k0 * 260;
+            synthLfoRate = (1 / bpmSec) * (1 + Math.floor(k1 * 4));
+            synthLfoDepth = -(160 + k2 * 300);
+            synthFiltFreq = 1400;
+            filtType = 'lowpass';
+            filtFreq = 3500 - k0 * 2900;
+            filtQ = 3.0 + k2 * 7.0;
+            lfoType = 'sawtooth';
+            lfoRate = synthLfoRate;
+            lfoFiltDepth = -(500 + k0 * 1600);
+          } else if (/riser/.test(n)) {
+            // Riser: subida de tensión con ruido blanco filtrado + tono ascendente + reverb
+            noiseLvl = Math.max(noiseLvl, 0.05 + k0 * 0.26);
+            noiseFreq = 300 + Math.pow(k0, 1.8) * 8500;
+            noiseQ = 3.0 + k1 * 7.0;
+            synthLvl = Math.max(synthLvl, 0.04 + k0 * 0.14);
+            synthType = 'sawtooth';
+            synthFreq = 160 + Math.pow(k0, 1.6) * 900;
+            synthLfoRate = (1 / bpmSec) * (0.5 + k2 * 3.0);
+            synthLfoDepth = 80 + k0 * 280;
+            rWet = Math.max(rWet, 0.2 + k0 * 0.5);
+          } else if (/merge\s*fx/.test(n)) {
+            // MergeFX: build-up multifase (HPF + Noise + Reverb + Echo combinados por Strength/Slot)
+            filtType = 'highpass';
+            filtFreq = 60 + Math.pow(k0, 2.2) * 4800;
+            filtQ = 2.0 + k0 * 6.0;
+            noiseLvl = Math.max(noiseLvl, k0 * 0.22);
+            noiseFreq = 500 + k0 * 7000;
+            rWet = Math.max(rWet, k0 * 0.72);
+            dWet = Math.max(dWet, k0 * 0.55);
+            dTime = Math.max(0.08, bpmSec * (k1 > 0.5 ? 0.5 : 0.25));
+            dFb = Math.max(dFb, 0.45 + k0 * 0.35);
+          } else if (/cyclone/.test(n)) {
+            // Cyclone: vórtice estéreo giratorio (Auto-Pan rápido + Flanger Comb + Echo resonante)
+            panRate = (1 / bpmSec) * (1 + k1 * 6);
+            panDepth = Math.min(1.0, 0.45 + k0 * 0.55);
+            chorusAmt = Math.max(chorusAmt, 0.45 + k0 * 0.5);
+            chorusFbAmt = Math.max(chorusFbAmt, 0.55 + k0 * 0.25);
+            chorusBaseDelay = 0.005 + k1 * 0.012;
+            chorusRate = panRate * 0.5;
+            dWet = Math.max(dWet, 0.25 + k2 * 0.65);
+            dTime = Math.max(0.06, bpmSec * (0.25 + k1 * 0.5));
+            dFb = Math.max(dFb, 0.45 + k2 * 0.38);
+            filtType = 'bandpass';
+            filtFreq = 600 + k0 * 3200;
+            filtQ = 2.2 + k0 * 4.5;
+          } else if (/recycler/.test(n)) {
+            // Recycler: bucle metálico corto de feedback resonante tipo peine
+            dWet = Math.max(dWet, 0.45 + k0 * 0.52);
+            dTime = 0.035 + k1 * 0.16; // 35ms .. 195ms metálico
+            dFb = Math.max(dFb, Math.min(0.88, 0.52 + k2 * 0.34));
+            chorusAmt = Math.max(chorusAmt, 0.35 + k0 * 0.4);
+            chorusFbAmt = Math.max(chorusFbAmt, 0.45 + k2 * 0.35);
+            chorusBaseDelay = 0.004 + k1 * 0.01;
+            filtType = 'bandpass';
+            filtFreq = 380 + k2 * 4200;
+            filtQ = 3.5 + k2 * 9.0;
+          } else if (/rider/.test(n)) {
+            // Rider: patrón rítmico sincronizado al beat con corte cuadrado + eco corto
+            const divs = [2, 3, 4, 6, 8];
+            const mult = divs[Math.min(divs.length - 1, Math.floor(k1 * divs.length))];
+            lfoType = 'square';
+            lfoRate = (1 / bpmSec) * mult;
+            lfoAmpDepth = Math.max(lfoAmpDepth, 0.45 + k0 * 0.5);
+            filtType = 'highpass';
+            filtFreq = 120 + k2 * 2600;
+            filtQ = 2.5 + k0 * 5.0;
+            dWet = Math.max(dWet, 0.18 + k0 * 0.38);
+            dTime = Math.max(0.06, bpmSec / mult);
+            dFb = Math.max(dFb, 0.35 + k2 * 0.35);
+          } else if (/beat\s*grid|slicer|choppa|stutter|cut|gate|gater|tremolo|trans|pump|roll|strobe/.test(n)) {
+            // Beat Grid / Slicer / Gate / Roll: corte rítmico cuadrado sincronizado al BPM
+            const mults = [1, 2, 4, 8];
+            const mult = mults[Math.min(mults.length - 1, Math.floor(k0 * mults.length))];
+            lfoType = /pump|tremolo/.test(n) ? 'sine' : 'square';
+            lfoRate = (1 / bpmSec) * mult;
+            lfoAmpDepth = Math.max(lfoAmpDepth, Math.min(0.95, 0.55 + Math.max(k0, k2) * 0.4));
+            if (/beat\s*grid|roll/.test(n)) {
+              dWet = Math.max(dWet, 0.25 + k0 * 0.45);
+              dTime = Math.max(0.05, bpmSec / mult);
+              dFb = Math.max(dFb, 0.45);
+            }
+          } else if (/flanger.*pan|pan.*flanger/.test(n)) {
+            // BFX-FlangerPan: flanger metálico real + auto-paneo estéreo sincronizado al beat
+            const beatDivs = [0.25, 0.5, 1, 2, 4];
+            const bDiv = beatDivs[Math.min(beatDivs.length - 1, Math.floor(k1 * beatDivs.length))];
+            panRate = (1 / bpmSec) / bDiv;
+            panDepth = Math.min(1.0, 0.35 + k0 * 0.65);
+            chorusAmt = Math.max(chorusAmt, 0.45 + k0 * 0.55);
+            chorusFbAmt = Math.max(chorusFbAmt, 0.62 + k0 * 0.24);
+            chorusBaseDelay = 0.003 + k0 * 0.008;
+            chorusRate = panRate;
+          } else if (/wah/.test(n)) {
+            // Wahwah real (Strength, Speed, Frequency, Width) — filtro resonante sin chorus
+            filtType = 'bandpass';
+            filtFreq = 260 + Math.pow(k2, 1.8) * 4200;
+            filtQ = 3.5 + (1 - k3 * 0.6) * 9.5;
+            lfoType = 'sine';
+            lfoRate = (1 / bpmSec) * (0.25 + k1 * 4.5);
+            lfoFiltDepth = 350 + k0 * 2800;
+          } else if (/echo|delay|spiral|helix|dub|tape|ping/.test(n)) {
             dWet = Math.max(dWet, 0.32 + k0 * 0.72);
-            // Beat-synced delay division basado en k1
             const divs = [0.25, 0.5, 0.75, 1.0, 1.5];
             const div = divs[Math.min(divs.length - 1, Math.floor(k1 * divs.length))];
             dTime = Math.max(0.06, Math.min(1.35, bpmSec * div));
             dFb = Math.max(dFb, Math.min(0.86, 0.25 + k2 * 0.6));
           } else if (/reverb|space|hall|room|shimmer/.test(n)) {
             rWet = Math.max(rWet, 0.35 + k0 * 0.85);
-          } else if (/distort|crush|bit|overdrive|lofi|radio|fuzz|satur|noise/.test(n)) {
+          } else if (/distort|crush|bit|overdrive|lofi|radio|fuzz|satur|drive/.test(n)) {
             distAmt = Math.max(distAmt, 0.35 + k0 * 0.65);
             if (/lofi|radio|crush|bit/.test(n)) {
               filtType = 'bandpass';
@@ -4330,35 +4567,45 @@
             }
           } else if (/chorus|unison|wide|detune/.test(n)) {
             chorusAmt = Math.max(chorusAmt, 0.4 + k0 * 0.6);
-          } else if (/filter|wah|lpf|hpf|sweep|eq|isolator/.test(n)) {
+            chorusFbAmt = 0.12;
+            chorusBaseDelay = 0.018;
+          } else if (/filter|lpf|hpf|sweep|eq|isolator/.test(n)) {
             if (/hp/.test(n)) {
               filtType = 'highpass';
               filtFreq = 80 + k0 * k0 * 5200;
-            } else if (/sweep|wah/.test(n)) {
+            } else if (/sweep/.test(n)) {
               filtType = 'bandpass';
               filtFreq = 220 + k0 * k0 * 5200;
             } else {
               filtType = 'lowpass';
-              // Con k0=0.5 suena claramente filtrado (~1100Hz), k0=0 muy grave (140Hz), k0=1 abierto (12kHz)
               filtFreq = 140 + Math.pow(k0, 2.4) * 12000;
             }
             filtQ = 2.0 + k1 * 12;
-            if (/lfo|wah|auto/.test(n)) {
+            if (/lfo|auto/.test(n)) {
               lfoRate = (1 / bpmSec) * (0.5 + k1 * 4);
               lfoFiltDepth = 450 + k0 * 2600;
             }
-          } else if (/flanger|phaser|jet|mobius|pan|ring|robot|pitch|vocal/.test(n)) {
+          } else if (/flanger|jet/.test(n)) {
+            chorusAmt = Math.max(chorusAmt, 0.45 + k0 * 0.55);
+            chorusFbAmt = Math.max(chorusFbAmt, 0.62 + k2 * 0.25);
+            chorusBaseDelay = 0.003 + k1 * 0.007;
+            chorusRate = 0.2 + k1 * 3.5;
+          } else if (/phaser/.test(n)) {
+            filtType = 'allpass';
+            filtFreq = 350 + k0 * 3200;
+            filtQ = 4.0 + k2 * 8.0;
+            lfoRate = 0.25 + k1 * 5.0;
+            lfoFiltDepth = 500 + k0 * 2200;
+            chorusAmt = Math.max(chorusAmt, 0.35 + k0 * 0.4);
+          } else if (/pan/.test(n)) {
+            panRate = (1 / bpmSec) * (0.5 + k1 * 4.0);
+            panDepth = Math.min(1.0, 0.35 + k0 * 0.65);
+          } else if (/ring|robot|pitch|vocal/.test(n)) {
             filtType = 'bandpass';
             filtFreq = 320 + k0 * 3600;
             filtQ = 3.0 + k2 * 8;
-            lfoRate = 0.5 + k1 * 7;
-            lfoFiltDepth = 700 + k0 * 2600;
-            chorusAmt = Math.max(chorusAmt, 0.45 + k0 * 0.5);
-          } else if (/cut|choppa|pump|slicer|roll|stutter|gate|tremolo|trans|beatgrid|strobe/.test(n)) {
-            const mults = [1, 2, 4, 8];
-            const mult = mults[Math.min(mults.length - 1, Math.floor(k1 * mults.length))];
-            lfoRate = (1 / bpmSec) * mult;
-            lfoAmpDepth = Math.max(lfoAmpDepth, Math.min(0.95, 0.45 + k0 * 0.5));
+            lfoRate = 18 + k1 * 120;
+            lfoAmpDepth = Math.max(lfoAmpDepth, 0.35 + k0 * 0.5);
           } else {
             // Fallback audible para cualquier otro plugin personalizado/DLL
             filtType = 'bandpass';
@@ -4372,11 +4619,33 @@
         bus.fxFilter.type = filtType;
         setP(bus.fxFilter.frequency, filtFreq, 0.025);
         setP(bus.fxFilter.Q, filtQ, 0.025);
+        if (bus.lfoOsc.type !== lfoType) bus.lfoOsc.type = lfoType;
         setP(bus.lfoOsc.frequency, lfoRate, 0.025);
         setP(bus.lfoFilterGain.gain, lfoFiltDepth, 0.025);
         setP(bus.lfoAmpGain.gain, lfoAmpDepth, 0.025);
+        setP(bus.chorusDelay.delayTime, chorusBaseDelay, 0.03);
+        setP(bus.chorusFb.gain, chorusAmt > 0.01 ? chorusFbAmt : 0, 0.03);
+        setP(bus.chorusLfo.frequency, chorusRate, 0.03);
         setP(bus.chorusWet.gain, chorusAmt, 0.03);
-        setP(bus.chorusLfoGain.gain, 0.002 + chorusAmt * 0.005, 0.03);
+        setP(bus.chorusLfoGain.gain, chorusAmt > 0.01 ? (chorusBaseDelay * 0.45) : 0, 0.03);
+        if (bus.panLfo && bus.panLfoGain) {
+          setP(bus.panLfo.frequency, panRate, 0.03);
+          setP(bus.panLfoGain.gain, panDepth, 0.03);
+        }
+        if (bus.noiseFilter && bus.noiseGain) {
+          setP(bus.noiseFilter.frequency, noiseFreq, 0.03);
+          setP(bus.noiseFilter.Q, noiseQ, 0.03);
+          setP(bus.noiseGain.gain, noiseLvl, 0.03);
+        }
+        if (bus.synthFxOsc && bus.synthFxGain) {
+          if (bus.synthFxOsc.type !== synthType) bus.synthFxOsc.type = synthType;
+          if (bus.synthFxLfo.type !== synthLfoType) bus.synthFxLfo.type = synthLfoType;
+          setP(bus.synthFxOsc.frequency, Math.max(40, synthFreq), 0.025);
+          setP(bus.synthFxLfo.frequency, Math.max(0.05, synthLfoRate), 0.025);
+          setP(bus.synthFxLfoGain.gain, synthLfoDepth, 0.025);
+          setP(bus.synthFxFilter.frequency, synthFiltFreq, 0.025);
+          setP(bus.synthFxGain.gain, synthLvl, 0.03);
+        }
         setP(bus.delayNode.delayTime, dTime, 0.03);
         setP(bus.delayFb.gain, dWet > 0.01 ? dFb : 0, 0.03);
         setP(bus.delayWet.gain, dWet, 0.03);
