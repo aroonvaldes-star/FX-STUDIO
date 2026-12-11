@@ -2523,7 +2523,7 @@
         fxBox.appendChild(fxHdr);
 
         const fxGrid = document.createElement('div');
-        fxGrid.className = 'grid grid-cols-2 gap-1';
+        fxGrid.className = 'grid grid-cols-4 gap-1';
         const fxStemBtns = {};
         const fxOrder = [
           { key: 'vocal',  label: 'VOZ' },
@@ -2590,7 +2590,7 @@
         muteBox.appendChild(muteHdr);
 
         const muteGrid = document.createElement('div');
-        muteGrid.className = 'grid grid-cols-2 gap-1';
+        muteGrid.className = 'grid grid-cols-4 gap-1';
         const stemMuteBtns = {};
         const muteOrder = [
           { key: 'vocal',  label: 'VOZ' },
@@ -2773,6 +2773,221 @@
 
         wrap.appendChild(row);
         return wrap;
+      }
+
+      // Panel flotante dark-glass para efectos con >3 perillas (ej. Compressor, Echo, FDR Tone, EQ10) — CERO movimiento de cuadrantes
+      let activeMultiKnobPopover = null;
+      function closeMultiKnobPopover() {
+        if (activeMultiKnobPopover) {
+          activeMultiKnobPopover.remove();
+          activeMultiKnobPopover = null;
+        }
+      }
+      document.addEventListener('pointerdown', (e) => {
+        if (activeMultiKnobPopover && !activeMultiKnobPopover.contains(e.target) && !e.target.closest('[data-multiknob-btn]')) {
+          closeMultiKnobPopover();
+        }
+      });
+
+      function openMultiKnobPopover(anchorEl, deck, fxSlot, cIdx, rIdx, activeIndices) {
+        closeMultiKnobPopover();
+        const pop = document.createElement('div');
+        pop.id = 'fxMultiKnobPopover';
+        pop.className = 'fixed z-[90] rounded-xl border border-sky-400/60 bg-[#0d1422]/95 backdrop-blur-md shadow-2xl p-3 min-w-[235px] max-w-[310px]';
+        pop.style.boxShadow = '0 16px 40px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(56, 189, 248, 0.25)';
+
+        const hdr = document.createElement('div');
+        hdr.className = 'flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--border)]';
+        const title = document.createElement('div');
+        title.className = 'text-xs font-bold text-sky-300 truncate';
+        title.textContent = `${fxSlot.name} — ${activeIndices.length} Perillas`;
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'w-5 h-5 rounded hover:bg-white/10 text-[var(--muted-foreground)] hover:text-white text-xs font-bold flex items-center justify-center';
+        closeBtn.textContent = '×';
+        closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeMultiKnobPopover(); });
+        hdr.appendChild(title);
+        hdr.appendChild(closeBtn);
+        pop.appendChild(hdr);
+
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-3 gap-2';
+        activeIndices.forEach((kIdx) => {
+          const cell = createKnobElement(deck, fxSlot, kIdx, cIdx, rIdx);
+          cell.className = 'knob-touch flex flex-col items-center justify-center p-1.5 rounded-lg bg-[var(--background)]/80 border border-[var(--card-border)] hover:border-sky-400/60 cursor-ns-resize select-none';
+          grid.appendChild(cell);
+        });
+        pop.appendChild(grid);
+        document.body.appendChild(pop);
+
+        // Posicionar flotante justo encima o debajo del slot sin salirse de la pantalla
+        const r = anchorEl.getBoundingClientRect();
+        const pw = pop.offsetWidth || 250;
+        const ph = pop.offsetHeight || 190;
+        let left = Math.min(window.innerWidth - pw - 10, Math.max(10, r.left + r.width / 2 - pw / 2));
+        let top = r.top - ph - 8;
+        if (top < 10) top = Math.min(window.innerHeight - ph - 10, r.bottom + 8);
+        pop.style.left = `${left}px`;
+        pop.style.top = `${top}px`;
+        activeMultiKnobPopover = pop;
+      }
+
+      // Pie inferior combinado y prominente por Deck: Fader VOL ancho (52%) + 3 Faders EQ horizontales LOW | MID | HIGH (48%)
+      function createDeckVolumeEqFooter(deck, dIdx, theme) {
+        const bar = document.createElement('div');
+        bar.className = 'px-2.5 py-1.5 border-t border-[var(--card-border)] bg-[#0b101b] flex items-center gap-3 select-none shrink-0';
+
+        // === IZQUIERDA: VOLUMEN HORIZONTAL PROMINENTE ===
+        const volWrap = document.createElement('div');
+        volWrap.className = 'flex items-center gap-2 flex-[1.15] min-w-0';
+
+        const volLbl = document.createElement('span');
+        volLbl.className = `text-[11px] font-mono font-bold uppercase shrink-0 ${theme.text}`;
+        volLbl.textContent = `VOL ${theme.letter}`;
+
+        const volTrack = document.createElement('div');
+        volTrack.className = 'relative flex-1 h-4 rounded-full bg-[var(--card)] border border-[var(--border)] cursor-ew-resize fader-touch flex items-center overflow-visible';
+        volTrack.title = `${deck.name} Volumen: arrastra o rueda (2×clic = 100%)`;
+
+        const volFill = document.createElement('div');
+        volFill.className = `absolute left-0 h-2 rounded-full ${theme.fill} pointer-events-none`;
+        volTrack.appendChild(volFill);
+
+        const volCap = document.createElement('div');
+        volCap.className = `absolute top-0 bottom-0 w-3.5 -ml-[7px] rounded-full bg-white shadow border-2 ${theme.capBorder} pointer-events-none`;
+        volTrack.appendChild(volCap);
+
+        const volReadout = document.createElement('span');
+        volReadout.className = `text-[11px] font-mono font-bold tabular-nums w-9 text-right shrink-0 ${theme.text}`;
+
+        const renderVol = () => {
+          const v = typeof deck.eq.level === 'number' ? deck.eq.level : 1.0;
+          volFill.style.width = `${v * 100}%`;
+          volCap.style.left = `${v * 100}%`;
+          volReadout.textContent = `${Math.round(v * 100)}%`;
+        };
+        renderVol();
+        eqDomRefs[`${dIdx}_level`] = { renderVisual: renderVol };
+
+        const applyVol = (next, immediate = false) => {
+          const clamped = Math.min(1, Math.max(0, next));
+          deck.eq.level = clamped;
+          renderVol();
+          updateAudioParams();
+          sendVdjExecuteThrottled(`eq_d${deck.id}_level`, `deck ${deck.id} volume ${Math.round(clamped * 100)}%`, immediate);
+        };
+        const updateVolFromX = (clientX, immediate = false) => {
+          const rect = volTrack.getBoundingClientRect();
+          applyVol((clientX - rect.left) / Math.max(10, rect.width), immediate);
+        };
+        volTrack.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          volTrack.setPointerCapture(e.pointerId);
+          updateVolFromX(e.clientX, false);
+          const onMove = (ev) => updateVolFromX(ev.clientX, false);
+          const onUp = (ev) => {
+            updateVolFromX(ev.clientX, true);
+            try { volTrack.releasePointerCapture(ev.pointerId); } catch (_) {}
+            volTrack.removeEventListener('pointermove', onMove);
+            volTrack.removeEventListener('pointerup', onUp);
+            saveState();
+          };
+          volTrack.addEventListener('pointermove', onMove);
+          volTrack.addEventListener('pointerup', onUp);
+        });
+        volTrack.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          applyVol((deck.eq.level ?? 1) + (e.deltaY < 0 ? 0.04 : -0.04), true);
+          saveState();
+        }, { passive: false });
+        volTrack.addEventListener('dblclick', (e) => { e.stopPropagation(); applyVol(1.0, true); saveState(); });
+
+        volWrap.appendChild(volLbl);
+        volWrap.appendChild(volTrack);
+        volWrap.appendChild(volReadout);
+
+        // === DERECHA: 3 FADERS HORIZONTALES DE EQ (LOW | MID | HIGH) ===
+        const eqWrap = document.createElement('div');
+        eqWrap.className = 'flex items-center gap-2 flex-1 min-w-0 border-l border-[var(--border)] pl-2.5';
+
+        const bands = [
+          { key: 'low',  label: 'LOW',  vdjVerb: 'eq_low' },
+          { key: 'mid',  label: 'MID',  vdjVerb: 'eq_mid' },
+          { key: 'high', label: 'HIGH', vdjVerb: 'eq_high' }
+        ];
+        bands.forEach((band) => {
+          const bBox = document.createElement('div');
+          bBox.className = 'flex items-center gap-1 flex-1 min-w-0';
+
+          const bLbl = document.createElement('span');
+          bLbl.className = 'text-[9px] font-bold text-[var(--muted-foreground)] shrink-0';
+          bLbl.textContent = band.label;
+
+          const bTrack = document.createElement('div');
+          bTrack.className = 'relative flex-1 h-3.5 rounded-full bg-[var(--card)] border border-[var(--border)] cursor-ew-resize fader-touch flex items-center';
+          bTrack.title = `${deck.name} ${band.label}: arrastra o rueda (2×clic = 0 dB)`;
+
+          const midMark = document.createElement('div');
+          midMark.className = 'absolute top-0 bottom-0 left-1/2 w-px bg-[var(--muted-foreground)]/50 pointer-events-none';
+          bTrack.appendChild(midMark);
+
+          const bFill = document.createElement('div');
+          bFill.className = `absolute left-0 h-1.5 rounded-full ${theme.fill} opacity-85 pointer-events-none`;
+          bTrack.appendChild(bFill);
+
+          const bCap = document.createElement('div');
+          bCap.className = 'absolute top-0 bottom-0 w-2.5 -ml-[5px] rounded-full bg-slate-100 border border-slate-900 pointer-events-none';
+          bTrack.appendChild(bCap);
+
+          const renderBand = () => {
+            const v = typeof deck.eq[band.key] === 'number' ? deck.eq[band.key] : 0.5;
+            bFill.style.width = `${v * 100}%`;
+            bCap.style.left = `${v * 100}%`;
+          };
+          renderBand();
+          eqDomRefs[`${dIdx}_${band.key}`] = { renderVisual: renderBand };
+
+          const applyBand = (next, immediate = false) => {
+            const clamped = Math.min(1, Math.max(0, next));
+            deck.eq[band.key] = clamped;
+            renderBand();
+            updateAudioParams();
+            sendVdjExecuteThrottled(`eq_d${deck.id}_${band.key}`, `deck ${deck.id} ${band.vdjVerb} ${Math.round(clamped * 100)}%`, immediate);
+          };
+          const updateBandFromX = (clientX, immediate = false) => {
+            const rect = bTrack.getBoundingClientRect();
+            applyBand((clientX - rect.left) / Math.max(10, rect.width), immediate);
+          };
+          bTrack.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            bTrack.setPointerCapture(e.pointerId);
+            updateBandFromX(e.clientX, false);
+            const onMove = (ev) => updateBandFromX(ev.clientX, false);
+            const onUp = (ev) => {
+              updateBandFromX(ev.clientX, true);
+              try { bTrack.releasePointerCapture(ev.pointerId); } catch (_) {}
+              bTrack.removeEventListener('pointermove', onMove);
+              bTrack.removeEventListener('pointerup', onUp);
+              saveState();
+            };
+            bTrack.addEventListener('pointermove', onMove);
+            bTrack.addEventListener('pointerup', onUp);
+          });
+          bTrack.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            applyBand((deck.eq[band.key] ?? 0.5) + (e.deltaY < 0 ? 0.04 : -0.04), true);
+            saveState();
+          }, { passive: false });
+          bTrack.addEventListener('dblclick', (e) => { e.stopPropagation(); applyBand(0.5, true); saveState(); });
+
+          bBox.appendChild(bLbl);
+          bBox.appendChild(bTrack);
+          eqWrap.appendChild(bBox);
+        });
+
+        bar.appendChild(volWrap);
+        bar.appendChild(eqWrap);
+        return bar;
       }
 
       // Render 2, 3 o 4 Decks Matrix (preserva scrollTop de cada cuadrante para evitar saltos)
@@ -2978,30 +3193,48 @@
             renderColorVisual: null
           };
 
-          // 4. MATRIX OF 4 VERTICAL COLUMNS OF EFFECTS PER DECK (columnas estables sin saltos)
+          // 4. MATRIX OF 4 COLUMNS OF COMPACT FX PILLS (estilo render v2: 1 fila por FX + panel flotante para >3 perillas)
           const colsGrid = document.createElement('div');
-          colsGrid.className = 'grid grid-cols-4 divide-x divide-[var(--card-border)] border-t border-[var(--card-border)]';
+          colsGrid.className = 'p-1.5 grid grid-cols-4 gap-1 flex-1 min-h-0 content-start bg-[var(--background)]/45';
 
           deck.columns.forEach((colSlots, cIdx) => {
             const colEl = document.createElement('div');
-            colEl.className = 'flex flex-col divide-y divide-[var(--border)] min-w-0';
+            colEl.className = 'flex flex-col gap-1 min-w-0';
 
             const fxRows = getVisibleFxRows();
             for (let rIdx = 0; rIdx < fxRows; rIdx++) {
               const fxSlot = colSlots[rIdx];
-              const fxBlock = document.createElement('div');
-              fxBlock.className = 'flex flex-col min-w-0';
 
-              const headerRow = document.createElement('div');
+              // Sincronizar lista real de parámetros del catálogo VDJ
+              const liveMatch = (fxSlot.vdjName && fxSlot.vdjName !== 'Libre')
+                ? detectedVdjCatalog.find(it => it.vdjName.toLowerCase() === fxSlot.vdjName.toLowerCase())
+                : null;
+              if (liveMatch && Array.isArray(liveMatch.params) && liveMatch.params.length >= 1) {
+                const targetParams = liveMatch.params.slice(0, 9);
+                if (fxSlot.params.length !== targetParams.length || fxSlot.params[0] !== targetParams[0]) {
+                  fxSlot.params = targetParams;
+                }
+              }
+              while (fxSlot.knobs.length < fxSlot.params.length) fxSlot.knobs.push(0.5);
+
+              const activeIndices = [];
+              for (let kIdx = 0; kIdx < Math.min(9, fxSlot.params.length); kIdx++) {
+                if (fxSlot.params[kIdx] && fxSlot.params[kIdx] !== '—') {
+                  activeIndices.push(kIdx);
+                }
+              }
+              if (activeIndices.length === 0) activeIndices.push(0);
+
+              const fxBlock = document.createElement('div');
+              const headerRow = fxBlock;
+
               const syncSlotVisual = (isHold = false) => {
                 const baseBg = isHold
-                  ? 'bg-[var(--amber)] text-black hold-active-pulse'
+                  ? 'bg-[var(--amber)] text-black border-[var(--amber)] hold-active-pulse'
                   : fxSlot.active
-                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                    : cIdx % 2 === 1
-                      ? 'bg-[var(--secondary)]/85 text-[var(--foreground)]'
-                      : 'bg-[var(--card)] text-[var(--foreground)]';
-                headerRow.className = `flex items-stretch min-w-0 border-b border-[var(--card-border)] transition-colors ${baseBg} ${
+                    ? 'bg-sky-500/20 text-sky-100 border-sky-400 shadow-sm'
+                    : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)]/80 hover:border-[var(--border)]';
+                fxBlock.className = `flex items-center gap-0.5 px-1 py-0.5 rounded-md border min-w-0 h-[28px] transition-colors ${baseBg} ${
                   state.assignMode ? 'ring-1 ring-inset ring-[var(--primary)]' : ''
                 }`;
                 fxBlock.querySelectorAll('.css-knob').forEach((k) => {
@@ -3012,16 +3245,6 @@
                 });
               };
               syncSlotVisual(false);
-
-              const fxToggleBtn = document.createElement('button');
-              fxToggleBtn.type = 'button';
-              fxToggleBtn.className = 'flex-1 min-w-0 px-1.5 py-1 text-[11px] font-semibold tracking-tight truncate text-left hover:opacity-85 transition-opacity';
-              fxToggleBtn.textContent = state.assignMode ? `✎ ${fxSlot.name}` : fxSlot.name;
-              fxToggleBtn.title = state.assignMode
-                ? `Cambiar efecto (${fxSlot.vdjName})`
-                : state.triggerMode === 'hold'
-                  ? `Modo HOLD: mantén presionado "${fxSlot.name}" para sonar; suelta para apagar`
-                  : `Clic = LOCK ON/OFF · Clic derecho mantenido o botón ⚡ = HOLD momentáneo (${fxSlot.vdjName})`;
 
               const setSlotActive = (activeState, isHold = false) => {
                 fxSlot.active = activeState;
@@ -3040,20 +3263,38 @@
                 }
               };
 
+              // Dedicated Momentary Paddle Button (`⚡`) a la izquierda del nombre (como en el render v2)
+              if (!state.assignMode && state.triggerMode === 'lock' && fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
+                const holdPaddleBtn = document.createElement('button');
+                holdPaddleBtn.type = 'button';
+                holdPaddleBtn.className = 'px-0.5 text-[10px] opacity-85 hover:opacity-100 shrink-0 text-[var(--amber)]';
+                holdPaddleBtn.textContent = '⚡';
+                holdPaddleBtn.title = `Palanca HOLD: mantén presionado para disparar "${fxSlot.name}" momentáneamente`;
+                bindMomentaryHold(
+                  holdPaddleBtn,
+                  () => { setSlotActive(true, true); },
+                  () => { setSlotActive(false, false); saveState(); }
+                );
+                fxBlock.appendChild(holdPaddleBtn);
+              }
+
+              const fxToggleBtn = document.createElement('button');
+              fxToggleBtn.type = 'button';
+              fxToggleBtn.className = 'flex-1 min-w-0 text-[10.5px] font-semibold tracking-tight truncate text-left hover:opacity-85 transition-opacity';
+              fxToggleBtn.textContent = state.assignMode ? `✎ ${fxSlot.name}` : fxSlot.name;
+              fxToggleBtn.title = state.assignMode
+                ? `Cambiar efecto (${fxSlot.vdjName})`
+                : state.triggerMode === 'hold'
+                  ? `Modo HOLD: mantén presionado "${fxSlot.name}" para sonar; suelta para apagar`
+                  : `Clic = ON/OFF · Clic der o ⚡ = HOLD (${fxSlot.vdjName})`;
+
               if (!state.assignMode && fxSlot.vdjName && fxSlot.vdjName !== 'Libre' && state.triggerMode === 'hold') {
-                // Global HOLD mode: main button acts as a spring paddle (actualización in-place, cero saltos)
                 bindMomentaryHold(
                   fxToggleBtn,
-                  () => {
-                    setSlotActive(true, true);
-                  },
-                  () => {
-                    setSlotActive(false, false);
-                    saveState();
-                  }
+                  () => { setSlotActive(true, true); },
+                  () => { setSlotActive(false, false); saveState(); }
                 );
               } else {
-                // Standard LOCK mode (with right-click momentary hold support, in-place sin saltos)
                 fxToggleBtn.addEventListener('click', () => {
                   if (state.assignMode || !fxSlot.vdjName || fxSlot.vdjName === 'Libre') {
                     openFxModal(dIdx, cIdx, rIdx);
@@ -3062,11 +3303,7 @@
                   setSlotActive(!fxSlot.active, false);
                   saveState();
                 });
-
-                fxToggleBtn.addEventListener('contextmenu', (e) => {
-                  e.preventDefault();
-                });
-
+                fxToggleBtn.addEventListener('contextmenu', (e) => { e.preventDefault(); });
                 fxToggleBtn.addEventListener('pointerdown', (e) => {
                   if (e.button !== 2 || state.assignMode || !fxSlot.vdjName || fxSlot.vdjName === 'Libre') return;
                   e.preventDefault();
@@ -3083,77 +3320,48 @@
                   fxToggleBtn.addEventListener('pointercancel', endRightHold);
                 });
               }
+              fxBlock.appendChild(fxToggleBtn);
 
-              headerRow.appendChild(fxToggleBtn);
+              // Perillas compactas en línea (hasta 2–3 si caben; si tiene >3 perillas como Compressor/Echo/EQ10, muestra 1 principal + badge flotante "+N")
+              const inlineCount = activeIndices.length > 3 ? 1 : Math.min(2, activeIndices.length);
+              const inlineKnobs = document.createElement('div');
+              inlineKnobs.className = 'flex items-center gap-0.5 shrink-0';
+              activeIndices.slice(0, inlineCount).forEach((kIdx) => {
+                const kCell = createKnobElement(deck, fxSlot, kIdx, cIdx, rIdx);
+                kCell.className = 'knob-touch flex items-center justify-center cursor-ns-resize select-none';
+                const lbl = kCell.querySelector('span');
+                if (lbl) lbl.remove();
+                kCell.title = `${fxSlot.name} · ${fxSlot.params[kIdx] || `P${kIdx + 1}`}: arrastra verticalmente o rueda (2×clic = 50%)`;
+                inlineKnobs.appendChild(kCell);
+              });
+              fxBlock.appendChild(inlineKnobs);
 
-              // Dedicated Momentary Paddle Button (`⚡`) when in LOCK mode
-              if (!state.assignMode && state.triggerMode === 'lock' && fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
-                const holdPaddleBtn = document.createElement('button');
-                holdPaddleBtn.type = 'button';
-                holdPaddleBtn.className = 'px-1 py-1 text-[10px] opacity-80 hover:opacity-100 border-l border-current/15 shrink-0 text-[var(--amber)]';
-                holdPaddleBtn.textContent = '⚡';
-                holdPaddleBtn.title = `Palanca HOLD: mantén presionado para disparar "${fxSlot.name}" momentáneamente y apagar al soltar`;
-                bindMomentaryHold(
-                  holdPaddleBtn,
-                  () => {
-                    setSlotActive(true, true);
-                  },
-                  () => {
-                    setSlotActive(false, false);
-                    saveState();
-                  }
-                );
-                headerRow.appendChild(holdPaddleBtn);
+              // Badge flotante "+N" para efectos con más de 2–3 perillas (Compressor, Echo, FDR Tone, EQ10...)
+              if (activeIndices.length > inlineCount) {
+                const extraCount = activeIndices.length - inlineCount;
+                const moreBtn = document.createElement('button');
+                moreBtn.type = 'button';
+                moreBtn.dataset.multiknobBtn = '1';
+                moreBtn.className = 'px-1 py-0.2 rounded bg-sky-500/20 border border-sky-400/40 text-sky-300 hover:bg-sky-500/35 text-[9px] font-mono font-bold shrink-0';
+                moreBtn.textContent = `+${extraCount}`;
+                moreBtn.title = `Abrir panel flotante con las ${activeIndices.length} perillas de ${fxSlot.name}`;
+                moreBtn.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  openMultiKnobPopover(fxBlock, deck, fxSlot, cIdx, rIdx, activeIndices);
+                });
+                fxBlock.appendChild(moreBtn);
               }
 
               const swapBtn = document.createElement('button');
               swapBtn.type = 'button';
-              swapBtn.className = 'px-1 py-1 text-[10px] opacity-75 hover:opacity-100 border-l border-current/15 shrink-0';
+              swapBtn.className = 'px-0.5 text-[10px] opacity-65 hover:opacity-100 shrink-0';
               swapBtn.textContent = '▾';
-              swapBtn.title = 'Cambiar este efecto o editar sus 3 perillas';
+              swapBtn.title = 'Cambiar este efecto o ver su descripción';
               swapBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 openFxModal(dIdx, cIdx, rIdx);
               });
-
-              headerRow.appendChild(swapBtn);
-              fxBlock.appendChild(headerRow);
-
-              // Perillas en columnas estables (siempre renderizadas para evitar saltos de altura al activar FX)
-              {
-                const liveMatch = (fxSlot.vdjName && fxSlot.vdjName !== 'Libre')
-                  ? detectedVdjCatalog.find(it => it.vdjName.toLowerCase() === fxSlot.vdjName.toLowerCase())
-                  : null;
-                if (liveMatch && Array.isArray(liveMatch.params) && liveMatch.params.length >= 1) {
-                  const targetParams = liveMatch.params.slice(0, 9);
-                  if (fxSlot.params.length !== targetParams.length || fxSlot.params[0] !== targetParams[0]) {
-                    fxSlot.params = targetParams;
-                  }
-                }
-                while (fxSlot.knobs.length < fxSlot.params.length) fxSlot.knobs.push(0.5);
-
-                const activeIndices = [];
-                for (let kIdx = 0; kIdx < Math.min(9, fxSlot.params.length); kIdx++) {
-                  if (fxSlot.params[kIdx] && fxSlot.params[kIdx] !== '—') {
-                    activeIndices.push(kIdx);
-                  }
-                }
-                if (activeIndices.length === 0) activeIndices.push(0);
-
-                const knobsWrap = document.createElement('div');
-                if (activeIndices.length <= 3) {
-                  // 1–3 perillas apiladas limpiamente en la columna (o / o / o)
-                  knobsWrap.className = 'flex flex-col divide-y divide-[var(--card-border)]/60';
-                } else if (activeIndices.length <= 6) {
-                  knobsWrap.className = 'grid grid-cols-2 divide-x divide-[var(--card-border)]';
-                } else {
-                  knobsWrap.className = 'grid grid-cols-3 divide-x divide-[var(--card-border)]';
-                }
-                activeIndices.forEach(kIdx => {
-                  knobsWrap.appendChild(createKnobElement(deck, fxSlot, kIdx, cIdx, rIdx));
-                });
-                fxBlock.appendChild(knobsWrap);
-              }
+              fxBlock.appendChild(swapBtn);
 
               colEl.appendChild(fxBlock);
             }
@@ -3162,8 +3370,7 @@
           });
 
           card.appendChild(colsGrid);
-          card.appendChild(createDeckHorizontalVolumeBar(deck, dIdx, theme));
-          card.appendChild(createDeckEqFadersBar(deck, dIdx, theme));
+          card.appendChild(createDeckVolumeEqFooter(deck, dIdx, theme));
           grid.appendChild(card);
           if (typeof prevScrolls[String(dIdx)] === 'number') {
             card.scrollTop = prevScrolls[String(dIdx)];
@@ -6598,16 +6805,18 @@
         row2.appendChild(leftBtns);
         row2.appendChild(rightBtns);
 
-        // Fila 2: Loops rápidos ordenados (1 · 2 · 4 · 8 · 16 · 32)
+        // Fila 2: Loops rápidos (1 · 2 · 4 · 8 · 16 · 32) + Pitch/BPM en la misma línea (ahorra altura)
         const loopQuickRow = document.createElement('div');
-        loopQuickRow.className = 'flex items-center gap-1.5';
+        loopQuickRow.className = 'flex items-center justify-between gap-2';
+        const loopLeft = document.createElement('div');
+        loopLeft.className = 'flex items-center gap-1 flex-1 min-w-0';
         const loopTag = document.createElement('span');
         loopTag.className = 'text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] shrink-0';
         loopTag.textContent = 'Loops';
-        loopQuickRow.appendChild(loopTag);
+        loopLeft.appendChild(loopTag);
 
         const fracGrp = document.createElement('div');
-        fracGrp.className = 'flex items-center gap-1 flex-1 min-w-0';
+        fracGrp.className = 'flex items-center gap-0.5 flex-1 min-w-0 max-w-[230px]';
         const fracLoopBtns = [];
         LOOP_BEAT_OPTIONS.forEach(val => {
           const label = formatLoopChipLabel(val);
@@ -6622,34 +6831,30 @@
           fracLoopBtns.push({ val, btn: fb });
           fracGrp.appendChild(fb);
         });
+        loopLeft.appendChild(fracGrp);
 
-        loopQuickRow.appendChild(fracGrp);
-
-        // Fila 3: Control de TEMPO / Pitch (-24% a +24%)
+        // Control de TEMPO / Pitch (-24% a +24%) integrado a la derecha de la fila de Loops
         const row3 = document.createElement('div');
-        row3.className = 'flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--muted-foreground)]';
-        const pitchTag = document.createElement('span');
-        pitchTag.textContent = 'BPM';
+        row3.className = 'flex items-center gap-1.5 text-[10px] font-mono text-[var(--muted-foreground)] shrink-0 w-[145px]';
         const pitchSlider = document.createElement('input');
         pitchSlider.type = 'range'; pitchSlider.min = '-24'; pitchSlider.max = '24'; pitchSlider.step = '0.5';
         pitchSlider.value = String(sd.pitchPct);
-        pitchSlider.className = 'flex-1 accent-[var(--primary)]';
-        pitchSlider.title = 'Velocidad (-24% a +24% · Doble clic = 0%)';
+        pitchSlider.className = 'flex-1 min-w-0 accent-[var(--primary)]';
+        pitchSlider.title = 'Velocidad / Pitch (-24% a +24% · Doble clic = 0%)';
         pitchSlider.addEventListener('input', () => setStandaloneDeckPitch(dIdx, parseFloat(pitchSlider.value), false));
         pitchSlider.addEventListener('dblclick', () => setStandaloneDeckPitch(dIdx, 0, false));
 
         const pitchLbl = document.createElement('span');
-        pitchLbl.className = `w-10 text-right font-bold tabular-nums ${theme.text}`;
+        pitchLbl.className = `w-9 text-right font-bold tabular-nums shrink-0 ${theme.text}`;
         pitchLbl.textContent = '0.0%';
 
-        row3.appendChild(pitchTag);
         row3.appendChild(pitchSlider);
         row3.appendChild(pitchLbl);
-        row3.appendChild(timeLbl);
+        loopQuickRow.appendChild(loopLeft);
+        loopQuickRow.appendChild(row3);
 
         wrap.appendChild(row2);
         wrap.appendChild(loopQuickRow);
-        wrap.appendChild(row3);
 
         const ui = { element: wrap, waveCanvas: null, playBtn, loopBtn, fracLoopBtns, goEndBtn: null, syncBtn, bdBtn, masterBtn, stemMuteLbl: null, stemAllBtn: null, stemMuteBtns: null, timeLbl, pitchSlider, pitchLbl };
         // Aplicar clases y dibujar la onda de forma síncrona antes del primer pintado (evita parpadeo/temblor)
@@ -8562,7 +8767,7 @@
         });
       }
 
-      // Piano interactivo DO · RE · MI · FA · SOL · LA · SI (+ sostenidos) para ventana MIDI
+      // Piano interactivo DO · RE · MI · FA · SOL · LA · SI · DO+ (letras sencillas A-K / W-U · Z/X octava)
       const PIANO_WHITE_KEYS = [
         { semi: 0,  label: 'DO',  pc: 'a' },
         { semi: 2,  label: 'RE',  pc: 's' },
@@ -8570,16 +8775,82 @@
         { semi: 5,  label: 'FA',  pc: 'f' },
         { semi: 7,  label: 'SOL', pc: 'g' },
         { semi: 9,  label: 'LA',  pc: 'h' },
-        { semi: 11, label: 'SI',  pc: 'j' }
+        { semi: 11, label: 'SI',  pc: 'j' },
+        { semi: 12, label: 'DO+', pc: 'k' }
       ];
       const PIANO_BLACK_KEYS = [
-        { semi: 1,  label: 'DO#',  pc: 'w', leftPct: 10.5 },
-        { semi: 3,  label: 'RE#',  pc: 'e', leftPct: 24.8 },
-        { semi: 6,  label: 'FA#',  pc: 't', leftPct: 53.3 },
-        { semi: 8,  label: 'SOL#', pc: 'y', leftPct: 67.6 },
-        { semi: 10, label: 'LA#',  pc: 'u', leftPct: 81.9 }
+        { semi: 1,  label: 'DO#',  pc: 'w', leftPct: 8.6 },
+        { semi: 3,  label: 'RE#',  pc: 'e', leftPct: 21.1 },
+        { semi: 6,  label: 'FA#',  pc: 't', leftPct: 46.1 },
+        { semi: 8,  label: 'SOL#', pc: 'y', leftPct: 58.6 },
+        { semi: 10, label: 'LA#',  pc: 'u', leftPct: 71.1 }
       ];
       const pianoKeyDomMap = new Map();
+
+      function playPianoMidiNoteDirect(midiNote, isDrum = false, drumLabel = '', accent = false) {
+        const bus = ensurePianoAudioBus();
+        if (!bus || !pianoCtx) return;
+        if (pianoCtx.state === 'suspended') pianoCtx.resume().catch(() => {});
+        const track = midiState.tracks[midiState.activeTrack] || midiState.tracks[0];
+        if (!track) return;
+        const dur = Math.max(0.22, (60 / Math.max(60, midiState.bpm || 124)) * 0.75);
+        if (isDrum) {
+          const drumRowMap = { 36: 0, 35: 0, 38: 1, 39: 1, 42: 2, 45: 3 };
+          const dRow = drumRowMap[midiNote] ?? 0;
+          triggerInstrumentVoice(pianoCtx, bus.input, 'drums', dRow, midiNote, pianoCtx.currentTime, 0.25, true, 0.95);
+        } else {
+          triggerInstrumentVoice(pianoCtx, bus.input, track.voice, 0, midiNote, pianoCtx.currentTime, dur, accent, track.vol ?? 0.9);
+          const oct = typeof track.oct === 'number' ? track.oct : 4;
+          const semi = midiNote - (oct + 1) * 12;
+          const el = pianoKeyDomMap.get(semi);
+          if (el) {
+            el.classList.add('ring-2', 'ring-sky-400', 'bg-sky-400/50');
+            setTimeout(() => el.classList.remove('ring-2', 'ring-sky-400', 'bg-sky-400/50'), 170);
+          }
+        }
+        if (mixxxConnected && mixxxMidiOut) {
+          sendMixxxMidiBytes(0x90 + pianoFxDeckIdx, midiNote, accent ? 124 : 108);
+          setTimeout(() => sendMixxxMidiBytes(0x80 + pianoFxDeckIdx, midiNote, 0), 220);
+        }
+        if (!midiIsPlaying) scheduleAudioIdleSuspend();
+      }
+
+      // Receptor en tiempo real del MIDI móvil (/api/midi/phone-events) para que la PC capte cada nota del teléfono
+      let phoneMidiLastSeq = 0;
+      let phoneMidiPollerStarted = false;
+      function startPhoneMidiPoller() {
+        if (phoneMidiPollerStarted) return;
+        phoneMidiPollerStarted = true;
+        // Inicializar al último seq actual para no reproducir notas viejas al abrir
+        fetch('/api/midi/phone-events?since=999999999')
+          .then(r => r.json())
+          .then(d => { if (d && typeof d.latest === 'number') phoneMidiLastSeq = d.latest; })
+          .catch(() => {});
+
+        setInterval(() => {
+          fetch(`/api/midi/phone-events?since=${phoneMidiLastSeq}`)
+            .then(r => r.json())
+            .then(d => {
+              if (!d || !d.ok) return;
+              if (typeof d.latest === 'number' && d.latest > phoneMidiLastSeq) {
+                phoneMidiLastSeq = d.latest;
+              }
+              if (Array.isArray(d.events) && d.events.length > 0) {
+                d.events.forEach(ev => {
+                  const isDrum = ev.type === 'drum';
+                  playPianoMidiNoteDirect(Number(ev.note) || 60, isDrum, ev.label || '', (ev.velocity || 100) > 114);
+                });
+                const badge = document.getElementById('pianoActiveFxBadges');
+                if (badge) {
+                  const last = d.events[d.events.length - 1];
+                  badge.textContent = `📱 Teléfono MIDI: ${last.label || last.note}`;
+                  badge.className = 'text-[10px] font-mono font-bold text-emerald-400 truncate';
+                }
+              }
+            })
+            .catch(() => {});
+        }, 65);
+      }
 
       function playPianoSemitone(semi, accent = false) {
         const bus = ensurePianoAudioBus();
@@ -8652,14 +8923,14 @@
         host.innerHTML = '';
         pianoKeyDomMap.clear();
 
-        // 7 teclas blancas a lo ancho: DO · RE · MI · FA · SOL · LA · SI
+        // 8 teclas blancas a lo ancho: DO · RE · MI · FA · SOL · LA · SI · DO+ (A S D F G H J K)
         const whiteRow = document.createElement('div');
-        whiteRow.className = 'grid grid-cols-7 gap-1 w-full h-full';
+        whiteRow.className = 'grid grid-cols-8 gap-1 w-full h-full';
         PIANO_WHITE_KEYS.forEach(k => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'relative h-full rounded-b-md border border-slate-700 bg-slate-100 hover:bg-sky-100 active:bg-sky-300 text-slate-900 flex flex-col items-center justify-end pb-3 transition-colors';
-          btn.innerHTML = `<span class="text-sm sm:text-base font-black tracking-wide">${k.label}</span><span class="text-[10px] font-mono text-slate-500 uppercase mt-0.5">${k.pc}</span>`;
+          btn.innerHTML = `<span class="text-sm sm:text-base font-black tracking-wide">${k.label}</span><span class="text-[11px] font-mono font-bold text-slate-500 uppercase mt-0.5">${k.pc}</span>`;
           btn.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             playPianoSemitone(k.semi, e.shiftKey);
@@ -8669,14 +8940,14 @@
         });
         host.appendChild(whiteRow);
 
-        // 5 teclas negras (sostenidos) superpuestas en su posición real
+        // 5 teclas negras (sostenidos) superpuestas en su posición real (W E T Y U)
         PIANO_BLACK_KEYS.forEach(k => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.style.left = `${k.leftPct}%`;
           btn.style.width = '7.8%';
           btn.className = 'absolute top-0 h-[56%] z-10 rounded-b-md border border-slate-600 bg-slate-900 hover:bg-slate-800 active:bg-sky-600 text-slate-200 flex flex-col items-center justify-end pb-2 shadow-lg transition-colors';
-          btn.innerHTML = `<span class="text-[10px] font-bold">${k.label}</span><span class="text-[9px] font-mono text-slate-400 uppercase">${k.pc}</span>`;
+          btn.innerHTML = `<span class="text-[10px] font-bold">${k.label}</span><span class="text-[10px] font-mono font-bold text-slate-400 uppercase">${k.pc}</span>`;
           btn.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -8686,7 +8957,7 @@
           host.appendChild(btn);
         });
 
-        // Teclado PC directo (A S D F G H J = DO..SI · W E T Y U = sostenidos)
+        // Teclado PC directo y sencillo: A S D F G H J K = DO..DO+ · W E T Y U = sostenidos · Z/X = octava
         if (IS_MIDI_WINDOW) {
           pianoQwertyEnabled = true;
           window.addEventListener('keydown', (e) => {
@@ -8694,6 +8965,16 @@
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
             if (!pianoQwertyEnabled || e.repeat) return;
             const key = e.key.toLowerCase();
+            if (key === 'z') {
+              e.preventDefault();
+              document.getElementById('pianoOctDownBtn')?.click();
+              return;
+            }
+            if (key === 'x') {
+              e.preventDefault();
+              document.getElementById('pianoOctUpBtn')?.click();
+              return;
+            }
             const w = PIANO_WHITE_KEYS.find(x => x.pc === key);
             const b = PIANO_BLACK_KEYS.find(x => x.pc === key);
             if (w || b) {
@@ -8712,7 +8993,11 @@
           ['mainHeader', 'deckToolsBar', 'mobileDeckTabs', 'mixerSidebar', 'decksGrid', 'mainFooter'].forEach(id => {
             document.getElementById(id)?.classList.add('hidden');
           });
-          if (midiSec) midiSec.classList.remove('hidden');
+          if (midiSec) {
+            midiSec.classList.remove('hidden');
+            midiSec.classList.add('border-violet-500/50');
+            midiSec.style.boxShadow = '0 0 0 1px rgba(168, 85, 247, 0.35), 0 0 24px -6px rgba(168, 85, 247, 0.45)';
+          }
         } else {
           if (midiSec) midiSec.classList.add('hidden');
           const grid = document.getElementById('midiStepGrid');
@@ -8745,6 +9030,7 @@
       if (!IS_MIDI_WINDOW) initXyPad();
       renderAll();
       probeLocalBridge();
+      startPhoneMidiPoller();
     })();
   </script>
 </body>

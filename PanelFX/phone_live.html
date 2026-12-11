@@ -6,144 +6,209 @@
   <title>FX STUDIO — Teléfono Live Audio & MIDI</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b0e14; color: #f1f5f9; padding: 12px; }
-    .card { background: #131822; border: 1px solid #283347; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    h1 { margin: 0; font-size: 16px; color: #38bdf8; letter-spacing: 0.06em; text-transform: uppercase; }
-    .badge { font-family: monospace; font-size: 11px; padding: 4px 8px; border-radius: 999px; background: #1c2433; border: 1px solid #283347; }
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: Inter, system-ui, -apple-system, sans-serif; background: #070a10; color: #f1f5f9; }
+    #rotateOverlay {
+      display: none;
+      position: fixed; inset: 0; z-index: 9999;
+      background: radial-gradient(circle at center, #131822 0%, #070a10 100%);
+      flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; gap: 14px;
+    }
+    @media (orientation: portrait) {
+      #rotateOverlay { display: flex; }
+      #landscapeApp { display: none !important; }
+    }
+    #landscapeApp { display: flex; flex-direction: column; height: 100vh; width: 100vw; padding: 8px; gap: 8px; }
+    .top-bar { background: #131822; border: 1px solid #283347; border-radius: 10px; padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+    .row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    h1 { margin: 0; font-size: 14px; font-weight: 900; background: linear-gradient(90deg, #c084fc, #38bdf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+    .badge { font-family: monospace; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #1c2433; border: 1px solid #283347; white-space: nowrap; }
     .badge.ok { border-color: #22c55e; color: #4ade80; }
-    .btn { background: #1c2433; color: #f1f5f9; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .tab-group { display: flex; background: #0b0e14; border: 1px solid #283347; border-radius: 8px; padding: 2px; gap: 2px; }
+    .tab-btn { background: transparent; color: #94a3b8; border: 0; border-radius: 6px; padding: 5px 12px; font-weight: 800; font-size: 12px; cursor: pointer; }
+    .tab-btn.active { background: #7c3aed; color: #fff; }
+    .btn { background: #1c2433; color: #f1f5f9; border: 1px solid #334155; border-radius: 8px; padding: 5px 10px; font-weight: 700; font-size: 12px; cursor: pointer; white-space: nowrap; }
     .btn.primary { background: #0ea5e9; color: #082f49; border-color: #38bdf8; }
     .btn.rec { background: #e11d48; color: #fff; border-color: #fb7185; }
-    .piano { display: flex; gap: 4px; height: 140px; margin-top: 10px; }
-    .key { flex: 1; border-radius: 0 0 8px 8px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; font-family: monospace; font-weight: 800; font-size: 11px; cursor: pointer; transition: transform 0.05s, background 0.08s; }
-    .key.white { background: #f1f5f9; color: #0f172a; border: 1px solid #94a3b8; }
-    .key.black { background: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 86px; margin: 0 -6px; z-index: 2; }
-    .key.active { background: #38bdf8 !important; color: #082f49 !important; transform: scale(0.97); }
-    .drums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-    .pad { padding: 18px 8px; border-radius: 10px; border: 2px solid #334155; background: #1c2433; text-align: center; font-weight: 900; font-size: 13px; cursor: pointer; }
-    .pad span { display: block; font-size: 10px; font-family: monospace; opacity: 0.7; margin-top: 4px; }
-    .pad.hit { border-color: #38bdf8; background: #0ea5e9; color: #082f49; }
+    .view-panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+    .view-panel.hidden { display: none !important; }
+    .card { background: #131822; border: 1px solid #283347; border-radius: 10px; padding: 8px 10px; }
+    .pads-row { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; flex-shrink: 0; }
+    .pad { padding: 10px 4px; border-radius: 8px; border: 1.5px solid #334155; background: #161d2b; text-align: center; font-weight: 800; font-size: 12px; cursor: pointer; color: #e2e8f0; transition: transform 0.05s, box-shadow 0.08s; }
+    .pad.chord { border-color: rgba(168, 85, 247, 0.55); background: rgba(124, 58, 237, 0.16); color: #e9d5ff; }
+    .pad.drum-kick { border-color: rgba(244, 63, 94, 0.55); color: #fecdd3; }
+    .pad.drum-clap { border-color: rgba(56, 189, 248, 0.55); color: #bae6fd; }
+    .pad.drum-hat  { border-color: rgba(245, 158, 11, 0.55); color: #fde68a; }
+    .pad.drum-808  { border-color: rgba(16, 185, 129, 0.55); color: #a7f3d0; }
+    .pad.hit { border-color: #38bdf8 !important; background: #0ea5e9 !important; color: #082f49 !important; transform: scale(0.96); box-shadow: 0 0 14px rgba(56, 189, 248, 0.7); }
+    .piano-chassis { flex: 1 1 0; min-height: 0; position: relative; background: #090d16; border: 1px solid #283347; border-radius: 12px; padding: 6px; }
+    .piano-whites { display: flex; gap: 4px; height: 100%; width: 100%; }
+    .key-w { flex: 1; background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%); color: #0f172a; border: 1px solid #94a3b8; border-radius: 0 0 8px 8px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 10px; font-weight: 900; font-size: 13px; cursor: pointer; transition: transform 0.04s, background 0.06s; }
+    .key-w.active { background: linear-gradient(180deg, #38bdf8 0%, #818cf8 100%) !important; color: #fff !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.75); transform: scale(0.985); }
+    .key-b { position: absolute; top: 6px; height: 58%; width: 8.6%; z-index: 5; background: linear-gradient(180deg, #1e293b 0%, #090d16 100%); color: #cbd5e1; border: 1px solid #475569; border-radius: 0 0 7px 7px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; font-weight: 800; font-size: 10px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.65); }
+    .key-b.active { background: linear-gradient(180deg, #a855f7 0%, #0ea5e9 100%) !important; color: #fff !important; border-color: #e9d5ff !important; }
+    .stems-layout { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px; }
     .meter { height: 10px; background: #090c12; border: 1px solid #283347; border-radius: 999px; overflow: hidden; margin-top: 8px; }
     .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #38bdf8, #f43f5e); transition: width 0.05s; }
-    .hint { font-size: 11px; color: #94a3b8; margin-top: 6px; line-height: 1.4; }
+    .hint { font-size: 11px; color: #94a3b8; margin-top: 6px; line-height: 1.35; }
     .deck-tabs { display: flex; gap: 4px; }
-    .deck-tab { padding: 5px 9px; border-radius: 7px; border: 1px solid #334155; background: #1c2433; color: #94a3b8; font-family: monospace; font-weight: 800; font-size: 12px; cursor: pointer; }
+    .deck-tab { padding: 4px 9px; border-radius: 6px; border: 1px solid #334155; background: #1c2433; color: #94a3b8; font-family: monospace; font-weight: 800; font-size: 11px; cursor: pointer; }
     .deck-tab.active { background: #0ea5e9; color: #082f49; border-color: #38bdf8; }
-    .stems-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-    .stems-box { background: #0b101b; border: 1px solid #283347; border-radius: 10px; padding: 8px; }
-    .stems-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-family: monospace; font-size: 11px; font-weight: 800; text-transform: uppercase; color: #94a3b8; }
+    .stems-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .stems-box { background: #0b101b; border: 1px solid #283347; border-radius: 9px; padding: 8px; }
+    .stems-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; color: #94a3b8; }
     .stems-reset { background: transparent; border: 1px solid #334155; color: #cbd5e1; border-radius: 6px; padding: 2px 6px; font-family: monospace; font-size: 10px; cursor: pointer; }
     .stems-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .stem-btn { padding: 12px 6px; border-radius: 8px; border: 1px solid #334155; background: #1c2433; color: #e2e8f0; font-family: monospace; font-weight: 800; font-size: 12px; cursor: pointer; text-align: center; }
+    .stem-btn { padding: 12px 6px; border-radius: 8px; border: 1px solid #334155; background: #1c2433; color: #e2e8f0; font-weight: 800; font-size: 12px; cursor: pointer; text-align: center; }
     .stem-btn.muted { border-color: #f43f5e; background: rgba(244, 63, 94, 0.28); color: #fecdd3; text-decoration: line-through; }
     .stem-btn.fx-on { border-color: #8b5cf6; background: #7c3aed; color: #fff; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="row">
-      <h1>📱 FX STUDIO LIVE</h1>
-      <span id="statusBadge" class="badge ok">Conectado a PC</span>
-    </div>
-    <div class="hint">Controla Stems sincronizados con VirtualDJ, toca el piano, dispara beatbox/percusión o activa el micrófono en vivo directo a tu PC.</div>
+  <!-- Aviso automático si el teléfono está en vertical (solo horizontal) -->
+  <div id="rotateOverlay">
+    <div style="font-size:48px;">📱↻</div>
+    <h2 style="margin:0;color:#38bdf8;font-size:20px;">Gira tu teléfono en horizontal</h2>
+    <p style="margin:0;color:#94a3b8;font-size:13px;max-width:280px;">FX STUDIO Móvil funciona exclusivamente en modo horizontal para tocar el piano MIDI y controlar Stems cómodamente.</p>
+    <button id="forceLandscapeBtn" class="btn primary" style="padding:10px 18px;font-size:14px;">⛶ Pantalla Completa Horizontal</button>
   </div>
 
-  <!-- Stems sincronizados con VirtualDJ -->
-  <div class="card">
-    <div class="row">
-      <strong>🎚 Stems VirtualDJ</strong>
+  <div id="landscapeApp">
+    <!-- Barra superior horizontal compacta -->
+    <div class="top-bar">
       <div class="row">
-        <div id="stemDeckTabs" class="deck-tabs">
-          <button class="deck-tab active" data-deck="1">D1</button>
-          <button class="deck-tab" data-deck="2">D2</button>
-          <button class="deck-tab" data-deck="3">D3</button>
-          <button class="deck-tab" data-deck="4">D4</button>
-        </div>
-        <span id="vdjStemBadge" class="badge">VDJ: ...</span>
+        <h1>FX STUDIO — MÓVIL</h1>
+        <span id="statusBadge" class="badge ok">● Conectado a PC</span>
       </div>
-    </div>
-    <div class="stems-dual">
-      <div class="stems-box">
-        <div class="stems-hdr">
-          <span style="color:#fda4af;">Vol Mute Stem</span>
-          <button id="phoneMuteResetBtn" class="stems-reset">ALL</button>
-        </div>
-        <div id="phoneStemMuteGrid" class="stems-grid"></div>
+      <div class="tab-group">
+        <button id="tabMidiBtn" class="tab-btn active">🎹 MIDI</button>
+        <button id="tabStemsBtn" class="tab-btn">🎚 Stems / Mic</button>
       </div>
-      <div class="stems-box">
-        <div class="stems-hdr">
-          <span style="color:#c4b5fd;">Fx Stem</span>
-          <button id="phoneFxResetBtn" class="stems-reset">ALL</button>
-        </div>
-        <div id="phoneStemFxGrid" class="stems-grid"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Micrófono en vivo Audio-a-MIDI -->
-  <div class="card">
-    <div class="row">
-      <strong>🎙 Micrófono en Vivo → MIDI</strong>
-      <div class="row">
-        <select id="micMode" class="btn" style="padding:6px 8px;font-size:12px;">
-          <option value="beatbox">🥁 Beatbox (Kick/Snare/Hat)</option>
-          <option value="pitch">🎹 Melodía / Voz (Notas)</option>
-        </select>
-        <button id="micToggleBtn" class="btn primary">▶ Activar Mic</button>
-      </div>
-    </div>
-    <div class="meter"><div id="micMeter" class="meter-fill"></div></div>
-    <div id="micReadout" class="hint">Listo. (Si abres por Wi-Fi HTTP y el navegador bloquea el mic, conecta el teléfono por cable Aux/USB-Audio a la PC o usa <code>adb reverse tcp:8765 tcp:8765</code>).</div>
-  </div>
-
-  <!-- Piano MIDI táctil -->
-  <div class="card">
-    <div class="row">
-      <strong>🎹 Piano MIDI Táctil</strong>
       <div class="row">
         <button id="octDown" class="btn">-</button>
         <span id="octLbl" class="badge">OCT 4</span>
         <button id="octUp" class="btn">+</button>
+        <span id="lastEvtBadge" class="badge" style="color:#c084fc;">Listo</span>
+        <button id="fullscreenBtn" class="btn" title="Pantalla completa horizontal">⛶</button>
       </div>
     </div>
-    <div id="pianoRow" class="piano"></div>
-  </div>
 
-  <!-- Beatbox / Drum Pads MIDI -->
-  <div class="card">
-    <div class="row">
-      <strong>🥁 Beatbox / Pads MIDI</strong>
-      <span id="lastEvtBadge" class="badge">—</span>
+    <!-- PESTAÑA 1: MIDI HORIZONTAL (Pads de Acordes/Batería + Piano ancho) -->
+    <div id="midiView" class="view-panel">
+      <div id="drumGrid" class="pads-row"></div>
+      <div id="pianoRow" class="piano-chassis"></div>
     </div>
-    <div id="drumGrid" class="drums"></div>
+
+    <!-- PESTAÑA 2: STEMS VDJ + MICRÓFONO EN VIVO (2 columnas horizontales) -->
+    <div id="stemsView" class="view-panel hidden">
+      <div class="stems-layout">
+        <div class="card" style="display:flex;flex-direction:column;">
+          <div class="row" style="justify-content:space-between;">
+            <strong>🎚 Stems VirtualDJ</strong>
+            <div class="row">
+              <div id="stemDeckTabs" class="deck-tabs">
+                <button class="deck-tab active" data-deck="1">D1</button>
+                <button class="deck-tab" data-deck="2">D2</button>
+                <button class="deck-tab" data-deck="3">D3</button>
+                <button class="deck-tab" data-deck="4">D4</button>
+              </div>
+              <span id="vdjStemBadge" class="badge">VDJ: ...</span>
+            </div>
+          </div>
+          <div class="stems-dual">
+            <div class="stems-box">
+              <div class="stems-hdr">
+                <span style="color:#fda4af;">Vol Mute Stem</span>
+                <button id="phoneMuteResetBtn" class="stems-reset">ALL</button>
+              </div>
+              <div id="phoneStemMuteGrid" class="stems-grid"></div>
+            </div>
+            <div class="stems-box">
+              <div class="stems-hdr">
+                <span style="color:#c4b5fd;">Fx Stem</span>
+                <button id="phoneFxResetBtn" class="stems-reset">ALL</button>
+              </div>
+              <div id="phoneStemFxGrid" class="stems-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <div class="row" style="justify-content:space-between;">
+              <strong>🎙 Micrófono → MIDI</strong>
+              <button id="micToggleBtn" class="btn primary">▶ Activar</button>
+            </div>
+            <div style="margin-top:8px;">
+              <select id="micMode" class="btn" style="width:100%;">
+                <option value="beatbox">🥁 Beatbox (Kick / Snare / Hat)</option>
+                <option value="pitch">🎹 Melodía / Voz (Notas)</option>
+              </select>
+            </div>
+            <div class="meter"><div id="micMeter" class="meter-fill"></div></div>
+          </div>
+          <div id="micReadout" class="hint">Listo. Las notas que toques aquí suenan al instante en tu PC con los efectos del Deck enlazado.</div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>
     (() => {
-      const NOTES = [
-        { l: 'C', s: 0, b: false }, { l: 'C#', s: 1, b: true }, { l: 'D', s: 2, b: false },
-        { l: 'D#', s: 3, b: true }, { l: 'E', s: 4, b: false }, { l: 'F', s: 5, b: false },
-        { l: 'F#', s: 6, b: true }, { l: 'G', s: 7, b: false }, { l: 'G#', s: 8, b: true },
-        { l: 'A', s: 9, b: false }, { l: 'A#', s: 10, b: true }, { l: 'B', s: 11, b: false },
-        { l: 'C+', s: 12, b: false }
+      const WHITE_KEYS = [
+        { l: 'DO', s: 0 }, { l: 'RE', s: 2 }, { l: 'MI', s: 4 }, { l: 'FA', s: 5 },
+        { l: 'SOL', s: 7 }, { l: 'LA', s: 9 }, { l: 'SI', s: 11 }, { l: 'DO+', s: 12 }
       ];
-      const DRUMS = [
-        { label: 'KICK', midi: 36, pad: 1 },
-        { label: 'SNARE', midi: 38, pad: 2 },
-        { label: 'HI-HAT', midi: 42, pad: 3 },
-        { label: 'CLAP', midi: 39, pad: 4 },
-        { label: 'TOM / PERC', midi: 45, pad: 5 },
-        { label: '808 BASS', midi: 35, pad: 6 }
+      const BLACK_KEYS = [
+        { l: 'DO#', s: 1, leftPct: 8.4 },
+        { l: 'RE#', s: 3, leftPct: 20.9 },
+        { l: 'FA#', s: 6, leftPct: 45.9 },
+        { l: 'SOL#', s: 8, leftPct: 58.4 },
+        { l: 'LA#', s: 10, leftPct: 70.9 }
+      ];
+      const PADS = [
+        { label: 'C Maj', kind: 'chord', cls: 'chord', notes: [0, 4, 7] },
+        { label: 'G Maj', kind: 'chord', cls: 'chord', notes: [7, 11, 14] },
+        { label: 'A Min', kind: 'chord', cls: 'chord', notes: [9, 12, 16] },
+        { label: 'F Maj', kind: 'chord', cls: 'chord', notes: [5, 9, 12] },
+        { label: 'KICK',  kind: 'drum',  cls: 'drum-kick', midi: 36, pad: 1 },
+        { label: 'CLAP',  kind: 'drum',  cls: 'drum-clap', midi: 39, pad: 4 },
+        { label: 'HAT',   kind: 'drum',  cls: 'drum-hat',  midi: 42, pad: 3 },
+        { label: '808',   kind: 'drum',  cls: 'drum-808',  midi: 35, pad: 6 }
       ];
       let octave = 4;
 
+      function lockLandscape() {
+        const el = document.documentElement;
+        if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      }
+      document.getElementById('forceLandscapeBtn').onclick = lockLandscape;
+      document.getElementById('fullscreenBtn').onclick = lockLandscape;
+
+      const tabMidiBtn = document.getElementById('tabMidiBtn');
+      const tabStemsBtn = document.getElementById('tabStemsBtn');
+      const midiView = document.getElementById('midiView');
+      const stemsView = document.getElementById('stemsView');
+      tabMidiBtn.onclick = () => {
+        tabMidiBtn.classList.add('active'); tabStemsBtn.classList.remove('active');
+        midiView.classList.remove('hidden'); stemsView.classList.add('hidden');
+      };
+      tabStemsBtn.onclick = () => {
+        tabStemsBtn.classList.add('active'); tabMidiBtn.classList.remove('active');
+        stemsView.classList.remove('hidden'); midiView.classList.add('hidden');
+      };
+
       function sendMidiEvent(payload) {
-        document.getElementById('lastEvtBadge').textContent = `${payload.label || payload.note} (MIDI ${payload.note})`;
+        document.getElementById('lastEvtBadge').textContent = `${payload.label || payload.note}`;
         fetch('/api/midi/phone-event', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
+        }).then(() => {
+          document.getElementById('statusBadge').textContent = '● Conectado a PC';
+          document.getElementById('statusBadge').className = 'badge ok';
         }).catch(() => {
           document.getElementById('statusBadge').textContent = 'Sin conexión';
           document.getElementById('statusBadge').className = 'badge';
@@ -151,35 +216,60 @@
       }
 
       function renderPiano() {
-        const row = document.getElementById('pianoRow');
-        row.innerHTML = '';
-        NOTES.forEach(n => {
+        const host = document.getElementById('pianoRow');
+        host.innerHTML = '';
+        const whites = document.createElement('div');
+        whites.className = 'piano-whites';
+        WHITE_KEYS.forEach(n => {
           const midi = (octave + 1) * 12 + n.s;
-          const lbl = n.s === 12 ? `C${octave + 1}` : `${n.l}${octave}`;
           const el = document.createElement('div');
-          el.className = `key ${n.b ? 'black' : 'white'}`;
-          el.textContent = lbl;
+          el.className = 'key-w';
+          el.textContent = n.l;
           el.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             el.classList.add('active');
-            sendMidiEvent({ type: 'noteon', note: midi, velocity: 112, label: lbl });
+            sendMidiEvent({ type: 'noteon', note: midi, velocity: 112, label: n.l });
             setTimeout(() => el.classList.remove('active'), 160);
           });
-          row.appendChild(el);
+          whites.appendChild(el);
+        });
+        host.appendChild(whites);
+
+        BLACK_KEYS.forEach(n => {
+          const midi = (octave + 1) * 12 + n.s;
+          const el = document.createElement('div');
+          el.className = 'key-b';
+          el.style.left = `${n.leftPct}%`;
+          el.textContent = n.l;
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            el.classList.add('active');
+            sendMidiEvent({ type: 'noteon', note: midi, velocity: 115, label: n.l });
+            setTimeout(() => el.classList.remove('active'), 160);
+          });
+          host.appendChild(el);
         });
       }
 
       function renderDrums() {
         const grid = document.getElementById('drumGrid');
         grid.innerHTML = '';
-        DRUMS.forEach(d => {
+        PADS.forEach(p => {
           const el = document.createElement('div');
-          el.className = 'pad';
-          el.innerHTML = `${d.label}<span>MIDI ${d.midi} · PAD ${d.pad}</span>`;
+          el.className = `pad ${p.cls}`;
+          el.textContent = p.label;
           el.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             el.classList.add('hit');
-            sendMidiEvent({ type: 'drum', note: d.midi, velocity: 120, label: d.label, pad: d.pad });
+            if (p.kind === 'chord') {
+              p.notes.forEach((semi) => {
+                const midi = (octave + 1) * 12 + semi;
+                sendMidiEvent({ type: 'noteon', note: midi, velocity: 108, label: p.label });
+              });
+            } else {
+              sendMidiEvent({ type: 'drum', note: p.midi, velocity: 120, label: p.label, pad: p.pad });
+            }
             setTimeout(() => el.classList.remove('hit'), 150);
           });
           grid.appendChild(el);

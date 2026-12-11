@@ -1,9 +1,9 @@
 {
   "app": "FX STUDIO",
   "version": "2.5.0",
-  "updatedAt": "2026-12-11T01:53:00Z",
+  "updatedAt": "2026-12-11T03:24:01Z",
   "files": {
-    "panel_efectos_dj.html": "939ab4d90b30a927987adfa410883db176b9b0032bf955eb7829276b9834012d",
+    "panel_efectos_dj.html": "1105c7ef3adf3a1df16dcc4e799796131d30e184a33f9e93b108bbe36ec9ebb7",
     "panel_fx.css": "868e8647826b27f48c8a030423d37cb4b315851480526634685e8bf05bc5711e",
     "iniciar_panel_vdj.py": "0d5b4ea46a46feb8f8c988e044a80608003818be988b64e656987e7b4fc37069",
     "fx_studio_desktop.py": "786700d5a681cd448ed2c892862207f0e64e8b40265ba996f4dbd8fb6fb1ff6d",
@@ -13,7 +13,7 @@
     "actualizar_fx_studio.bat": "ba80aab811fc7785b5627d920e89b6c4d034bceeafdb4f2bc252091a587c3447",
     "FxStudioUpgrade.cs": "d5688a08d66bea240cab76895cdff133a098ff726a8d0b60c055d4a9938b67e7",
     "studio_tools.html": "f084353633b2e08cb0759c60da9bb982f9c611746da27807d2f7c1cc5b41d8f1",
-    "phone_live.html": "1dc4ce0c9152b4795277751a641c79f474a158cf7c9104bbee7769be941bc0fb",
+    "phone_live.html": "04a062240ec1f1fc3052eeecb050040703d0c804901045016369d827bbbf5e7d",
     "padmaster_sampler.js": "049acbffd5269005266c9f9ead2c2b06e20ae23174b9270d2281e640328d75e6",
     "padmaster_sampler.css": "1f923d3befbe8807612800847cdea969e89192144ee6666be97edda4d8d4feb2",
     "panel-fx-vdj.svg": "02bfee766d5d06b14f675b3ffc051f352e1d05c2975b57063e8cb6c73272c8e4",
