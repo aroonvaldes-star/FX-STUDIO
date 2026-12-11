@@ -27,6 +27,17 @@
     .meter { height: 10px; background: #090c12; border: 1px solid #283347; border-radius: 999px; overflow: hidden; margin-top: 8px; }
     .meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #38bdf8, #f43f5e); transition: width 0.05s; }
     .hint { font-size: 11px; color: #94a3b8; margin-top: 6px; line-height: 1.4; }
+    .deck-tabs { display: flex; gap: 4px; }
+    .deck-tab { padding: 5px 9px; border-radius: 7px; border: 1px solid #334155; background: #1c2433; color: #94a3b8; font-family: monospace; font-weight: 800; font-size: 12px; cursor: pointer; }
+    .deck-tab.active { background: #0ea5e9; color: #082f49; border-color: #38bdf8; }
+    .stems-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .stems-box { background: #0b101b; border: 1px solid #283347; border-radius: 10px; padding: 8px; }
+    .stems-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-family: monospace; font-size: 11px; font-weight: 800; text-transform: uppercase; color: #94a3b8; }
+    .stems-reset { background: transparent; border: 1px solid #334155; color: #cbd5e1; border-radius: 6px; padding: 2px 6px; font-family: monospace; font-size: 10px; cursor: pointer; }
+    .stems-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .stem-btn { padding: 12px 6px; border-radius: 8px; border: 1px solid #334155; background: #1c2433; color: #e2e8f0; font-family: monospace; font-weight: 800; font-size: 12px; cursor: pointer; text-align: center; }
+    .stem-btn.muted { border-color: #f43f5e; background: rgba(244, 63, 94, 0.28); color: #fecdd3; text-decoration: line-through; }
+    .stem-btn.fx-on { border-color: #8b5cf6; background: #7c3aed; color: #fff; }
   </style>
 </head>
 <body>
@@ -35,7 +46,39 @@
       <h1>📱 FX STUDIO LIVE</h1>
       <span id="statusBadge" class="badge ok">Conectado a PC</span>
     </div>
-    <div class="hint">Toca el piano, dispara beatbox/percusión o activa el micrófono en vivo para enviar notas MIDI directo al Piano Roll, Sample Pad y VirtualDJ de tu PC.</div>
+    <div class="hint">Controla Stems sincronizados con VirtualDJ, toca el piano, dispara beatbox/percusión o activa el micrófono en vivo directo a tu PC.</div>
+  </div>
+
+  <!-- Stems sincronizados con VirtualDJ -->
+  <div class="card">
+    <div class="row">
+      <strong>🎚 Stems VirtualDJ</strong>
+      <div class="row">
+        <div id="stemDeckTabs" class="deck-tabs">
+          <button class="deck-tab active" data-deck="1">D1</button>
+          <button class="deck-tab" data-deck="2">D2</button>
+          <button class="deck-tab" data-deck="3">D3</button>
+          <button class="deck-tab" data-deck="4">D4</button>
+        </div>
+        <span id="vdjStemBadge" class="badge">VDJ: ...</span>
+      </div>
+    </div>
+    <div class="stems-dual">
+      <div class="stems-box">
+        <div class="stems-hdr">
+          <span style="color:#fda4af;">Vol Mute Stem</span>
+          <button id="phoneMuteResetBtn" class="stems-reset">ALL</button>
+        </div>
+        <div id="phoneStemMuteGrid" class="stems-grid"></div>
+      </div>
+      <div class="stems-box">
+        <div class="stems-hdr">
+          <span style="color:#c4b5fd;">Fx Stem</span>
+          <button id="phoneFxResetBtn" class="stems-reset">ALL</button>
+        </div>
+        <div id="phoneStemFxGrid" class="stems-grid"></div>
+      </div>
+    </div>
   </div>
 
   <!-- Micrófono en vivo Audio-a-MIDI -->
@@ -147,6 +190,160 @@
       document.getElementById('octUp').onclick = () => { octave = Math.min(6, octave + 1); document.getElementById('octLbl').textContent = `OCT ${octave}`; renderPiano(); };
       renderPiano();
       renderDrums();
+
+      // === STEMS BIDIRECCIONALES CON VIRTUALDJ (Mute + Fx Stem, Decks 1-4) ===
+      const PHONE_STEMS = [
+        { key: 'vocal',  label: 'VOZ' },
+        { key: 'instru', label: 'INST' },
+        { key: 'bass',   label: 'BASS' },
+        { key: 'rhythm', label: 'BEAT' }
+      ];
+      let activeStemDeck = 1;
+      const phoneStemState = {
+        mute: { vocal: false, instru: false, bass: false, rhythm: false },
+        fx:   { vocal: false, instru: false, bass: false, rhythm: false }
+      };
+      let lastPhoneMuteTap = 0;
+      let lastPhoneFxTap = 0;
+      let stemPollBusy = false;
+
+      async function vdjCall(mode, script) {
+        const res = await fetch('/api/vdj', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode, script })
+        });
+        return res.json();
+      }
+
+      function renderPhoneStems() {
+        const muteGrid = document.getElementById('phoneStemMuteGrid');
+        const fxGrid = document.getElementById('phoneStemFxGrid');
+        if (!muteGrid || !fxGrid) return;
+        muteGrid.innerHTML = '';
+        fxGrid.innerHTML = '';
+
+        PHONE_STEMS.forEach(st => {
+          const mBtn = document.createElement('button');
+          mBtn.type = 'button';
+          mBtn.className = `stem-btn${phoneStemState.mute[st.key] ? ' muted' : ''}`;
+          mBtn.textContent = st.label;
+          mBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            lastPhoneMuteTap = performance.now();
+            phoneStemState.mute[st.key] = !phoneStemState.mute[st.key];
+            renderPhoneStems();
+            const cmds = PHONE_STEMS.map(s => `deck ${activeStemDeck} mute_stem '${s.key}' ${phoneStemState.mute[s.key] ? 'on' : 'off'}`).join(' & ');
+            vdjCall('execute', cmds).catch(() => {});
+          });
+          muteGrid.appendChild(mBtn);
+
+          const fBtn = document.createElement('button');
+          fBtn.type = 'button';
+          fBtn.className = `stem-btn${phoneStemState.fx[st.key] ? ' fx-on' : ''}`;
+          fBtn.textContent = st.label;
+          fBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            lastPhoneFxTap = performance.now();
+            phoneStemState.fx[st.key] = !phoneStemState.fx[st.key];
+            renderPhoneStems();
+            const active = PHONE_STEMS.filter(s => phoneStemState.fx[s.key]);
+            const cmd = (active.length === 0 || active.length === PHONE_STEMS.length)
+              ? `deck ${activeStemDeck} effect_stems off`
+              : `deck ${activeStemDeck} effect_stems off & ` + active.map(s => `deck ${activeStemDeck} effect_stems '${s.key}' on`).join(' & ');
+            vdjCall('execute', cmd).catch(() => {});
+          });
+          fxGrid.appendChild(fBtn);
+        });
+      }
+
+      document.getElementById('phoneMuteResetBtn')?.addEventListener('click', () => {
+        lastPhoneMuteTap = performance.now();
+        PHONE_STEMS.forEach(s => { phoneStemState.mute[s.key] = false; });
+        renderPhoneStems();
+        const cmds = PHONE_STEMS.map(s => `deck ${activeStemDeck} mute_stem '${s.key}' off`).join(' & ');
+        vdjCall('execute', cmds).catch(() => {});
+      });
+
+      document.getElementById('phoneFxResetBtn')?.addEventListener('click', () => {
+        lastPhoneFxTap = performance.now();
+        PHONE_STEMS.forEach(s => { phoneStemState.fx[s.key] = false; });
+        renderPhoneStems();
+        vdjCall('execute', `deck ${activeStemDeck} effect_stems off`).catch(() => {});
+      });
+
+      document.querySelectorAll('#stemDeckTabs .deck-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          activeStemDeck = parseInt(tab.dataset.deck, 10) || 1;
+          document.querySelectorAll('#stemDeckTabs .deck-tab').forEach(b => b.classList.toggle('active', b === tab));
+          lastPhoneMuteTap = 0;
+          lastPhoneFxTap = 0;
+          pollPhoneStems();
+        });
+      });
+
+      function isPhoneVdjOn(raw) {
+        const s = String(raw ?? '').trim().toLowerCase();
+        return s === 'on' || s === '1' || s === 'true';
+      }
+
+      function parsePhoneEffectStemsText(raw) {
+        const t = String(raw ?? '').trim().toLowerCase();
+        if (!t || t === 'off' || t === 'all' || t === 'stems fx' || t === 'fx: off' || t === 'fx: all' || t === 'none') {
+          return { vocal: false, instru: false, bass: false, rhythm: false };
+        }
+        const vocal  = t.includes('vocal') || t.includes('acapella');
+        const instru = t.includes('instru') || t.includes('melody');
+        const bass   = t.includes('bass') || t.includes('melody');
+        const rhythm = t.includes('rhythm') || t.includes('drum') || t.includes('beat') || t.includes('kick') || t.includes('hihat');
+        if ((vocal && instru && bass && rhythm) || (!vocal && !instru && !bass && !rhythm)) {
+          return { vocal: false, instru: false, bass: false, rhythm: false };
+        }
+        return { vocal, instru, bass, rhythm };
+      }
+
+      async function pollPhoneStems() {
+        if (stemPollBusy || document.hidden) return;
+        stemPollBusy = true;
+        const badge = document.getElementById('vdjStemBadge');
+        try {
+          const d = activeStemDeck;
+          const q = `get_text "\`deck ${d} mute_stem 'vocal'\`|\`deck ${d} mute_stem 'instru'\`|\`deck ${d} mute_stem 'bass'\`|\`deck ${d} mute_stem 'rhythm'\`|\`deck ${d} effect_stems\`"`;
+          const data = await vdjCall('query', q);
+          if (data && data.ok && typeof data.result === 'string') {
+            if (badge) { badge.textContent = 'VDJ: ON'; badge.className = 'badge ok'; }
+            const parts = data.result.split('|');
+            if (parts.length >= 5) {
+              const now = performance.now();
+              let changed = false;
+              if (now - lastPhoneMuteTap > 600) {
+                PHONE_STEMS.forEach((s, idx) => {
+                  const val = isPhoneVdjOn(parts[idx]);
+                  if (phoneStemState.mute[s.key] !== val) { phoneStemState.mute[s.key] = val; changed = true; }
+                });
+              }
+              if (now - lastPhoneFxTap > 600) {
+                const nextFx = parsePhoneEffectStemsText(parts[4]);
+                PHONE_STEMS.forEach(s => {
+                  if (phoneStemState.fx[s.key] !== nextFx[s.key]) { phoneStemState.fx[s.key] = nextFx[s.key]; changed = true; }
+                });
+              }
+              if (changed) renderPhoneStems();
+            }
+          } else if (badge) {
+            badge.textContent = 'VDJ: OFF';
+            badge.className = 'badge';
+          }
+        } catch (_) {
+          if (badge) { badge.textContent = 'VDJ: OFF'; badge.className = 'badge'; }
+        } finally {
+          stemPollBusy = false;
+        }
+      }
+
+      renderPhoneStems();
+      pollPhoneStems();
+      setInterval(pollPhoneStems, 400);
 
       // Micrófono del teléfono Audio -> MIDI en vivo
       let micCtx = null, micStream = null, micRaf = null, lastHitMs = 0, lastNote = -1;
