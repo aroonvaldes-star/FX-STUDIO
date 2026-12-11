@@ -1,9 +1,9 @@
 {
   "app": "FX STUDIO",
   "version": "2.5.0",
-  "updatedAt": "2026-12-11T00:44:18Z",
+  "updatedAt": "2026-12-11T00:49:49Z",
   "files": {
-    "panel_efectos_dj.html": "f80efb1719e92c0d890d88dc7a589ad03c5b0b87c4ee74b29c4a2dc5ba7070b2",
+    "panel_efectos_dj.html": "c82a1b48cb0188c783709d6ee982443a10510fde1fd9c4c59c45e4eb6d2f46bc",
     "panel_fx.css": "868e8647826b27f48c8a030423d37cb4b315851480526634685e8bf05bc5711e",
     "iniciar_panel_vdj.py": "0d5b4ea46a46feb8f8c988e044a80608003818be988b64e656987e7b4fc37069",
     "fx_studio_desktop.py": "786700d5a681cd448ed2c892862207f0e64e8b40265ba996f4dbd8fb6fb1ff6d",
