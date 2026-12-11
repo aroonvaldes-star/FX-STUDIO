@@ -74,6 +74,52 @@
     #liveFxPianoBar {
       contain: layout style;
     }
+    /* Cuadrantes 2x2 ajustados exactamente a la pantalla (4 decks siempre visibles) */
+    @media (min-width: 768px) {
+      html, body {
+        height: 100vh;
+        overflow: hidden;
+      }
+      #appRoot {
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - 12px);
+        min-height: 0;
+      }
+      #mainHeader, #mainFooter {
+        flex-shrink: 0;
+      }
+      #mainSurface, #decksMain {
+        flex: 1 1 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      #decksGrid:not(.hidden) {
+        flex: 1 1 0;
+        min-height: 0;
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+        gap: 6px;
+      }
+      #decksGrid.decks-2:not(.hidden) {
+        grid-template-rows: minmax(0, 1fr) !important;
+      }
+      #liveFxPianoBar:not(.hidden) {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
+      }
+      #decksGrid > section {
+        height: 100%;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        scrollbar-width: thin;
+        scrollbar-color: #334155 transparent;
+      }
+    }
     /* Modo OBS Ultra-Ligero: apaga glows, sombras y animaciones continuas para liberar GPU/VRAM a OBS */
     body.obs-lite-mode *,
     body.obs-lite-mode *::before,
@@ -85,7 +131,7 @@
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-1.5 m-0 no-select">
-  <div class="w-full space-y-1.5">
+  <div id="appRoot" class="w-full space-y-1.5">
 
     <!-- Top Toolbar (compacta, sin iconos) -->
     <header id="mainHeader" class="bg-[var(--card)] border border-[var(--border)] rounded-lg px-2 py-1 flex flex-wrap items-center justify-between gap-1.5">
@@ -2616,7 +2662,9 @@
       function renderDecks() {
         const grid = document.getElementById('decksGrid');
         const visDecks = getVisibleDeckCount();
-        grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0';
+        grid.className = visDecks === 2
+          ? 'grid grid-cols-1 md:grid-cols-2 gap-1.5 min-w-0 decks-2'
+          : 'grid grid-cols-1 md:grid-cols-2 gap-1.5 min-w-0';
         grid.innerHTML = '';
         deckDomRefs.length = 0;
 
