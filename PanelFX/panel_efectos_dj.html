@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Panel FX 4 Decks Pro — VirtualDJ (Stems · Color FX · Hold/Release)</title>
+  <title>FX STUDIO — Panel FX 4 Decks Pro</title>
   <link rel="stylesheet" href="panel_fx.css" />
+  <script src="tailwindcss.min.js" onerror="var s=document.createElement('script');s.src='https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js';document.head.appendChild(s);"></script>
   <style>
     :root {
       --background: #0b0e14;
@@ -22,6 +23,15 @@
       --danger: #ef4444;
       --violet: #a855f7;
     }
+    html, body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+    }
+    .font-mono {
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
     .no-select {
       user-select: none;
       -webkit-user-select: none;
@@ -38,10 +48,10 @@
     .hold-active-pulse {
       box-shadow: inset 0 0 0 1px #ffffff, 0 0 10px var(--amber);
     }
-    /* Perilla rotativa compacta en CSS puro (proporción optimizada para cuadrantes 2x2) */
+    /* Perilla rotativa limpia y nítida (proporción balanceada para cuadrantes 2x2) */
     .css-knob {
-      width: 17px;
-      height: 17px;
+      width: 21px;
+      height: 21px;
       border-radius: 9999px;
       position: relative;
       display: flex;
@@ -50,8 +60,8 @@
       background: conic-gradient(from 225deg, var(--k-col, var(--muted-foreground)) 0deg var(--k-deg, 135deg), var(--border) var(--k-deg, 135deg) 270deg, transparent 270deg);
     }
     .css-knob-cap {
-      width: 12px;
-      height: 12px;
+      width: 15px;
+      height: 15px;
       border-radius: 9999px;
       background: var(--card);
       border: 1.5px solid var(--border);
@@ -62,10 +72,10 @@
       content: "";
       position: absolute;
       left: 50%;
-      top: 1px;
-      width: 1.5px;
-      height: 4.5px;
-      margin-left: -0.75px;
+      top: 1.5px;
+      width: 2px;
+      height: 5.5px;
+      margin-left: -1px;
       border-radius: 2px;
       background: var(--k-ptr, var(--muted-foreground));
     }
@@ -83,7 +93,7 @@
       #appRoot {
         display: flex;
         flex-direction: column;
-        height: calc(100vh - 12px);
+        height: calc(100vh - 16px);
         min-height: 0;
       }
       #mainHeader, #deckToolsBar, #mainFooter {
@@ -101,7 +111,7 @@
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
-        gap: 6px;
+        gap: 8px;
       }
       #decksGrid.decks-2:not(.hidden) {
         grid-template-rows: minmax(0, 1fr) !important;
@@ -118,6 +128,7 @@
         overflow-x: hidden;
         scrollbar-width: thin;
         scrollbar-color: #334155 transparent;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
       }
     }
     /* Modo OBS Ultra-Ligero: apaga glows, sombras y animaciones continuas para liberar GPU/VRAM a OBS */
@@ -130,94 +141,94 @@
     }
   </style>
 </head>
-<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-1.5 m-0 no-select">
-  <div id="appRoot" class="w-full space-y-1.5">
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-2 m-0 no-select">
+  <div id="appRoot" class="w-full space-y-2">
 
-    <!-- Top Toolbar (compacta, sin iconos) -->
-    <header id="mainHeader" class="bg-[var(--card)] border border-[var(--border)] rounded-lg px-2 py-1 flex flex-wrap items-center justify-between gap-1.5">
-      <div class="flex items-center gap-1.5 min-w-0">
-        <h1 class="text-xs font-black tracking-tight text-sky-400 whitespace-nowrap">FX STUDIO</h1>
-        <span id="bridgeBadge" class="hidden text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] font-mono text-[var(--muted-foreground)] whitespace-nowrap">
+    <!-- Top Toolbar: FX STUDIO (esencia visual limpia y legible) -->
+    <header id="mainHeader" class="bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <h1 class="text-sm sm:text-base font-black tracking-wider uppercase text-sky-400 whitespace-nowrap">FX STUDIO</h1>
+        <span id="bridgeBadge" class="hidden text-[11px] px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--secondary)]/60 font-mono text-[var(--muted-foreground)] whitespace-nowrap">
           Bridge
         </span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-1 text-[11px]">
-        <button id="vdjConnectBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] font-semibold flex items-center gap-1 hover:opacity-90">
-          <span id="vdjStatusDot" class="w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)]"></span>
-          <span id="vdjStatusLabel">VDJ</span>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <button id="vdjConnectBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] font-semibold flex items-center gap-1.5 hover:opacity-90 transition-opacity">
+          <span id="vdjStatusDot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)]"></span>
+          <span id="vdjStatusLabel">VirtualDJ</span>
         </button>
 
-        <button id="mixxxConnectBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-semibold flex items-center gap-1" title="Conectar a Mixxx MIDI">
-          <span id="mixxxStatusDot" class="w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)]"></span>
-          <span id="mixxxStatusLabel">MIXXX</span>
+        <button id="mixxxConnectBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-semibold flex items-center gap-1.5 transition-colors" title="Conectar a Mixxx MIDI">
+          <span id="mixxxStatusDot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)]"></span>
+          <span id="mixxxStatusLabel">Mixxx</span>
         </button>
 
-        <button id="openMidiWinBtn" type="button" class="px-2 py-0.5 rounded border border-sky-500/50 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 font-semibold" title="Abrir Caja MIDI en ventana aparte">
+        <button id="openMidiWinBtn" type="button" class="px-2.5 py-1 rounded-md border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 font-semibold transition-colors" title="Abrir Caja MIDI en ventana aparte">
           MIDI
         </button>
 
-        <button id="obsLiteBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-semibold" title="Modo OBS ligero">
+        <button id="obsLiteBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium transition-colors" title="Modo OBS ligero">
           OBS
         </button>
 
-        <button id="postFaderBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] font-medium flex items-center gap-1" title="Post-Fader FX">
-          <span id="postFaderDot" class="w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)]"></span>
-          <span>Post</span>
+        <button id="postFaderBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] font-medium flex items-center gap-1.5 transition-colors" title="Post-Fader FX">
+          <span id="postFaderDot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)]"></span>
+          <span>Post-Fader</span>
         </button>
 
-        <div class="flex items-center rounded border border-[var(--border)] bg-[var(--background)] p-0.5" role="group">
-          <button id="trigLockBtn" type="button" class="px-1.5 py-0.5 rounded font-medium">Lock</button>
-          <button id="trigHoldBtn" type="button" class="px-1.5 py-0.5 rounded font-medium">Hold</button>
+        <div class="flex items-center rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5" role="group">
+          <button id="trigLockBtn" type="button" class="px-2 py-0.5 rounded font-medium transition-colors">Lock</button>
+          <button id="trigHoldBtn" type="button" class="px-2 py-0.5 rounded font-medium transition-colors">Hold</button>
         </div>
 
-        <button id="assignModeBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] font-medium">
-          FX
+        <button id="assignModeBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] font-medium transition-colors">
+          Asignar FX
         </button>
 
-        <div class="flex items-center rounded border border-[var(--border)] bg-[var(--background)] p-0.5" role="group" title="Cantidad de Decks visibles">
-          <button id="decks2Btn" type="button" class="px-1.5 py-0.5 rounded font-medium">2D</button>
-          <button id="decks3Btn" type="button" class="px-1.5 py-0.5 rounded font-medium">3D</button>
-          <button id="decks4Btn" type="button" class="px-1.5 py-0.5 rounded font-medium">4D</button>
+        <div class="flex items-center rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5" role="group" title="Cantidad de Decks visibles">
+          <button id="decks2Btn" type="button" class="px-2 py-0.5 rounded font-medium transition-colors">2D</button>
+          <button id="decks3Btn" type="button" class="px-2 py-0.5 rounded font-medium transition-colors">3D</button>
+          <button id="decks4Btn" type="button" class="px-2 py-0.5 rounded font-medium transition-colors">4D</button>
         </div>
 
-        <div class="flex items-center rounded border border-[var(--border)] bg-[var(--background)] p-0.5" role="group">
-          <button id="mode3Btn" type="button" class="px-1.5 py-0.5 rounded font-medium">3</button>
-          <button id="mode4Btn" type="button" class="px-1.5 py-0.5 rounded font-medium">4</button>
+        <div class="flex items-center rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5" role="group" title="Cantidad de filas de FX por Deck">
+          <button id="mode3Btn" type="button" class="px-2 py-0.5 rounded font-medium transition-colors">3 FX</button>
+          <button id="mode4Btn" type="button" class="px-2 py-0.5 rounded font-medium transition-colors">4 FX</button>
         </div>
 
-        <button id="exportJsonBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="Exportar JSON">
-          Export
+        <button id="exportJsonBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors" title="Exportar JSON">
+          Exportar
         </button>
-        <label class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer" title="Importar JSON">
-          Import
+        <label class="px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer transition-colors" title="Importar JSON">
+          Importar
           <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
         </label>
 
-        <button id="audioToggleBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1">
-          <span id="audioDot" class="w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)]"></span>
+        <button id="audioToggleBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5 transition-colors">
+          <span id="audioDot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)]"></span>
           <span id="audioLabel">Demo</span>
         </button>
       </div>
     </header>
 
-    <!-- Barra Superior de Utilidades de Decks (libera espacio dentro de los 4 cuadrantes) -->
-    <div id="deckToolsBar" class="bg-[var(--card)] border border-[var(--border)] rounded-lg px-2 py-1 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <span class="text-[var(--muted-foreground)] font-bold uppercase">DECK:</span>
-        <div id="topBarDeckSel" class="flex items-center gap-0.5 bg-[var(--background)] border border-[var(--border)] rounded p-0.5">
-          <button type="button" data-tb-deck="0" class="px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 font-bold">D1</button>
-          <button type="button" data-tb-deck="1" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]">D2</button>
-          <button type="button" data-tb-deck="2" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]">D3</button>
-          <button type="button" data-tb-deck="3" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]">D4</button>
+    <!-- Barra Superior de Utilidades de Decks (ordenada y legible, libera los 4 cuadrantes) -->
+    <div id="deckToolsBar" class="bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Deck</span>
+        <div id="topBarDeckSel" class="flex items-center gap-0.5 bg-[var(--background)] border border-[var(--border)] rounded-md p-0.5 font-mono text-[11px]">
+          <button type="button" data-tb-deck="0" class="px-2 py-0.5 rounded bg-sky-500/25 text-sky-300 font-bold">D1</button>
+          <button type="button" data-tb-deck="1" class="px-2 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]">D2</button>
+          <button type="button" data-tb-deck="2" class="px-2 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]">D3</button>
+          <button type="button" data-tb-deck="3" class="px-2 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)]">D4</button>
         </div>
         <span class="text-[var(--border)]">|</span>
-        <span class="text-[var(--muted-foreground)] font-bold uppercase">RELEASE FX:</span>
-        <div id="topBarReleaseGroup" class="flex items-center gap-1 flex-wrap"></div>
+        <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--amber)]">Release FX</span>
+        <div id="topBarReleaseGroup" class="flex items-center gap-1.5 flex-wrap"></div>
       </div>
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <button id="topBarCustomLoopsBtn" type="button" class="px-2 py-0.5 rounded border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 font-bold" title="Personalizar tamaños de Loop y modo de SYNC">⚙ Loops / Sync</button>
-        <button id="topBarAnalyzerBtn" type="button" class="px-2 py-0.5 rounded border border-violet-500/40 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25 font-bold" title="Abrir analizador de frecuencias FFT, ondas y deconstrucción de Stems del deck seleccionado">🔬 Analizador Stems</button>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="topBarCustomLoopsBtn" type="button" class="px-2.5 py-1 rounded-md border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 font-semibold text-[11px] transition-colors" title="Personalizar tamaños de Loop y modo de SYNC">⚙ Loops / Sync</button>
+        <button id="topBarAnalyzerBtn" type="button" class="px-2.5 py-1 rounded-md border border-violet-500/40 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25 font-semibold text-[11px] transition-colors" title="Abrir analizador de frecuencias FFT, ondas y deconstrucción de Stems del deck seleccionado">🔬 Analizador Stems</button>
       </div>
     </div>
 
@@ -2230,10 +2241,10 @@
             const btn = document.createElement('button');
             btn.type = 'button';
             const isLocked = deck.activeReleaseFx === rel.vdjName;
-            btn.className = `px-1.5 py-0.5 rounded text-[10px] font-semibold truncate border transition-colors ${
+            btn.className = `px-2 py-0.5 rounded-md text-[11px] font-semibold truncate border transition-colors ${
               isLocked
                 ? 'bg-[var(--amber)] text-black border-[var(--amber)] font-bold'
-                : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--amber)]/60'
+                : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--amber)]/60'
             }`;
             btn.textContent = rel.label;
             btn.title = `[Deck ${deck.id}] ${rel.hint} (Mantener = Palanca Momentánea)`;
@@ -2305,10 +2316,9 @@
       // Rotary Knob Element ("Cada cuadro una perilla" en columnas de los Decks)
       function createKnobElement(deck, fxSlot, knobIdx, colIdx, rowIdx) {
         const cell = document.createElement('div');
-        const altShade = colIdx % 2 === 1 ? 'bg-[var(--secondary)]/55' : 'bg-[var(--background)]';
         const isUnused = fxSlot.params[knobIdx] === '—';
-        cell.className = `knob-touch relative flex flex-col items-center justify-center px-0.5 py-0.5 border-t border-[var(--card-border)] cursor-ns-resize select-none min-w-0 ${altShade} ${
-          isUnused ? 'opacity-45' : ''
+        cell.className = `knob-touch relative flex flex-col items-center justify-center px-1 py-1 bg-[var(--background)]/70 hover:bg-[var(--secondary)]/45 transition-colors cursor-ns-resize select-none min-w-0 ${
+          isUnused ? 'opacity-40' : ''
         }`;
 
         const knobOuter = document.createElement('div');
@@ -2318,7 +2328,7 @@
         knobOuter.appendChild(knobCap);
 
         const paramLabel = document.createElement('span');
-        paramLabel.className = 'text-[8.5px] leading-none text-[var(--muted-foreground)] truncate max-w-full mt-0.5';
+        paramLabel.className = 'text-[10px] leading-tight font-medium text-[var(--muted-foreground)] truncate max-w-full mt-0.5';
         paramLabel.textContent = fxSlot.params[knobIdx] || `P${knobIdx + 1}`;
 
         const renderKnobVisual = () => {
@@ -2490,15 +2500,15 @@
 
         // === IZQUIERDA: Fx Stem (2x2: VOZ | INST / BASS | BEAT) ===
         const fxBox = document.createElement('div');
-        fxBox.className = 'rounded border border-[var(--card-border)] bg-[var(--background)]/75 p-1 flex flex-col gap-1';
+        fxBox.className = 'rounded-md border border-[var(--card-border)] bg-[var(--background)]/75 p-1.5 flex flex-col gap-1';
 
         const anyFxStem = STEM_TARGETS.some(s => deck.stems[s.key]);
         const fxHdr = document.createElement('button');
         fxHdr.type = 'button';
-        fxHdr.className = `text-[9px] font-mono font-bold uppercase tracking-wider text-left flex items-center justify-between px-0.5 ${
+        fxHdr.className = `text-[10px] font-bold uppercase tracking-wider text-left flex items-center justify-between px-0.5 ${
           anyFxStem ? 'text-violet-300' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
         }`;
-        fxHdr.textContent = anyFxStem ? 'Fx Stem (Reset)' : 'Fx Stem';
+        fxHdr.textContent = anyFxStem ? 'FX Stem (Reset)' : 'FX Stem';
         fxHdr.title = 'Clic para aplicar FX a todos los Stems';
         fxHdr.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -2526,8 +2536,8 @@
           btn.type = 'button';
           btn.textContent = st.label;
           btn.className = isOn
-            ? 'py-1 rounded border border-[var(--violet)] bg-[var(--violet)] text-white font-mono text-[10px] font-bold'
-            : 'py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-mono text-[10px] font-semibold';
+            ? 'py-1 rounded border border-[var(--violet)] bg-[var(--violet)] text-white text-[11px] font-bold transition-colors'
+            : 'py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--secondary-foreground)] hover:text-white hover:border-[var(--violet)]/60 text-[11px] font-semibold transition-colors';
           btn.title = `Aplicar FX solo a ${st.label}`;
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -2546,10 +2556,10 @@
 
         // === DERECHA: Vol Mute Stem (2x2: VOZ | INST / BASS | BEAT) ===
         const muteBox = document.createElement('div');
-        muteBox.className = 'rounded border border-[var(--card-border)] bg-[var(--background)]/75 p-1 flex flex-col gap-1';
+        muteBox.className = 'rounded-md border border-[var(--card-border)] bg-[var(--background)]/75 p-1.5 flex flex-col gap-1';
 
         const muteHdr = document.createElement('div');
-        muteHdr.className = 'text-[9px] font-mono font-bold uppercase tracking-wider text-left flex items-center justify-between gap-1 px-0.5 text-rose-300/90';
+        muteHdr.className = 'text-[10px] font-bold uppercase tracking-wider text-left flex items-center justify-between gap-1 px-0.5 text-rose-300/90';
         const stemMuteLbl = document.createElement('button');
         stemMuteLbl.type = 'button';
         stemMuteLbl.className = 'hover:text-rose-200 text-left truncate';
@@ -2814,12 +2824,12 @@
           letterBadge.textContent = theme.letter;
 
           const title = document.createElement('h2');
-          title.className = 'text-xs font-bold tracking-wider uppercase truncate';
+          title.className = 'text-xs sm:text-sm font-bold tracking-wider uppercase truncate';
           title.textContent = `DECK ${theme.letter}`;
 
           const bpmSpan = document.createElement('span');
-          bpmSpan.className = 'text-xs font-mono opacity-85 ml-0.5';
-          bpmSpan.textContent = deck.bpm > 0 ? `${deck.bpm.toFixed(1)}` : (deck.musicActive ? 'PLAY' : 'IDLE');
+          bpmSpan.className = 'text-xs font-mono font-semibold opacity-90 ml-1 whitespace-nowrap';
+          bpmSpan.textContent = deck.bpm > 0 ? `${deck.bpm.toFixed(1)} BPM` : (deck.musicActive ? 'PLAY' : 'IDLE');
 
           leftHdr.appendChild(led);
           leftHdr.appendChild(letterBadge);
@@ -2962,33 +2972,35 @@
             renderColorVisual: null
           };
 
-          // 4. MATRIX OF 4 COLUMNS OF EFFECTS PER DECK
+          // 4. MATRIX OF 4 COLUMNS OF EFFECTS PER DECK (tarjetas ordenadas estilo studio_tools)
           const colsGrid = document.createElement('div');
-          colsGrid.className = 'grid grid-cols-4 divide-x divide-[var(--card-border)]';
+          colsGrid.className = 'p-1.5 grid grid-cols-4 gap-1.5 bg-[var(--background)]/40';
 
           deck.columns.forEach((colSlots, cIdx) => {
             const colEl = document.createElement('div');
-            colEl.className = 'flex flex-col divide-y-2 divide-[var(--border)] min-w-0';
+            colEl.className = 'flex flex-col gap-1.5 min-w-0';
 
             const fxRows = getVisibleFxRows();
             for (let rIdx = 0; rIdx < fxRows; rIdx++) {
               const fxSlot = colSlots[rIdx];
               const fxBlock = document.createElement('div');
-              fxBlock.className = 'flex flex-col min-w-0';
+              fxBlock.className = `flex flex-col min-w-0 rounded-md border overflow-hidden transition-colors ${
+                fxSlot.active
+                  ? 'border-[var(--primary)] shadow-sm'
+                  : 'border-[var(--border)]/80 bg-[var(--card)]'
+              }`;
 
               const headerRow = document.createElement('div');
               const baseHeaderBg = fxSlot.active
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                : cIdx % 2 === 1
-                  ? 'bg-[var(--secondary)] text-[var(--foreground)]'
-                  : 'bg-[var(--card)] text-[var(--foreground)]';
+                : 'bg-[var(--secondary)]/80 text-[var(--foreground)] border-b border-[var(--card-border)]';
               headerRow.className = `flex items-stretch min-w-0 ${baseHeaderBg} ${
                 state.assignMode ? 'ring-1 ring-inset ring-[var(--primary)]' : ''
               }`;
 
               const fxToggleBtn = document.createElement('button');
               fxToggleBtn.type = 'button';
-              fxToggleBtn.className = 'flex-1 min-w-0 px-1 py-1 text-[11px] font-semibold truncate text-left hover:opacity-85 transition-opacity';
+              fxToggleBtn.className = 'flex-1 min-w-0 px-1.5 py-1 text-[11px] font-semibold tracking-tight truncate text-left hover:opacity-85 transition-opacity';
               fxToggleBtn.textContent = state.assignMode ? `✎ ${fxSlot.name}` : fxSlot.name;
               fxToggleBtn.title = state.assignMode
                 ? `Cambiar efecto (${fxSlot.vdjName})`

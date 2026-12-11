@@ -56,9 +56,6 @@ if exist "%LOCALAPPDATA%\Mixxx" (
   )
 )
 
-:: 4b. Activar actualizaciones automaticas cada 30 min desde GitHub
-%PY_CMD% "%INSTALL_DIR%\actualizar_fx_studio.py" --install-auto --target "%INSTALL_DIR%"
-
 :: 5. Crear accesos directos en el Escritorio (FX Studio + Actualizar FX Studio)
 set "DESKTOP=%USERPROFILE%\Desktop"
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
@@ -69,9 +66,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$s1.Description = 'Consola DJ 4 Decks + Caja MIDI de Melodias';" ^
   "$s1.Save();" ^
   "$s2 = $ws.CreateShortcut('%DESKTOP%\Actualizar FX Studio.lnk');" ^
-  "$s2.TargetPath = '%INSTALL_DIR%\actualizar_fx_studio.bat';" ^
+  "if (Test-Path '%INSTALL_DIR%\FxStudioUpgrade.exe') {" ^
+  "  $s2.TargetPath = '%INSTALL_DIR%\FxStudioUpgrade.exe';" ^
+  "  $s2.Arguments = '--source \"%SRC_DIR%\" --target \"%INSTALL_DIR%\"';" ^
+  "} else {" ^
+  "  $s2.TargetPath = 'cmd.exe';" ^
+  "  $s2.Arguments = '/k python \"%SRC_DIR%\fx_studio_upgrade.py\" --source \"%SRC_DIR%\" --target \"%INSTALL_DIR%\"';" ^
+  "}" ^
   "$s2.WorkingDirectory = '%INSTALL_DIR%';" ^
-  "$s2.Description = 'Actualizador automatico de FX Studio desde GitHub';" ^
+  "$s2.Description = 'Actualizador automatico de FX Studio';" ^
   "$s2.Save();"
 
 echo.
