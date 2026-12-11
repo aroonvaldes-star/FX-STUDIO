@@ -1184,6 +1184,17 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"ok": False, "error": "Stem no encontrado"})
             return
 
+        if parsed.path == "/api/adb/status":
+            qs = urllib.parse.parse_qs(parsed.query)
+            srv_port = self.server.server_address[1] if hasattr(self.server, "server_address") else DEFAULT_PANEL_PORT
+            if (qs.get("refresh") or ["0"])[0] == "1":
+                devs = _adb_auto_sync_once(srv_port)
+            else:
+                with ADB_LOCK:
+                    devs = list(ADB_CONNECTED_DEVICES)
+            self._send_json(200, {"ok": True, "devices": devs, "count": len(devs), "port": srv_port})
+            return
+
         if parsed.path == "/api/info":
             plugins = scan_vdj_sound_effects(self.vdj_dir)
             catalog = scan_vdj_full_catalog(self.vdj_dir, plugins)
@@ -1191,6 +1202,8 @@ class PanelHandler(BaseHTTPRequestHandler):
             sample_data = scan_vdj_samples(self.vdj_dir)
             lan_ip = _get_lan_ip()
             srv_port = self.server.server_address[1] if hasattr(self.server, "server_address") else DEFAULT_PANEL_PORT
+            with ADB_LOCK:
+                adb_devs = list(ADB_CONNECTED_DEVICES)
             self._send_json(
                 200,
                 {
@@ -1206,6 +1219,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                     "samplerBanks": sample_data["banks"],
                     "lanIp": lan_ip,
                     "phoneUrl": f"http://{lan_ip}:{srv_port}/phone",
+                    "adbDevices": adb_devs,
                 },
             )
             return
@@ -1576,6 +1590,120 @@ def open_app_window(url: str) -> None:
     webbrowser.open(url)
 
 
+# =========================================================================
+# DETECCIÓN AUTOMÁTICA DE ADB (USB + WI-FI mDNS) Y TÚNEL REVERSE AUTOMÁTICO
+# =========================================================================
+ADB_LOCK = threading.Lock()
+ADB_CONNECTED_DEVICES: list[dict] = []
+ADB_REVERSED_SERIALS: set[str] = set()
+
+
+def _find_adb_bin() -> str | None:
+    found = shutil.which("adb")
+    if found:
+        return found
+    candidates = [
+        Path.home() / "Android" / "Sdk" / "platform-tools" / ("adb.exe" if sys.platform == "win32" else "adb"),
+        Path.home() / ".local" / "bin" / "adb",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return str(c)
+    return None
+
+
+def _adb_auto_sync_once(port: int = DEFAULT_PANEL_PORT) -> list[dict]:
+    adb = _find_adb_bin()
+    if not adb:
+        with ADB_LOCK:
+            ADB_CONNECTED_DEVICES.clear()
+        return []
+
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+    # 1. Descubrir ADB inalámbrico por mDNS y conectar automáticamente si no está conectado
+    try:
+        mdns = subprocess.run(
+            [adb, "mdns", "services"],
+            capture_output=True, text=True, timeout=2.5, creationflags=creationflags
+        )
+        mdns_endpoints: list[str] = []
+        for line in (mdns.stdout or "").splitlines():
+            m = re.search(r"(\d+\.\d+\.\d+\.\d+:\d+)", line)
+            if m and ("_adb._tcp" in line or "_adb-tls-connect._tcp" in line):
+                ep = m.group(1)
+                if ep not in mdns_endpoints:
+                    mdns_endpoints.append(ep)
+    except Exception:
+        mdns_endpoints = []
+
+    # 2. Listar dispositivos actuales (USB + Wi-Fi)
+    devices: list[dict] = []
+    connected_serials: set[str] = set()
+    try:
+        res = subprocess.run(
+            [adb, "devices", "-l"],
+            capture_output=True, text=True, timeout=2.5, creationflags=creationflags
+        )
+        for line in (res.stdout or "").splitlines()[1:]:
+            line = line.strip()
+            if not line or "\t" not in line and " device " not in line:
+                continue
+            parts = line.split()
+            if len(parts) >= 2 and parts[1] == "device":
+                serial = parts[0]
+                connected_serials.add(serial)
+                model = serial
+                for p in parts[2:]:
+                    if p.startswith("model:"):
+                        model = p.split(":", 1)[1]
+                transport = "wifi" if (":" in serial or "_adb-tls" in serial) else "usb"
+                devices.append({"serial": serial, "model": model, "transport": transport})
+    except Exception:
+        pass
+
+    # Conectar endpoints mDNS inalámbricos si todavía no hay conexión inalámbrica activa
+    for ep in mdns_endpoints:
+        if ep not in connected_serials:
+            try:
+                subprocess.run(
+                    [adb, "connect", ep],
+                    capture_output=True, text=True, timeout=2.0, creationflags=creationflags
+                )
+            except Exception:
+                pass
+
+    # 3. Aplicar automáticamente `adb -s <serial> reverse tcp:<port> tcp:<port>` en todos los dispositivos activos
+    for dev in devices:
+        serial = dev["serial"]
+        try:
+            r = subprocess.run(
+                [adb, "-s", serial, "reverse", f"tcp:{port}", f"tcp:{port}"],
+                capture_output=True, text=True, timeout=2.5, creationflags=creationflags
+            )
+            dev["reversed"] = (r.returncode == 0)
+            if dev["reversed"]:
+                ADB_REVERSED_SERIALS.add(serial)
+        except Exception:
+            dev["reversed"] = False
+
+    with ADB_LOCK:
+        ADB_CONNECTED_DEVICES.clear()
+        ADB_CONNECTED_DEVICES.extend(devices)
+        return list(ADB_CONNECTED_DEVICES)
+
+
+def _start_adb_monitor(port: int = DEFAULT_PANEL_PORT) -> None:
+    def _loop() -> None:
+        while True:
+            try:
+                _adb_auto_sync_once(port)
+            except Exception:
+                pass
+            time.sleep(4.0)
+
+    threading.Thread(target=_loop, daemon=True, name="fxstudio-adb-monitor").start()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Puente y lanzador PADMASTER (FX 4 Decks + Sampler 8×8 + Stems) para VirtualDJ")
     parser.add_argument(
@@ -1620,6 +1748,7 @@ def main() -> None:
     print(f"  Stems (.vdjstems) : {len(sample_info['stems'])} pistas multipista listas (Voz/Inst/Bajo/Kick/Hat)")
     print("=" * 72)
 
+    _start_adb_monitor(args.port)
     if not args.no_browser:
         threading.Thread(target=open_app_window, args=(panel_url,), daemon=True).start()
 

@@ -151,6 +151,9 @@
         <span id="bridgeBadge" class="hidden text-[11px] px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--secondary)]/60 font-mono text-[var(--muted-foreground)] whitespace-nowrap">
           Bridge
         </span>
+        <button id="adbPhoneBadge" type="button" class="text-[11px] px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-emerald-300 hover:border-emerald-500/50 font-mono whitespace-nowrap transition-colors" title="Detección automática de teléfono por ADB (USB o Wi-Fi) con túnel automático a 127.0.0.1:8765 — Clic para refrescar">
+          📱 ADB: Buscando...
+        </button>
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -9025,6 +9028,39 @@
           renderEqSection();
           renderDecks();
         }
+      }
+
+      // Monitor automático de teléfono conectado por ADB (USB o Wi-Fi mDNS)
+      function pollAdbPhoneStatus(forceRefresh = false) {
+        const el = document.getElementById('adbPhoneBadge');
+        if (!el) return;
+        fetch(`/api/adb/status${forceRefresh ? '?refresh=1' : ''}`)
+          .then(r => r.json())
+          .then(d => {
+            if (!d || !d.ok) return;
+            const devs = Array.isArray(d.devices) ? d.devices : [];
+            if (devs.length > 0) {
+              const primary = devs[0];
+              const via = primary.transport === 'wifi' ? 'Wi-Fi' : 'USB';
+              el.textContent = `📱 ${primary.model} (${via} ADB)`;
+              el.className = 'text-[11px] px-2 py-0.5 rounded-full border border-emerald-500/60 bg-emerald-500/15 text-emerald-300 font-mono font-semibold whitespace-nowrap transition-colors';
+              el.title = `Conectado automáticamente con túnel ADB reverse (127.0.0.1:${d.port || 8765}) — Clic para resincronizar`;
+            } else {
+              el.textContent = '📱 ADB: Sin teléfono';
+              el.className = 'text-[11px] px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-emerald-300 hover:border-emerald-500/50 font-mono whitespace-nowrap transition-colors';
+              el.title = 'Conecta tu teléfono por USB o Depuración Inalámbrica (ADB) y se enlazará automáticamente — Clic para buscar ahora';
+            }
+          })
+          .catch(() => {});
+      }
+      document.getElementById('adbPhoneBadge')?.addEventListener('click', () => {
+        const el = document.getElementById('adbPhoneBadge');
+        if (el) el.textContent = '📱 ADB: Buscando...';
+        pollAdbPhoneStatus(true);
+      });
+      if (!IS_MIDI_WINDOW) {
+        pollAdbPhoneStatus(true);
+        setInterval(() => pollAdbPhoneStatus(false), 5000);
       }
 
       if (!IS_MIDI_WINDOW) initXyPad();
