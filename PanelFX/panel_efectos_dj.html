@@ -2378,26 +2378,42 @@
         };
 
         cell.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
           e.stopPropagation();
-          cell.setPointerCapture(e.pointerId);
+          try { cell.setPointerCapture(e.pointerId); } catch (_) {}
           const startY = e.clientY;
           const startVal = fxSlot.knobs[knobIdx];
+          let ended = false;
+
+          const onUp = (ev) => {
+            if (ended) return;
+            ended = true;
+            setKnobValue(fxSlot.knobs[knobIdx], true);
+            try { if (ev && ev.pointerId != null) cell.releasePointerCapture(ev.pointerId); } catch (_) {}
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            window.removeEventListener('blur', onUp);
+            cell.removeEventListener('lostpointercapture', onUp);
+            saveState();
+          };
 
           const onMove = (ev) => {
+            if (ended) return;
+            if (ev.pointerType === 'mouse' && (ev.buttons & 1) === 0) {
+              onUp(ev);
+              return;
+            }
             const delta = (startY - ev.clientY) / 110;
             setKnobValue(startVal + delta, false);
           };
 
-          const onUp = (ev) => {
-            setKnobValue(fxSlot.knobs[knobIdx], true);
-            try { cell.releasePointerCapture(ev.pointerId); } catch (_) {}
-            cell.removeEventListener('pointermove', onMove);
-            cell.removeEventListener('pointerup', onUp);
-            saveState();
-          };
-
-          cell.addEventListener('pointermove', onMove);
-          cell.addEventListener('pointerup', onUp);
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
+          window.addEventListener('blur', onUp);
+          cell.addEventListener('lostpointercapture', onUp);
         });
 
         cell.addEventListener('wheel', (e) => {
@@ -2899,19 +2915,34 @@
           applyVol((clientX - rect.left) / Math.max(10, rect.width), immediate);
         };
         volTrack.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
           e.stopPropagation();
-          volTrack.setPointerCapture(e.pointerId);
+          try { volTrack.setPointerCapture(e.pointerId); } catch (_) {}
           updateVolFromX(e.clientX, false);
-          const onMove = (ev) => updateVolFromX(ev.clientX, false);
+          let ended = false;
           const onUp = (ev) => {
-            updateVolFromX(ev.clientX, true);
-            try { volTrack.releasePointerCapture(ev.pointerId); } catch (_) {}
-            volTrack.removeEventListener('pointermove', onMove);
-            volTrack.removeEventListener('pointerup', onUp);
+            if (ended) return;
+            ended = true;
+            if (ev && typeof ev.clientX === 'number') updateVolFromX(ev.clientX, true);
+            try { if (ev && ev.pointerId != null) volTrack.releasePointerCapture(ev.pointerId); } catch (_) {}
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            window.removeEventListener('blur', onUp);
+            volTrack.removeEventListener('lostpointercapture', onUp);
             saveState();
           };
-          volTrack.addEventListener('pointermove', onMove);
-          volTrack.addEventListener('pointerup', onUp);
+          const onMove = (ev) => {
+            if (ended) return;
+            if (ev.pointerType === 'mouse' && (ev.buttons & 1) === 0) { onUp(ev); return; }
+            updateVolFromX(ev.clientX, false);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
+          window.addEventListener('blur', onUp);
+          volTrack.addEventListener('lostpointercapture', onUp);
         });
         volTrack.addEventListener('wheel', (e) => {
           e.preventDefault();
@@ -2977,19 +3008,34 @@
             applyBand((clientX - rect.left) / Math.max(10, rect.width), immediate);
           };
           bTrack.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
             e.stopPropagation();
-            bTrack.setPointerCapture(e.pointerId);
+            try { bTrack.setPointerCapture(e.pointerId); } catch (_) {}
             updateBandFromX(e.clientX, false);
-            const onMove = (ev) => updateBandFromX(ev.clientX, false);
+            let ended = false;
             const onUp = (ev) => {
-              updateBandFromX(ev.clientX, true);
-              try { bTrack.releasePointerCapture(ev.pointerId); } catch (_) {}
-              bTrack.removeEventListener('pointermove', onMove);
-              bTrack.removeEventListener('pointerup', onUp);
+              if (ended) return;
+              ended = true;
+              if (ev && typeof ev.clientX === 'number') updateBandFromX(ev.clientX, true);
+              try { if (ev && ev.pointerId != null) bTrack.releasePointerCapture(ev.pointerId); } catch (_) {}
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              window.removeEventListener('pointercancel', onUp);
+              window.removeEventListener('blur', onUp);
+              bTrack.removeEventListener('lostpointercapture', onUp);
               saveState();
             };
-            bTrack.addEventListener('pointermove', onMove);
-            bTrack.addEventListener('pointerup', onUp);
+            const onMove = (ev) => {
+              if (ended) return;
+              if (ev.pointerType === 'mouse' && (ev.buttons & 1) === 0) { onUp(ev); return; }
+              updateBandFromX(ev.clientX, false);
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onUp);
+            window.addEventListener('blur', onUp);
+            bTrack.addEventListener('lostpointercapture', onUp);
           });
           bTrack.addEventListener('wheel', (e) => {
             e.preventDefault();
