@@ -1092,7 +1092,15 @@
       function sendVdjExecuteThrottled(key, script, immediate = false) {
         setInspector(mixxxConnected && !vdjConnected ? `[MIXXX MIDI] ${script}` : script);
         mirrorCommandToMixxxMidi(key, script);
-        if (!vdjConnected) return;
+        if (!vdjConnected) {
+          // Si el puente local está activo pero VDJ se reinició o tardó en abrir, intentar ejecutar y reconectar automáticamente
+          if (bridgeAvailable) {
+            sendVdjRequest('execute', script).then(() => {
+              if (!vdjConnected) startVdjConnection(true);
+            }).catch(() => {});
+          }
+          return;
+        }
 
         const existing = throttleMap.get(key);
         if (immediate) {
@@ -1513,6 +1521,13 @@
 
             if (state.vdjConfig.autoConnect) {
               startVdjConnection(true);
+              if (!window.__vdjAutoReconnectTimer) {
+                window.__vdjAutoReconnectTimer = setInterval(() => {
+                  if (!vdjConnected && bridgeAvailable && state.vdjConfig.autoConnect) {
+                    startVdjConnection(true);
+                  }
+                }, 4000);
+              }
             }
           }
         } catch (_) {}
@@ -3233,18 +3248,18 @@
 
               const syncSlotVisual = (isHold = false) => {
                 const baseBg = isHold
-                  ? 'bg-[var(--amber)] text-black border-[var(--amber)] hold-active-pulse'
+                  ? 'bg-[var(--amber)] text-black border-[var(--amber)] font-bold hold-active-pulse'
                   : fxSlot.active
-                    ? 'bg-sky-500/20 text-sky-100 border-sky-400 shadow-sm'
-                    : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)]/80 hover:border-[var(--border)]';
-                fxBlock.className = `flex items-center gap-0.5 px-1 py-0.5 rounded-md border min-w-0 h-[28px] transition-colors ${baseBg} ${
+                    ? 'bg-[var(--primary)] text-white border-sky-300 font-bold shadow-md'
+                    : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)]/80 hover:border-sky-400/60';
+                fxBlock.className = `flex items-center gap-1 px-1.5 py-0.5 rounded-md border min-w-0 h-[30px] cursor-pointer transition-colors ${baseBg} ${
                   state.assignMode ? 'ring-1 ring-inset ring-[var(--primary)]' : ''
                 }`;
                 fxBlock.querySelectorAll('.css-knob').forEach((k) => {
-                  k.style.setProperty('--k-col', (fxSlot.active || isHold) ? 'var(--primary)' : 'var(--muted-foreground)');
+                  k.style.setProperty('--k-col', (fxSlot.active || isHold) ? '#ffffff' : 'var(--muted-foreground)');
                 });
                 fxBlock.querySelectorAll('.css-knob-cap').forEach((c) => {
-                  c.style.setProperty('--k-ptr', (fxSlot.active || isHold) ? 'var(--foreground)' : 'var(--muted-foreground)');
+                  c.style.setProperty('--k-ptr', (fxSlot.active || isHold) ? '#ffffff' : 'var(--muted-foreground)');
                 });
               };
               syncSlotVisual(false);
@@ -3258,11 +3273,10 @@
                 if (typeof updateAllStandaloneDeckFx === 'function') updateAllStandaloneDeckFx();
                 if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
                 if (fxSlot.vdjName && fxSlot.vdjName !== 'Libre') {
-                  sendVdjExecuteThrottled(
-                    `fx_act_${deck.id}_${cIdx}_${rIdx}`,
-                    `deck ${deck.id} effect_active ${vdjQuote(fxSlot.vdjName)} ${activeState ? 'on' : 'off'}`,
-                    true
-                  );
+                  const cmd = activeState
+                    ? `deck ${deck.id} effect_active ${vdjQuote(fxSlot.vdjName)} on`
+                    : `deck ${deck.id} effect_active ${vdjQuote(fxSlot.vdjName)} off`;
+                  sendVdjExecuteThrottled(`fx_act_${deck.id}_${cIdx}_${rIdx}`, cmd, true);
                 }
               };
 
@@ -3329,6 +3343,7 @@
               const inlineCount = activeIndices.length > 3 ? 1 : Math.min(2, activeIndices.length);
               const inlineKnobs = document.createElement('div');
               inlineKnobs.className = 'flex items-center gap-0.5 shrink-0';
+              inlineKnobs.addEventListener('click', (e) => e.stopPropagation());
               activeIndices.slice(0, inlineCount).forEach((kIdx) => {
                 const kCell = createKnobElement(deck, fxSlot, kIdx, cIdx, rIdx);
                 kCell.className = 'knob-touch flex items-center justify-center cursor-ns-resize select-none';
@@ -3338,6 +3353,19 @@
                 inlineKnobs.appendChild(kCell);
               });
               fxBlock.appendChild(inlineKnobs);
+
+              // Permitir clic en cualquier área libre de la pastilla FX (no solo en las letras del nombre)
+              fxBlock.addEventListener('click', (e) => {
+                if (e.target.closest('button') || e.target.closest('.knob-touch')) return;
+                if (state.assignMode || !fxSlot.vdjName || fxSlot.vdjName === 'Libre') {
+                  openFxModal(dIdx, cIdx, rIdx);
+                  return;
+                }
+                if (state.triggerMode !== 'hold') {
+                  setSlotActive(!fxSlot.active, false);
+                  saveState();
+                }
+              });
 
               // Badge flotante "+N" para efectos con más de 2–3 perillas (Compressor, Echo, FDR Tone, EQ10...)
               if (activeIndices.length > inlineCount) {
