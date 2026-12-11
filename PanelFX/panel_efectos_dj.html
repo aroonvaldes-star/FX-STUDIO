@@ -8884,7 +8884,8 @@
           const dRow = drumRowMap[midiNote] ?? 0;
           triggerInstrumentVoice(pianoCtx, bus.input, 'drums', dRow, midiNote, pianoCtx.currentTime, 0.25, true, 0.95);
         } else {
-          triggerInstrumentVoice(pianoCtx, bus.input, track.voice, 0, midiNote, pianoCtx.currentTime, dur, accent, track.vol ?? 0.9);
+          const playVoice = (!track.voice || track.voice === 'drums') ? 'piano' : track.voice;
+          triggerInstrumentVoice(pianoCtx, bus.input, playVoice, 0, midiNote, pianoCtx.currentTime, dur, accent, track.vol ?? 0.9);
           const oct = typeof track.oct === 'number' ? track.oct : 4;
           const semi = midiNote - (oct + 1) * 12;
           const el = pianoKeyDomMap.get(semi);
@@ -8921,10 +8922,14 @@
                 phoneMidiLastSeq = d.latest;
               }
               if (Array.isArray(d.events) && d.events.length > 0) {
-                d.events.forEach(ev => {
-                  const isDrum = ev.type === 'drum';
-                  playPianoMidiNoteDirect(Number(ev.note) || 60, isDrum, ev.label || '', (ev.velocity || 100) > 114);
-                });
+                // Evitar doble disparo si la ventana MIDI aparte está abierta
+                const skipAudioHere = !IS_MIDI_WINDOW && midiPopupRef && !midiPopupRef.closed;
+                if (!skipAudioHere) {
+                  d.events.forEach(ev => {
+                    const isDrum = ev.type === 'drum';
+                    playPianoMidiNoteDirect(Number(ev.note) || 60, isDrum, ev.label || '', (ev.velocity || 100) > 114);
+                  });
+                }
                 const badge = document.getElementById('pianoActiveFxBadges');
                 if (badge) {
                   const last = d.events[d.events.length - 1];
