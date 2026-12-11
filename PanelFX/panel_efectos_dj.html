@@ -2775,9 +2775,13 @@
         return wrap;
       }
 
-      // Render 2, 3 o 4 Decks Matrix
+      // Render 2, 3 o 4 Decks Matrix (preserva scrollTop de cada cuadrante para evitar saltos)
       function renderDecks() {
         const grid = document.getElementById('decksGrid');
+        const prevScrolls = {};
+        grid.querySelectorAll('section[data-deck-idx]').forEach((sec) => {
+          prevScrolls[sec.dataset.deckIdx] = sec.scrollTop;
+        });
         const visDecks = getVisibleDeckCount();
         grid.className = visDecks === 2
           ? 'grid grid-cols-1 md:grid-cols-2 gap-1.5 min-w-0 decks-2'
@@ -2792,6 +2796,7 @@
 
           const theme = getDeckTheme(dIdx);
           const card = document.createElement('section');
+          card.dataset.deckIdx = String(dIdx);
           card.className = `bg-[var(--card)] rounded-lg border transition-all flex flex-col overflow-hidden ${
             deck.musicActive ? theme.borderActive : theme.borderIdle
           }`;
@@ -2973,31 +2978,40 @@
             renderColorVisual: null
           };
 
-          // 4. MATRIX OF 4 COLUMNS OF EFFECTS PER DECK (tarjetas ordenadas estilo studio_tools)
+          // 4. MATRIX OF 4 VERTICAL COLUMNS OF EFFECTS PER DECK (columnas estables sin saltos)
           const colsGrid = document.createElement('div');
-          colsGrid.className = 'p-1.5 grid grid-cols-4 gap-1.5 bg-[var(--background)]/40';
+          colsGrid.className = 'grid grid-cols-4 divide-x divide-[var(--card-border)] border-t border-[var(--card-border)]';
 
           deck.columns.forEach((colSlots, cIdx) => {
             const colEl = document.createElement('div');
-            colEl.className = 'flex flex-col gap-1.5 min-w-0';
+            colEl.className = 'flex flex-col divide-y divide-[var(--border)] min-w-0';
 
             const fxRows = getVisibleFxRows();
             for (let rIdx = 0; rIdx < fxRows; rIdx++) {
               const fxSlot = colSlots[rIdx];
               const fxBlock = document.createElement('div');
-              fxBlock.className = `flex flex-col min-w-0 rounded-md border overflow-hidden transition-colors ${
-                fxSlot.active
-                  ? 'border-[var(--primary)] shadow-sm'
-                  : 'border-[var(--border)]/80 bg-[var(--card)]'
-              }`;
+              fxBlock.className = 'flex flex-col min-w-0';
 
               const headerRow = document.createElement('div');
-              const baseHeaderBg = fxSlot.active
-                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                : 'bg-[var(--secondary)]/80 text-[var(--foreground)] border-b border-[var(--card-border)]';
-              headerRow.className = `flex items-stretch min-w-0 ${baseHeaderBg} ${
-                state.assignMode ? 'ring-1 ring-inset ring-[var(--primary)]' : ''
-              }`;
+              const syncSlotVisual = (isHold = false) => {
+                const baseBg = isHold
+                  ? 'bg-[var(--amber)] text-black hold-active-pulse'
+                  : fxSlot.active
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : cIdx % 2 === 1
+                      ? 'bg-[var(--secondary)]/85 text-[var(--foreground)]'
+                      : 'bg-[var(--card)] text-[var(--foreground)]';
+                headerRow.className = `flex items-stretch min-w-0 border-b border-[var(--card-border)] transition-colors ${baseBg} ${
+                  state.assignMode ? 'ring-1 ring-inset ring-[var(--primary)]' : ''
+                }`;
+                fxBlock.querySelectorAll('.css-knob').forEach((k) => {
+                  k.style.setProperty('--k-col', (fxSlot.active || isHold) ? 'var(--primary)' : 'var(--muted-foreground)');
+                });
+                fxBlock.querySelectorAll('.css-knob-cap').forEach((c) => {
+                  c.style.setProperty('--k-ptr', (fxSlot.active || isHold) ? 'var(--foreground)' : 'var(--muted-foreground)');
+                });
+              };
+              syncSlotVisual(false);
 
               const fxToggleBtn = document.createElement('button');
               fxToggleBtn.type = 'button';
@@ -3009,8 +3023,9 @@
                   ? `Modo HOLD: mantén presionado "${fxSlot.name}" para sonar; suelta para apagar`
                   : `Clic = LOCK ON/OFF · Clic derecho mantenido o botón ⚡ = HOLD momentáneo (${fxSlot.vdjName})`;
 
-              const setSlotActive = (activeState) => {
+              const setSlotActive = (activeState, isHold = false) => {
                 fxSlot.active = activeState;
+                syncSlotVisual(isHold && activeState);
                 if (typeof pianoCtx !== 'undefined' && pianoCtx && pianoCtx.state === 'suspended') {
                   pianoCtx.resume().catch(() => {});
                 }
@@ -3026,29 +3041,26 @@
               };
 
               if (!state.assignMode && fxSlot.vdjName && fxSlot.vdjName !== 'Libre' && state.triggerMode === 'hold') {
-                // Global HOLD mode: main button acts as a spring paddle
+                // Global HOLD mode: main button acts as a spring paddle (actualización in-place, cero saltos)
                 bindMomentaryHold(
                   fxToggleBtn,
                   () => {
-                    headerRow.classList.add('bg-[var(--amber)]', 'text-black', 'hold-active-pulse');
-                    setSlotActive(true);
+                    setSlotActive(true, true);
                   },
                   () => {
-                    setSlotActive(false);
+                    setSlotActive(false, false);
                     saveState();
-                    renderDecks();
                   }
                 );
               } else {
-                // Standard LOCK mode (with right-click momentary hold support)
+                // Standard LOCK mode (with right-click momentary hold support, in-place sin saltos)
                 fxToggleBtn.addEventListener('click', () => {
                   if (state.assignMode || !fxSlot.vdjName || fxSlot.vdjName === 'Libre') {
                     openFxModal(dIdx, cIdx, rIdx);
                     return;
                   }
-                  setSlotActive(!fxSlot.active);
+                  setSlotActive(!fxSlot.active, false);
                   saveState();
-                  renderDecks();
                 });
 
                 fxToggleBtn.addEventListener('contextmenu', (e) => {
@@ -3059,15 +3071,13 @@
                   if (e.button !== 2 || state.assignMode || !fxSlot.vdjName || fxSlot.vdjName === 'Libre') return;
                   e.preventDefault();
                   fxToggleBtn.setPointerCapture(e.pointerId);
-                  headerRow.classList.add('bg-[var(--amber)]', 'text-black', 'hold-active-pulse');
-                  setSlotActive(true);
+                  setSlotActive(true, true);
                   const endRightHold = (ev) => {
                     try { fxToggleBtn.releasePointerCapture(ev.pointerId); } catch (_) {}
                     fxToggleBtn.removeEventListener('pointerup', endRightHold);
                     fxToggleBtn.removeEventListener('pointercancel', endRightHold);
-                    setSlotActive(false);
+                    setSlotActive(false, false);
                     saveState();
-                    renderDecks();
                   };
                   fxToggleBtn.addEventListener('pointerup', endRightHold);
                   fxToggleBtn.addEventListener('pointercancel', endRightHold);
@@ -3086,13 +3096,11 @@
                 bindMomentaryHold(
                   holdPaddleBtn,
                   () => {
-                    headerRow.classList.add('bg-[var(--amber)]', 'text-black', 'hold-active-pulse');
-                    setSlotActive(true);
+                    setSlotActive(true, true);
                   },
                   () => {
-                    setSlotActive(false);
+                    setSlotActive(false, false);
                     saveState();
-                    renderDecks();
                   }
                 );
                 headerRow.appendChild(holdPaddleBtn);
@@ -3111,8 +3119,8 @@
               headerRow.appendChild(swapBtn);
               fxBlock.appendChild(headerRow);
 
-              // Perillas dinámicas según el efecto (1–3 verticales o / o / o · 4–9 en cuadrícula compacta)
-              if (!obsLiteMode || fxSlot.active) {
+              // Perillas en columnas estables (siempre renderizadas para evitar saltos de altura al activar FX)
+              {
                 const liveMatch = (fxSlot.vdjName && fxSlot.vdjName !== 'Libre')
                   ? detectedVdjCatalog.find(it => it.vdjName.toLowerCase() === fxSlot.vdjName.toLowerCase())
                   : null;
@@ -3133,9 +3141,10 @@
                 if (activeIndices.length === 0) activeIndices.push(0);
 
                 const knobsWrap = document.createElement('div');
-                if (activeIndices.length === 1) {
-                  knobsWrap.className = 'grid grid-cols-1';
-                } else if (activeIndices.length === 2) {
+                if (activeIndices.length <= 3) {
+                  // 1–3 perillas apiladas limpiamente en la columna (o / o / o)
+                  knobsWrap.className = 'flex flex-col divide-y divide-[var(--card-border)]/60';
+                } else if (activeIndices.length <= 6) {
                   knobsWrap.className = 'grid grid-cols-2 divide-x divide-[var(--card-border)]';
                 } else {
                   knobsWrap.className = 'grid grid-cols-3 divide-x divide-[var(--card-border)]';
@@ -3156,6 +3165,9 @@
           card.appendChild(createDeckHorizontalVolumeBar(deck, dIdx, theme));
           card.appendChild(createDeckEqFadersBar(deck, dIdx, theme));
           grid.appendChild(card);
+          if (typeof prevScrolls[String(dIdx)] === 'number') {
+            card.scrollTop = prevScrolls[String(dIdx)];
+          }
         });
         if (typeof updatePianoFxChain === 'function') updatePianoFxChain();
       }
