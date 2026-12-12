@@ -522,6 +522,7 @@
             <button type="button" data-quick-bank="club" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--primary)] hover:text-white font-semibold transition-colors">🔥 Club / House</button>
             <button type="button" data-quick-bank="techno" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--primary)] hover:text-white font-semibold transition-colors">⚡ Techno / Rave</button>
             <button type="button" data-quick-bank="trans" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--primary)] hover:text-white font-semibold transition-colors">🌊 Transiciones</button>
+            <button type="button" data-quick-bank="vst3" class="px-2.5 py-1 rounded border border-fuchsia-500/50 bg-fuchsia-500/15 hover:bg-fuchsia-500 hover:text-slate-950 font-semibold transition-colors">🎤 Voces &amp; VST3</button>
             <button type="button" data-quick-bank="dlls" class="px-2.5 py-1 rounded border border-sky-500/50 bg-sky-500/15 hover:bg-sky-500 hover:text-slate-950 font-semibold transition-colors">🎛 Mis Plugins DLL</button>
           </div>
         </div>
@@ -3535,6 +3536,45 @@
           });
         });
 
+        // 3b. Installed 64-bit VST3 plugins (Voces + Plugin Boutique — always available even offline)
+        const INSTALLED_VST3_NAMES = [
+          'Auburn Sounds Graillon 3',
+          'Voloco Performer',
+          'ValhallaSupermassive',
+          'TAL-Vocoder-2',
+          'Filterjam_x64',
+          'MagicSwitch',
+          'TubeSaturatorVintage_64',
+          'BC Chorus 4 VST3(Stereo)',
+          'BC Chorus 4 VST3(Mono)',
+          'BC Flanger 3 VST3(Stereo)',
+          'BC Flanger 3 VST3(Mono)',
+          'BC Phaser 3 VST3(Stereo)',
+          'BC Phaser 3 VST3(Mono)',
+          'BC Triple EQ 4 VST3(Stereo)',
+          'BC Triple EQ 4 VST3(Mono)',
+          'BC Triple EQ 4 VST3(Dual)',
+          'BC Gain 3 VST3(Stereo)',
+          'BC Gain 3 VST3(Mono)',
+          'BC Gain 3 VST3(Dual)',
+          'BC FreqAnalyst 2 VST3(Stereo)',
+          'BC FreqAnalyst 2 VST3(Mono)',
+          'BC Free Amp VST3',
+          'BC Freeceiver VST3'
+        ];
+        INSTALLED_VST3_NAMES.forEach(pName => {
+          const key = pName.toLowerCase();
+          if (seen.has(key)) return;
+          seen.add(key);
+          const fromBridge = bridgeMap.get(key);
+          merged.push({
+            category: 'Plugin VST3',
+            name: pName.slice(0, 24),
+            vdjName: pName,
+            params: fromBridge?.params || ['Dry/Wet', 'Param 2', 'Param 3']
+          });
+        });
+
         // 4. Fallback if running with older bridge returning only `plugins` string list
         detectedVdjPlugins.forEach(pName => {
           const key = pName.toLowerCase();
@@ -3571,6 +3611,12 @@
           ['Mobius', 'Mobius Saw', 'Riser', 'Cyclone'],
           ['Noise', 'Filter HP', 'Filter LP', 'Matrix'],
           ['Backspin', 'VinylBrake', 'Loop Out', 'Beat Brake']
+        ],
+        vst3: [
+          ['Auburn Sounds Graillon 3', 'Voloco Performer', 'TAL-Vocoder-2', 'ValhallaSupermassive'],
+          ['MagicSwitch', 'BC Chorus 4 VST3(Stereo)', 'BC Flanger 3 VST3(Stereo)', 'BC Phaser 3 VST3(Stereo)'],
+          ['Filterjam_x64', 'TubeSaturatorVintage_64', 'BC Free Amp VST3', 'BC Triple EQ 4 VST3(Stereo)'],
+          ['BC Gain 3 VST3(Stereo)', 'BC FreqAnalyst 2 VST3(Stereo)', 'BC Triple EQ 4 VST3(Dual)', 'ARDESY61 Master FX']
         ]
       };
 
@@ -3615,6 +3661,8 @@
         if (!tabsBox) return;
         const catalog = getCombinedFxCatalog();
         const cats = ['Todos'];
+        const hasVst3 = catalog.some(i => i.category === 'Plugin VST3');
+        if (hasVst3) cats.push('Tus Plugins VST3');
         const hasDll = catalog.some(i => i.category === 'Plugin DLL' || i.category === 'Tu VirtualDJ');
         if (hasDll) cats.push('Tus Plugins DLL');
         ['Eco / Delay', 'Rítmico / Hold', 'Transición', 'Filtro / Mod'].forEach(c => {
@@ -3758,6 +3806,21 @@
           ['isolator', 'Ecualizador DJ con corte total (kill) por bandas.'],
           ['swing', 'Añade groove y desplazamiento rítmico tipo swing al compás.'],
           ['tape', 'Coloración y respuesta estilo cinta magnética analógica.'],
+          ['graillon', 'Auto-Tune (Pitch Correction), Pitch Shift y Formant Shift en tiempo real para voces.'],
+          ['voloco', 'Efectos vocales listos (Hard Tune, Natural Tune, Big Chorus, Super Vocoder, Clean).'],
+          ['supermassive', 'Reverbs y delays masivos espaciales ideales para voces, builds y drops.'],
+          ['vocoder', 'Vocoder vintage clásico para efecto de voz robótica sintetizada.'],
+          ['filterjam', 'Filtro multibanda resonante creativo de AudioThing para texturas y barridos.'],
+          ['magicswitch', 'Chorus analógico vintage de un botón (Baby Audio) para dar anchura instantánea.'],
+          ['tubesaturator', 'Saturación cálida de válvulas con EQ de 3 bandas (Wave Arts).'],
+          ['bc chorus', 'Chorus clásico de Blue Cat Audio para ensanchar voces y sintetizadores.'],
+          ['bc flanger', 'Flanger estéreo/mono de Blue Cat Audio con barrido metálico ajustable.'],
+          ['bc phaser', 'Phaser multi-etapa de Blue Cat Audio con modulación fluida.'],
+          ['bc triple eq', 'Ecualizador paramétrico de 3 bandas con filtro pasa-altos/bajos (Blue Cat).'],
+          ['bc gain', 'Control de ganancia y balance de precisión con medidores (Blue Cat).'],
+          ['bc freqanalyst', 'Analizador de espectro de frecuencias en tiempo real (Blue Cat).'],
+          ['bc free amp', 'Simulador de amplificador y saturación analógica (Classic, Clean, Modern).'],
+          ['bc freeceiver', 'Receptor de audio en red de Blue Cat Audio.'],
           ['ardesy', 'Consola maestra ARDESY61 con FX DJ, EQ Isolator y utilidades live.']
         ];
         for (const [needle, desc] of EXACT_MAP) {
@@ -3767,6 +3830,9 @@
         if (item.category === 'Modulación') return 'Efecto de modulación espacial y movimiento estéreo.';
         if (item.category === 'Filtros & Color') return 'Moldea el tono y carácter frecuencial del audio.';
         if (item.category === 'Beat & Glitch') return 'Manipulación rítmica de loops, cortes y compases.';
+        if (item.category === 'Plugin VST3') {
+          return `Plugin VST3 de 64-bit (${item.vdjName}) listo para usar y automatizar en VirtualDJ.`;
+        }
         if (item.category === 'Plugin DLL' || item.category === 'Tu VirtualDJ') {
           return `Plugin de VirtualDJ (${item.vdjName}) listo para controlar sus parámetros en vivo.`;
         }
@@ -3780,7 +3846,9 @@
         const currentVdj = document.getElementById('customVdjName').value.trim().toLowerCase();
 
         const catalog = getCombinedFxCatalog().filter(item => {
-          if (activeFxCategory === 'Tus Plugins DLL') {
+          if (activeFxCategory === 'Tus Plugins VST3') {
+            if (item.category !== 'Plugin VST3') return false;
+          } else if (activeFxCategory === 'Tus Plugins DLL') {
             if (item.category !== 'Plugin DLL' && item.category !== 'Tu VirtualDJ') return false;
           } else if (activeFxCategory !== 'Todos' && item.category !== activeFxCategory) {
             return false;

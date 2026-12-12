@@ -35,6 +35,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+import xml.etree.ElementTree as ET
 import zipfile
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -147,6 +148,90 @@ def _parse_ini_controls(ini_path: Path) -> tuple[list[str], list[str]]:
     return sliders, buttons
 
 
+def _resolve_vst_fx_folders(vdj_dir: Path) -> list[Path]:
+    folders: list[Path] = []
+    seen: set[str] = set()
+
+    def _add(p: Path | None) -> None:
+        if not p:
+            return
+        try:
+            key = str(p.resolve()).lower()
+        except Exception:
+            key = str(p).lower()
+        if key not in seen and p.is_dir():
+            seen.add(key)
+            folders.append(p)
+
+    drive_c: Path | None = None
+    for parent in [vdj_dir, *vdj_dir.parents]:
+        if parent.name.lower() == "drive_c":
+            drive_c = parent
+            break
+
+    settings_xml = vdj_dir / "settings.xml"
+    if settings_xml.is_file():
+        try:
+            root = ET.fromstring(settings_xml.read_bytes())
+            el = root.find(".//vstFxFolder")
+            raw_val = (el.text or "").strip() if el is not None else ""
+            if raw_val:
+                for part in raw_val.split(";"):
+                    item = part.strip()
+                    if not item:
+                        continue
+                    if sys.platform == "win32":
+                        _add(Path(item))
+                    else:
+                        m = re.match(r"^[cC]:[\\/](.+)$", item)
+                        if m and drive_c is not None:
+                            rel = m.group(1).replace("\\", "/")
+                            _add(drive_c / rel)
+                        else:
+                            _add(Path(item))
+        except Exception:
+            pass
+
+    if sys.platform == "win32":
+        _add(Path("C:/Program Files/Common Files/VST3"))
+    elif drive_c is not None:
+        _add(drive_c / "Program Files" / "Common Files" / "VST3")
+
+    return folders
+
+
+def _scan_vst3_plugins(vdj_dir: Path) -> set[str]:
+    vst3_names: set[str] = set()
+    ignored_dirs = {"ignore", "__macosx", "x86-win", "win32", "resources"}
+    roots = [
+        vdj_dir / "Plugins64" / "SoundEffect",
+        vdj_dir / "Plugins" / "SoundEffect",
+        *_resolve_vst_fx_folders(vdj_dir),
+    ]
+    for folder in roots:
+        if not folder.is_dir():
+            continue
+        for root, dirs, files in os.walk(folder):
+            keep_dirs: list[str] = []
+            for d in dirs:
+                d_low = d.lower()
+                if d_low in ignored_dirs or d_low.endswith(" data"):
+                    continue
+                if d_low.endswith(".vst3"):
+                    stem = Path(d).stem.strip()
+                    if stem:
+                        vst3_names.add(stem)
+                    continue
+                keep_dirs.append(d)
+            dirs[:] = keep_dirs
+            for fname in files:
+                if fname.lower().endswith(".vst3"):
+                    stem = Path(fname).stem.strip()
+                    if stem:
+                        vst3_names.add(stem)
+    return vst3_names
+
+
 def scan_vdj_sound_effects(vdj_dir: Path) -> list[str]:
     effects: set[str] = set()
     candidates = [
@@ -154,8 +239,9 @@ def scan_vdj_sound_effects(vdj_dir: Path) -> list[str]:
         vdj_dir / "Plugins" / "SoundEffect",
         vdj_dir / "Plugins64" / "SoundEffects",
         vdj_dir / "Plugins" / "SoundEffects",
+        *_resolve_vst_fx_folders(vdj_dir),
     ]
-    ignored_dirs = {"ignore", "__macosx"}
+    ignored_dirs = {"ignore", "__macosx", "x86-win", "win32", "resources"}
     ignored_stems = {
         "networkcontrol",
         "network control",
@@ -169,7 +255,18 @@ def scan_vdj_sound_effects(vdj_dir: Path) -> list[str]:
         if not folder.is_dir():
             continue
         for root, dirs, files in os.walk(folder):
-            dirs[:] = [d for d in dirs if d.lower() not in ignored_dirs]
+            keep_dirs: list[str] = []
+            for d in dirs:
+                d_low = d.lower()
+                if d_low in ignored_dirs or d_low.endswith(" data"):
+                    continue
+                if d_low.endswith(".vst3"):
+                    stem = Path(d).stem.strip()
+                    if stem and stem.lower() not in ignored_stems:
+                        effects.add(stem)
+                    continue
+                keep_dirs.append(d)
+            dirs[:] = keep_dirs
             for fname in files:
                 lower = fname.lower()
                 if lower.endswith((".dll", ".vst", ".vst3", ".bundle", ".so")):
@@ -184,6 +281,7 @@ def scan_vdj_full_catalog(vdj_dir: Path, dll_plugins: list[str]) -> list[dict]:
     catalog: list[dict] = []
     seen: set[str] = set()
     ignored_native = {"ableton link", "text", "visuals", "flippin double"}
+    vst3_lower = {name.lower() for name in _scan_vst3_plugins(vdj_dir)}
 
     p64 = vdj_dir / "Plugins64"
     if p64.is_dir():
@@ -210,7 +308,11 @@ def scan_vdj_full_catalog(vdj_dir: Path, dll_plugins: list[str]) -> list[dict]:
                 }
             )
 
-    se_dirs = [vdj_dir / "Plugins64" / "SoundEffect", vdj_dir / "Plugins" / "SoundEffect"]
+    se_dirs = [
+        vdj_dir / "Plugins64" / "SoundEffect",
+        vdj_dir / "Plugins" / "SoundEffect",
+        vdj_dir / "Plugins64",
+    ]
     for plug in dll_plugins:
         key = plug.lower()
         if key in seen or key in {"lyriccast"}:
@@ -228,11 +330,12 @@ def scan_vdj_full_catalog(vdj_dir: Path, dll_plugins: list[str]) -> list[dict]:
             params = sliders[:9]
         else:
             params = ["Dry/Wet", "Param 2", "Param 3"]
+        is_vst3 = key in vst3_lower
         seen.add(key)
         catalog.append(
             {
-                "category": "Plugin DLL",
-                "name": plug[:18],
+                "category": "Plugin VST3" if is_vst3 else "Plugin DLL",
+                "name": plug[:24] if is_vst3 else plug[:18],
                 "vdjName": plug,
                 "params": [p[:12] for p in params],
                 "realKnobCount": len(sliders),
