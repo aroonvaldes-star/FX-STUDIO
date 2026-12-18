@@ -158,14 +158,15 @@
   .wave-bar { flex: 1; border-radius: 1px; opacity: 0.75; }
   .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; left: 35%; }
 
-  /* 4 Decks Grid */
+  /* 4 Decks + 1 Deck MIDI Grid */
   .decks-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 8px;
     flex: 1;
   }
-  @media (max-width: 1100px) { .decks-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 1250px) { .decks-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 900px) { .decks-grid { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 640px) { .decks-grid { grid-template-columns: 1fr; } }
   .deck {
     background: var(--panel);
@@ -466,12 +467,9 @@
         <p style="color:var(--dim);margin:0">Las notas MIDI musicales (Piano Roll, teclado USB o móvil) se envían por canales dedicados <strong>5–8</strong> hacia el Deck elegido sin tocar los canales de control FX (<strong>1–4</strong>), por lo que <strong>no activan ni alteran ningún efecto</strong>.</p>
         <div style="display:flex;gap:6px;align-items:center">
           <select id="midiTargetDeck" style="flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:6px;border-radius:5px">
-            <option value="1">Deck 1 (Canal MIDI 5 · Sin afectar FX)</option>
-            <option value="2">Deck 2 (Canal MIDI 6 · Sin afectar FX)</option>
-            <option value="3">Deck 3 (Canal MIDI 7 · Sin afectar FX)</option>
-            <option value="4">Deck 4 (Canal MIDI 8 · Sin afectar FX)</option>
+            <option value="midi">Deck MIDI Especial (Samples &amp; Piano · Sin afectar FX D1–4)</option>
           </select>
-          <button class="pill-btn accent" onclick="sendMidiToDeck('Test MIDI')">Enviar a Deck</button>
+          <button class="pill-btn accent" onclick="sendMidiToDeck('Test MIDI')">Enviar y Sonar</button>
         </div>
         <div class="row-btns">
           <button class="pill-btn" onclick="logMidi('OUT FX (Ch1..4) -> CC 7 / CC 20-67 intactos')">Verificar FX intactos</button>
@@ -569,6 +567,7 @@ const FX_CATALOG = [
 const DECK_COLORS = ["var(--d1)", "var(--d2)", "var(--d3)", "var(--d4)"];
 const DECK_BPMS = [128.0, 126.0, 124.5, 130.0];
 let audioCtx = null;
+let midiDeckMuted = false;
 
 function ensureAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -578,13 +577,17 @@ function ensureAudio() {
 function playTone(freq, dur=0.14, type='sine') {
   try {
     ensureAudio();
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(0.18, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    o.connect(g); g.connect(audioCtx.destination);
-    o.start(); o.stop(audioCtx.currentTime + dur);
+    const fire = () => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.22, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    };
+    if (audioCtx.state === 'suspended') audioCtx.resume().then(fire);
+    else fire();
   } catch(e){}
 }
 
@@ -605,15 +608,16 @@ function toggleWaveMode() {
   b.textContent = b.textContent === 'Fija' ? 'Móvil' : 'Fija';
 }
 
-// Render Waveforms
+// Render Waveforms (4 Decks + 1 Deck MIDI)
 const waveRows = document.getElementById('waveRows');
-for (let d = 0; d < 4; d++) {
+for (let d = 0; d < 5; d++) {
+  const col = d < 4 ? DECK_COLORS[d] : '#e040fb';
   let bars = '';
   for (let i = 0; i < 64; i++) {
     const h = 20 + Math.floor(Math.sin(i * 0.4 + d) * 35 + Math.random() * 40);
-    bars += `<div class="wave-bar" style="height:${h}%;background:${DECK_COLORS[d]}"></div>`;
+    bars += `<div class="wave-bar" style="height:${h}%;background:${col}"></div>`;
   }
-  waveRows.innerHTML += `<div class="wave-row"><div class="wave-tag" style="background:${DECK_COLORS[d]}"></div><div class="wave-bars">${bars}</div><div class="playhead" style="left:${22 + d*17}%"></div></div>`;
+  waveRows.innerHTML += `<div class="wave-row"><div class="wave-tag" style="background:${col}"></div><div class="wave-bars">${bars}</div><div class="playhead" style="left:${20 + d*14}%"></div></div>`;
 }
 
 // Render 4 Decks
@@ -680,6 +684,50 @@ for (let d = 0; d < 4; d++) {
       </div>
     </div>`;
 }
+
+// 5th Special Deck: DECK MIDI / SAMPLES (aislado de FX de Decks 1-4)
+decksGrid.innerHTML += `
+  <div class="deck" style="--dc:#e040fb">
+    <div class="deck-hdr">
+      <div class="deck-title"><span class="dot"></span>Deck MIDI</div>
+      <span class="chip on" style="font-size:9px">SIN FX D1–4</span>
+    </div>
+    <div class="bpm-box">
+      <div class="bpm-num" style="font-size:13px" id="midiDeckLast">Listo · Ch 5–8</div>
+      <div class="bpm-sub">Samples &amp; Notas MIDI</div>
+    </div>
+    <div class="row-btns">
+      <button class="mini-btn on" onclick="toggleSeq()">&gt; Play Seq</button>
+      <button class="mini-btn" onclick="midiDeckMuted=!midiDeckMuted;this.classList.toggle('on',midiDeckMuted);this.textContent=midiDeckMuted?'Muted':'Mute'">Mute</button>
+      <button class="mini-btn accent" onclick="sendMidiToDeck('Deck MIDI')">Probar</button>
+    </div>
+    <div class="sec-box">
+      <div class="sec-title"><span>MOTOR SAMPLES MIDI</span></div>
+      <select id="midiDeckMode" class="fx-select" style="width:100%">
+        <option>Piano Synth</option>
+        <option>Beatbox / Drums</option>
+        <option>Sampler 8x8</option>
+      </select>
+    </div>
+    <div class="sec-box">
+      <div class="sec-title"><span>FUENTES CONECTADAS</span></div>
+      <div class="chips">
+        <button class="chip on" onclick="sendMidiToDeck('Piano Roll')">Piano Roll</button>
+        <button class="chip on" onclick="sendMidiToDeck('Sampler 8x8')">Sampler</button>
+        <button class="chip on" onclick="simPhoneMidi()">Móvil USB/LAN</button>
+        <button class="chip on" onclick="sendMidiToDeck('USB-MIDI')">USB-MIDI</button>
+      </div>
+    </div>
+    <div class="sec-box" style="margin-top:auto">
+      <div class="knobs-row">
+        ${['Bajos','Medios','Altos','Vol'].map((lbl, k) => `
+          <div class="knob-wrap" onmousedown="startKnobDrag(event, this)">
+            <div class="knob" style="--ang:${k===3?40:0}deg"></div>
+            <span class="knob-lbl">${lbl}</span>
+          </div>`).join('')}
+      </div>
+    </div>
+  </div>`;
 
 function selectChip(btn) {
   btn.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
@@ -786,23 +834,31 @@ function regenSeq() {
   });
 }
 function toggleSeq() {
+  ensureAudio();
   const b = document.getElementById('seqPlayBtn');
-  if (seqTimer) { clearInterval(seqTimer); seqTimer = null; b.textContent = '> Play'; return; }
-  b.textContent = '|| Pausa';
+  const pb = document.getElementById('prPlayBtn');
+  if (seqTimer) {
+    clearInterval(seqTimer); seqTimer = null;
+    if (b) b.textContent = '> Play';
+    if (pb) pb.textContent = '> Play';
+    return;
+  }
+  if (b) b.textContent = '|| Pausa';
+  if (pb) pb.textContent = '|| Pausa';
   seqTimer = setInterval(() => {
     document.querySelectorAll('.seq-step').forEach(el => {
       const hit = Number(el.dataset.c) === seqStep;
       el.classList.toggle('play', hit);
       if (hit && el.classList.contains('on')) {
         const r = Number(el.dataset.r);
-        playTone(r === 0 ? 60 : r === 1 ? 180 : 520, 0.08, r === 0 ? 'sine' : 'triangle');
+        if (!midiDeckMuted) playTone(r === 0 ? 60 : r === 1 ? 180 : 520, 0.08, r === 0 ? 'sine' : 'triangle');
       }
     });
     document.querySelectorAll('.pr-cell').forEach(el => {
       const hit = Number(el.dataset.c) === seqStep;
       el.classList.toggle('play', hit);
       if (hit && el.classList.contains('on')) {
-        playTone(prNoteFreq(Number(el.dataset.r)), 0.16, 'sawtooth');
+        if (!midiDeckMuted) playTone(prNoteFreq(Number(el.dataset.r)), 0.16, 'sawtooth');
       }
     });
     seqStep = (seqStep + 1) % 16;
@@ -907,10 +963,13 @@ function logMidi(msg) {
   el.scrollTop = el.scrollHeight;
 }
 function sendMidiToDeck(src) {
-  const d = Number(document.getElementById('midiTargetDeck')?.value || 1);
-  const ch = d + 4; // Canales 5..8 aislados de los canales FX 1..4
-  playTone(261.63 * Math.pow(1.06, d), 0.16, 'sawtooth');
-  logMidi(`OUT ${src} -> Deck ${d} (Ch ${ch}) · Notas MIDI enviadas SIN afectar los FX del Deck ${d}`);
+  ensureAudio();
+  const mode = document.getElementById('midiDeckMode')?.value || 'Piano Synth';
+  const freq = mode === 'Beatbox / Drums' ? 85 : 261.63 + Math.floor(Math.random() * 6) * 40;
+  if (!midiDeckMuted) playTone(freq, 0.18, mode === 'Beatbox / Drums' ? 'triangle' : 'sawtooth');
+  const lbl = document.getElementById('midiDeckLast');
+  if (lbl) lbl.textContent = `${src} · ${mode}`;
+  logMidi(`OUT ${src} -> DECK MIDI ESPECIAL (${mode}) · Audio activo SIN afectar FX de Decks 1–4`);
 }
 function simPhoneMidi() {
   const r = Math.floor(Math.random() * 13);
