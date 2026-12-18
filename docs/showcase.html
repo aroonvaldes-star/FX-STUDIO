@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FX STUDIO — Muestra Visual Interactiva (Linux ≡ Windows)</title>
+<style>
+  :root {
+    --bg: #05080d;
+    --panel: #0c121b;
+    --panel2: #121b28;
+    --line: #223044;
+    --txt: #eef4fc;
+    --dim: #8a9bb3;
+    --d1: #00e5ff;
+    --d2: #ff2a85;
+    --d3: #ffd600;
+    --d4: #00e676;
+    --ok: #3ddc84;
+    --warn: #f5c542;
+    --danger: #ff5d5d;
+  }
+  body.gray-theme {
+    --bg: #121214;
+    --panel: #1a1a1d;
+    --panel2: #222226;
+    --line: #2e2e34;
+    --txt: #e4e4e7;
+    --dim: #8e8e98;
+    --d1: #e4e4e7;
+    --d2: #a1a1aa;
+    --d3: #d4d4d8;
+    --d4: #71717a;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--txt);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 12px;
+    overflow-x: hidden;
+  }
+  .app {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 100vh;
+  }
+  /* Header */
+  .hdr {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: 0.04em;
+    color: var(--txt);
+    margin-right: 6px;
+  }
+  .brand span {
+    font-size: 10px;
+    color: var(--d1);
+    border: 1px solid var(--d1);
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .tabs {
+    background: var(--panel2);
+    border-radius: 6px;
+    padding: 3px;
+    display: flex;
+    gap: 4px;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--dim);
+    padding: 5px 11px;
+    border-radius: 5px;
+    font-weight: 700;
+    font-size: 11px;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .tab-btn.active {
+    background: var(--d1);
+    color: #06101a;
+  }
+  .sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
+  .pill-btn {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    color: var(--txt);
+    border-radius: 5px;
+    padding: 5px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .pill-btn.on { border-color: var(--ok); color: var(--ok); }
+  .pill-btn.accent { border-color: var(--d1); color: var(--d1); }
+  .pill-btn.warn { color: var(--warn); }
+  .stat-pill {
+    margin-left: auto;
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px 10px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .stat-val { font-weight: 800; font-size: 14px; }
+  .cpu-bar { width: 54px; height: 5px; background: #1d2a3a; border-radius: 3px; overflow: hidden; }
+  .cpu-fill { width: 22%; height: 100%; background: var(--d1); transition: width 0.3s; }
+
+  /* Views */
+  .view { display: none; flex-direction: column; gap: 8px; flex: 1; }
+  .view.active { display: flex; }
+
+  /* Waveforms */
+  .waves {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .wave-rows { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .wave-row {
+    height: 16px;
+    background: #080d14;
+    border-radius: 3px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    gap: 2px;
+  }
+  .wave-tag { width: 4px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+  .wave-bars { flex: 1; display: flex; align-items: center; gap: 2px; height: 100%; }
+  .wave-bar { flex: 1; border-radius: 1px; opacity: 0.75; }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; left: 35%; }
+
+  /* 4 Decks Grid */
+  .decks-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    flex: 1;
+  }
+  @media (max-width: 1100px) { .decks-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px) { .decks-grid { grid-template-columns: 1fr; } }
+  .deck {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--dc, var(--d1));
+    border-radius: 8px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .deck-hdr { display: flex; align-items: center; justify-content: space-between; }
+  .deck-title { font-weight: 800; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dc); }
+  .bpm-box {
+    background: var(--panel2);
+    border-radius: 6px;
+    padding: 5px;
+    text-align: center;
+  }
+  .bpm-num { font-size: 16px; font-weight: 800; color: var(--dc); }
+  .bpm-sub { font-size: 9px; color: var(--dim); }
+  .row-btns { display: flex; gap: 4px; }
+  .mini-btn {
+    flex: 1;
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    color: var(--txt);
+    border-radius: 4px;
+    padding: 4px 2px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .mini-btn.on { background: var(--dc); color: #06101a; border-color: var(--dc); }
+  .sec-box {
+    background: var(--panel2);
+    border-radius: 6px;
+    padding: 6px;
+  }
+  .sec-title { font-size: 10px; font-weight: 700; color: var(--dim); margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .chips { display: flex; flex-wrap: wrap; gap: 3px; }
+  .chip {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--dim);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 9.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .chip.on { border-color: var(--dc); color: var(--dc); background: rgba(255,255,255,0.04); }
+
+  /* FX Slots */
+  .fx-slot {
+    background: var(--panel2);
+    border-radius: 6px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .fx-top { display: flex; gap: 4px; align-items: center; }
+  .fx-select {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--dc);
+    border-radius: 4px;
+    padding: 3px 5px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .knobs-row { display: flex; justify-content: space-around; gap: 4px; }
+  .knob-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: ns-resize; }
+  .knob {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: #0c131c; border: 2px solid var(--dc);
+    position: relative;
+  }
+  .knob::after {
+    content: ""; position: absolute; width: 2px; height: 10px;
+    background: var(--txt); left: 50%; top: 3px;
+    transform-origin: bottom center;
+    transform: translateX(-50%) rotate(var(--ang, 0deg));
+  }
+  .knob-lbl { font-size: 9px; color: var(--dim); }
+
+  /* Sampler 8x8 */
+  .pad-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 6px;
+    flex: 1;
+  }
+  .pad {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--pc, var(--d1));
+    border-radius: 6px;
+    padding: 8px 6px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 62px;
+    transition: transform 0.06s, background 0.12s;
+  }
+  .pad.hit { background: rgba(0, 229, 255, 0.22); transform: scale(0.97); border-color: var(--pc); }
+  .pad-name { font-weight: 700; font-size: 10.5px; }
+  .pad-sub { font-size: 9px; color: var(--dim); display: flex; justify-content: space-between; }
+
+  /* Create / Sequencer */
+  .create-layout { display: grid; grid-template-columns: 200px 1fr; gap: 8px; flex: 1; }
+  .panel-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .seq-row { display: grid; grid-template-columns: 76px repeat(16, 1fr); gap: 3px; align-items: center; margin-bottom: 4px; }
+  .seq-step {
+    height: 22px; background: #1b2636; border-radius: 3px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 800;
+  }
+  .seq-step.beat { background: #212e42; }
+  .seq-step.on { background: var(--d3); color: #06101a; }
+  .seq-step.play { outline: 2px solid #fff; }
+
+  /* Library */
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #18222f; font-size: 11.5px; }
+  th { color: var(--dim); font-size: 10px; text-transform: uppercase; }
+
+  /* Connections View */
+  .conn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+  .conn-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
+    border-radius: 999px; font-size: 10px; font-weight: 700;
+    background: rgba(61,220,132,0.12); color: var(--ok); border: 1px solid rgba(61,220,132,0.35);
+  }
+  .status-badge.wait { background: rgba(245,197,66,0.12); color: var(--warn); border-color: rgba(245,197,66,0.35); }
+  .log-box {
+    background: #060a10; border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px; font-family: monospace; font-size: 11px; color: var(--dim);
+    max-height: 120px; overflow-y: auto;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP BAR -->
+  <header class="hdr">
+    <div class="brand">FX STUDIO <span>NATIVA · LINUX ≡ WINDOWS</span></div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('mix', this)">Mezclar</button>
+      <button class="tab-btn" onclick="switchTab('sampler', this)">Sampler 8x8</button>
+      <button class="tab-btn" onclick="switchTab('create', this)">Crear</button>
+      <button class="tab-btn" onclick="switchTab('library', this)">Biblioteca</button>
+      <button class="tab-btn" onclick="switchTab('connect', this)">Conexiones (VDJ · Mixxx · Móvil)</button>
+    </div>
+    <div class="sep"></div>
+    <button class="pill-btn on" id="audioBtn" onclick="this.classList.toggle('on')">Audio: PipeWire / WASAPI 48k</button>
+    <button class="pill-btn on" onclick="this.classList.toggle('on')">Post-Fader</button>
+    <button class="pill-btn" onclick="this.classList.toggle('on')">Lock</button>
+    <button class="pill-btn warn" onclick="cleanAllFX()">CleanFX</button>
+    <button class="pill-btn" id="themeBtn" onclick="toggleTheme()">Grises</button>
+    <div class="stat-pill">
+      <div><span style="color:var(--dim);font-size:9px">MASTER</span> <span class="stat-val" id="masterBpm">128.0</span> <span style="color:var(--dim);font-size:9px">BPM</span></div>
+      <div style="display:flex;align-items:center;gap:5px"><span style="color:var(--dim);font-size:9px">CPU</span><div class="cpu-bar"><div class="cpu-fill" id="cpuFill"></div></div></div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: MEZCLAR -->
+  <section id="view-mix" class="view active">
+    <div class="waves">
+      <div class="wave-rows" id="waveRows"></div>
+      <button class="pill-btn" id="waveModeBtn" onclick="toggleWaveMode()">Fija</button>
+    </div>
+    <div class="decks-grid" id="decksGrid"></div>
+  </section>
+
+  <!-- VIEW 2: SAMPLER 8x8 -->
+  <section id="view-sampler" class="view">
+    <div class="hdr" style="justify-content:space-between">
+      <div style="display:flex;gap:6px;align-items:center">
+        <strong style="color:var(--d1)">SAMPLER 8x8</strong>
+        <button class="pill-btn on">Banco A</button><button class="pill-btn">Banco B</button>
+        <button class="pill-btn">Banco C</button><button class="pill-btn">Banco D</button>
+        <div class="sep"></div>
+        <button class="pill-btn on" onclick="setPadMode(this)">One-Shot</button>
+        <button class="pill-btn" onclick="setPadMode(this)">Loop</button>
+        <button class="pill-btn" onclick="setPadMode(this)">Gate</button>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="pill-btn on" onclick="this.classList.toggle('on')">Quantize 1/16</button>
+        <button class="pill-btn" style="color:var(--danger)" onclick="stopAllPads()">Stop All</button>
+      </div>
+    </div>
+    <div class="pad-grid" id="padGrid"></div>
+  </section>
+
+  <!-- VIEW 3: CREAR -->
+  <section id="view-create" class="view">
+    <div class="hdr" style="justify-content:space-between">
+      <div style="display:flex;gap:6px;align-items:center">
+        <button class="pill-btn on" id="seqPlayBtn" onclick="toggleSeq()">&gt; Play</button>
+        <button class="pill-btn" onclick="stopSeq()">Stop</button>
+        <button class="pill-btn" style="color:var(--danger)" onclick="this.classList.toggle('on')">Rec</button>
+        <strong style="color:var(--d1);margin:0 8px" id="seqBpmLbl">128 BPM</strong>
+        <button class="pill-btn" onclick="adjSeqBpm(-1)">-1</button>
+        <button class="pill-btn" onclick="adjSeqBpm(1)">+1</button>
+        <button class="pill-btn on" onclick="this.classList.toggle('on')">Metrónomo</button>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="pill-btn warn" onclick="regenSeq()">Regenerar Batería</button>
+        <button class="pill-btn accent" onclick="alert('Patrón enviado al Deck 1 en modo demostración.')">Enviar a Deck 1</button>
+      </div>
+    </div>
+    <div class="create-layout">
+      <div class="panel-card">
+        <div class="sec-title"><span>PISTAS INDEPENDIENTES</span></div>
+        <div id="trackList" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+      <div class="panel-card">
+        <div class="sec-title"><span>BATERÍA · 16 PASOS (Clic = paso · Shift+clic = prob 50% · Alt+clic = ratchet)</span></div>
+        <div id="seqGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: BIBLIOTECA -->
+  <section id="view-library" class="view">
+    <div class="hdr" style="justify-content:space-between">
+      <div style="display:flex;gap:8px;align-items:center;flex:1">
+        <input id="libSearch" oninput="renderLib()" placeholder="Buscar canción, artista, BPM, tono..." style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:6px 10px;border-radius:6px;width:280px">
+        <button class="pill-btn">+ Añadir carpeta</button>
+        <button class="pill-btn">Analizar BPM / tono</button>
+        <button class="pill-btn">Separar Stems</button>
+      </div>
+      <span style="color:var(--dim)" id="libCount"></span>
+    </div>
+    <div class="panel-card" style="flex:1;overflow:auto">
+      <table>
+        <thead><tr><th>Título</th><th>Artista</th><th>BPM</th><th>Tono</th><th>Duración</th><th>Stems</th><th>Cargar a Deck</th></tr></thead>
+        <tbody id="libBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- VIEW 5: CONEXIONES -->
+  <section id="view-connect" class="view">
+    <div class="conn-grid">
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d1)">VirtualDJ Bridge (Sin Login)</strong>
+          <span class="status-badge" id="vdjBadge">● Conectado 127.0.0.1:8088</span>
+        </div>
+        <p style="color:var(--dim);margin:0">Sincronización bidireccional mediante <code>PanelFXBridge64.dll</code> / <code>PanelFXBridge32.dll</code> (Windows y Linux Wine). Envía <code>effect_slider</code>, <code>effect_active</code>, <code>mute_stem</code>, <code>effect_stems</code>, EQ y Color FX.</p>
+        <div class="row-btns">
+          <button class="pill-btn accent" onclick="logConn('VDJ', 'Ping /query deck 1 bpm -> 128.0 OK')">Probar Conexión VDJ</button>
+          <button class="pill-btn" onclick="logConn('VDJ', 'Sincronizando 4 Decks + Post-Fader OK')">Sincronizar 4 Decks</button>
+        </div>
+        <div class="log-box" id="logVDJ">[VDJ] Bridge listo en http://127.0.0.1:8088</div>
+      </div>
+
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d3)">Mixxx (Controlador MIDI 4 Decks)</strong>
+          <span class="status-badge" id="mixxxBadge">● Puerto MIDI Activo</span>
+        </div>
+        <p style="color:var(--dim);margin:0">Mapeo oficial <code>FX MASTER 4-Deck Console</code>: <code>Midi Through Port-0</code> en Linux y <code>loopMIDI (FX MASTER)</code> en Windows. Controla canales 1–4, EQ, QuickEffect y 4 EffectUnits.</p>
+        <div class="row-btns">
+          <button class="pill-btn accent" onclick="logConn('MIXXX', 'CC 7 / CC 10-13 / CC 20-67 enviados a Canales 1..4')">Enviar Test MIDI</button>
+          <button class="pill-btn" onclick="logConn('MIXXX', 'Note 127 FX OFF (Pánico) enviado')">FX OFF (Pánico)</button>
+        </div>
+        <div class="log-box" id="logMIXXX">[MIXXX] Mapeo FX_MASTER_Mixxx.js listo</div>
+      </div>
+
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d4)">Teléfono Android (USB ADB / LAN Wi-Fi)</strong>
+          <span class="status-badge wait" id="phoneBadge">● LAN / USB Disponible</span>
+        </div>
+        <p style="color:var(--dim);margin:0">Controla FX, Stems, Piano táctil, Pads Beatbox y Audio-a-MIDI desde el teléfono por <strong>USB (<code>adb reverse tcp:8089</code>)</strong> o por <strong>LAN Wi-Fi (<code>/phone</code>)</strong>. Idéntico en Linux y Windows.</p>
+        <div class="row-btns">
+          <button class="pill-btn accent" onclick="simPhone('USB')">Conectar por USB (ADB)</button>
+          <button class="pill-btn" onclick="simPhone('LAN')">Generar URL LAN Wi-Fi</button>
+        </div>
+        <div class="log-box" id="logPHONE">[MÓVIL] Esperando dispositivo Android por USB o Wi-Fi...</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const FX_CATALOG = [
+  "Reverb","Echo","Flanger","Phaser","Gater","Shimmer","Granular","Vinyl",
+  "Chorus","Tremolo","Bitcrusher","Tape Echo","Freq Shifter","Vocoder","Stereo Width",
+  "Transient","Saturation","Harmonizer","BFX-RollSlip","BFX-DelayLowKill",
+  "BFX-DelayReverse","BFX-EchoPingPong","BFX-EchoPitchDown","BFX-EchoPitchUp",
+  "BFX-FlangerPan","BFX-GateEcho","BFX-Roll","Amp Simulator","Compressor",
+  "De-Esser","Exciter","Limiter","Pitch Shifter","Preamp","Vibrato","Vocal Proc","Expander"
+];
+const DECK_COLORS = ["var(--d1)", "var(--d2)", "var(--d3)", "var(--d4)"];
+const DECK_BPMS = [128.0, 126.0, 124.5, 130.0];
+let audioCtx = null;
+
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(freq, dur=0.14, type='sine') {
+  try {
+    ensureAudio();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.18, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch(e){}
+}
+
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + id).classList.add('active');
+}
+
+function toggleTheme() {
+  document.body.classList.toggle('gray-theme');
+  document.getElementById('themeBtn').textContent = document.body.classList.contains('gray-theme') ? 'Neon' : 'Grises';
+}
+
+function toggleWaveMode() {
+  const b = document.getElementById('waveModeBtn');
+  b.textContent = b.textContent === 'Fija' ? 'Móvil' : 'Fija';
+}
+
+// Render Waveforms
+const waveRows = document.getElementById('waveRows');
+for (let d = 0; d < 4; d++) {
+  let bars = '';
+  for (let i = 0; i < 64; i++) {
+    const h = 20 + Math.floor(Math.sin(i * 0.4 + d) * 35 + Math.random() * 40);
+    bars += `<div class="wave-bar" style="height:${h}%;background:${DECK_COLORS[d]}"></div>`;
+  }
+  waveRows.innerHTML += `<div class="wave-row"><div class="wave-tag" style="background:${DECK_COLORS[d]}"></div><div class="wave-bars">${bars}</div><div class="playhead" style="left:${22 + d*17}%"></div></div>`;
+}
+
+// Render 4 Decks
+const decksGrid = document.getElementById('decksGrid');
+for (let d = 0; d < 4; d++) {
+  const defaultFx = [0, 1, 2, 4];
+  let slotsHtml = '';
+  for (let s = 0; s < 3; s++) {
+    const opts = FX_CATALOG.map((fx, idx) => `<option ${idx===defaultFx[s]?'selected':''}>${fx}</option>`).join('');
+    slotsHtml += `
+      <div class="fx-slot">
+        <div class="fx-top">
+          <select class="fx-select">${opts}</select>
+          <button class="chip fx-pwr" onclick="this.classList.toggle('on')">FX</button>
+        </div>
+        <div class="knobs-row">
+          ${['Mix','Time','Feed'].map((lbl, k) => `
+            <div class="knob-wrap" onmousedown="startKnobDrag(event, this)">
+              <div class="knob" style="--ang:${(k*35-45)}deg"></div>
+              <span class="knob-lbl">${lbl}</span>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  }
+  decksGrid.innerHTML += `
+    <div class="deck" style="--dc:${DECK_COLORS[d]}">
+      <div class="deck-hdr">
+        <div class="deck-title"><span class="dot"></span>Deck ${d+1}</div>
+        <button class="mini-btn on" style="flex:0 0 54px" onclick="this.classList.toggle('on');this.textContent=this.classList.contains('on')?'FX ON':'FX OFF'">FX ON</button>
+      </div>
+      <div class="bpm-box">
+        <div class="bpm-num" id="bpm-${d}">${DECK_BPMS[d].toFixed(1)}</div>
+        <div class="bpm-sub">vs master 128.0</div>
+      </div>
+      <div class="row-btns">
+        <button class="mini-btn" onclick="adjDeckBpm(${d},-1)">-1</button>
+        <button class="mini-btn" onclick="adjDeckBpm(${d},-0.5)">-.5</button>
+        <button class="mini-btn" onclick="adjDeckBpm(${d},0.5)">+.5</button>
+        <button class="mini-btn" onclick="adjDeckBpm(${d},1)">+1</button>
+        <button class="mini-btn on" onclick="syncDeck(${d})">SYNC</button>
+      </div>
+      <div class="row-btns">
+        <button class="mini-btn ${d===0?'on':''}" onclick="this.classList.toggle('on');this.textContent=this.classList.contains('on')?'|| Pausa':'> Play'">${d===0?'|| Pausa':'> Play'}</button>
+        <button class="mini-btn" style="color:var(--warn)" onclick="this.classList.toggle('on')">Rec Sample</button>
+        <button class="mini-btn" style="color:var(--danger)" onclick="this.classList.toggle('on')">Rec Master</button>
+      </div>
+      <div class="sec-box">
+        <div class="sec-title"><span>STEM FX</span></div>
+        <div class="chips">${['ALL','VOC','INST','BASS','BEAT'].map((x,i)=>`<button class="chip ${i===0?'on':''}" onclick="selectChip(this)">${x}</button>`).join('')}</div>
+      </div>
+      <div class="sec-box">
+        <div class="sec-title"><span>COLOR FX</span></div>
+        <div class="chips">${['Filter','Dub Echo','Noise','Space','Crush','Sweep'].map((x,i)=>`<button class="chip ${i===3?'on':''}" onclick="selectChip(this)">${x}</button>`).join('')}</div>
+      </div>
+      ${slotsHtml}
+      <div class="sec-box">
+        <div class="knobs-row">
+          ${['Bajos','Medios','Altos','Vol'].map((lbl, k) => `
+            <div class="knob-wrap" onmousedown="startKnobDrag(event, this)">
+              <div class="knob" style="--ang:${k===3?40:0}deg"></div>
+              <span class="knob-lbl">${lbl}</span>
+            </div>`).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+function selectChip(btn) {
+  btn.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+  btn.classList.add('on');
+}
+function adjDeckBpm(d, delta) {
+  DECK_BPMS[d] = Math.max(60, Math.min(200, DECK_BPMS[d] + delta));
+  document.getElementById('bpm-' + d).textContent = DECK_BPMS[d].toFixed(1);
+}
+function syncDeck(d) {
+  DECK_BPMS[d] = 128.0;
+  document.getElementById('bpm-' + d).textContent = '128.0';
+}
+function cleanAllFX() {
+  document.querySelectorAll('.fx-pwr').forEach(b => b.classList.remove('on'));
+}
+
+// Knob drag
+function startKnobDrag(e, wrap) {
+  const knob = wrap.querySelector('.knob');
+  const startY = e.clientY;
+  const cur = parseFloat(getComputedStyle(knob).getPropertyValue('--ang')) || 0;
+  const onMove = (ev) => {
+    const ang = Math.max(-135, Math.min(135, cur + (startY - ev.clientY) * 2));
+    knob.style.setProperty('--ang', ang + 'deg');
+  };
+  const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+}
+
+// Sampler 8x8
+const PAD_ROWS = [
+  { name: 'Kick', col: '#22d3ee', freq: 65 },
+  { name: 'Snare', col: '#3da5ff', freq: 180 },
+  { name: 'Hat / Clap', col: '#8bf33a', freq: 620 },
+  { name: 'Bass / 808', col: '#ff9a2e', freq: 52 },
+  { name: 'Synth Loop', col: '#e040fb', freq: 330 },
+  { name: 'Vocal Chop', col: '#ff5d8f', freq: 440 },
+  { name: 'Perc Loop', col: '#ffd23f', freq: 290 },
+  { name: 'FX / Riser', col: '#f5c542', freq: 520 }
+];
+const padGrid = document.getElementById('padGrid');
+PAD_ROWS.forEach((row, r) => {
+  for (let c = 0; c < 8; c++) {
+    const el = document.createElement('div');
+    el.className = 'pad';
+    el.style.setProperty('--pc', row.col);
+    el.innerHTML = `<div class="pad-name">${row.name} ${c+1}</div><div class="pad-sub"><span>${r<4?'1-Shot':'Loop'}</span><span style="color:${row.col}">P${r*8+c+1}</span></div>`;
+    el.onclick = () => {
+      el.classList.add('hit');
+      playTone(row.freq * (1 + c * 0.06), 0.14, r===4?'sawtooth':'sine');
+      setTimeout(() => el.classList.remove('hit'), 150);
+    };
+    padGrid.appendChild(el);
+  }
+});
+function setPadMode(btn) {
+  btn.parentElement.querySelectorAll('.pill-btn').forEach(b => {
+    if (['One-Shot','Loop','Gate'].includes(b.textContent)) b.classList.remove('on');
+  });
+  btn.classList.add('on');
+}
+function stopAllPads() {
+  document.querySelectorAll('.pad').forEach(p => p.classList.remove('hit'));
+}
+
+// Create / Sequencer
+const TRACKS = ['Batería','Bajo','Lead','Pad','Vocal (mic)'];
+const trackList = document.getElementById('trackList');
+TRACKS.forEach((t, i) => {
+  trackList.innerHTML += `
+    <div style="background:var(--panel2);padding:6px 8px;border-radius:6px;display:flex;justify-content:space-between;align-items:center">
+      <span>${t}</span>
+      <div style="display:flex;gap:3px">
+        <button class="chip" onclick="this.classList.toggle('on')">M</button>
+        <button class="chip" onclick="this.classList.toggle('on')">S</button>
+      </div>
+    </div>`;
+});
+const DRUMS = ['Kick','Snare','Clap','Hi-Hat','Open Hat','Perc','Tom','808'];
+const seqGrid = document.getElementById('seqGrid');
+let seqTimer = null, seqStep = 0, seqBpm = 128;
+function buildSeq() {
+  seqGrid.innerHTML = '';
+  DRUMS.forEach((d, r) => {
+    let steps = '';
+    for (let c = 0; c < 16; c++) {
+      const on = (r===0 && c%4===0) || (r===1 && (c===4||c===12)) || (r===3 && c%2===0);
+      steps += `<div class="seq-step ${c%4===0?'beat':''} ${on?'on':''}" data-r="${r}" data-c="${c}" onclick="toggleStep(event,this)"></div>`;
+    }
+    seqGrid.innerHTML += `<div class="seq-row"><span style="color:var(--dim);font-size:11px">${d}</span>${steps}</div>`;
+  });
+}
+buildSeq();
+function toggleStep(e, el) {
+  if (e.altKey) { el.classList.add('on'); el.textContent = el.textContent === 'x2' ? 'x4' : 'x2'; }
+  else if (e.shiftKey) { el.classList.add('on'); el.style.opacity = '0.55'; }
+  else { el.classList.toggle('on'); el.textContent = ''; el.style.opacity = '1'; }
+}
+function regenSeq() {
+  document.querySelectorAll('.seq-step').forEach(el => {
+    el.classList.toggle('on', Math.random() < 0.25);
+  });
+}
+function toggleSeq() {
+  const b = document.getElementById('seqPlayBtn');
+  if (seqTimer) { clearInterval(seqTimer); seqTimer = null; b.textContent = '> Play'; return; }
+  b.textContent = '|| Pausa';
+  seqTimer = setInterval(() => {
+    document.querySelectorAll('.seq-step').forEach(el => el.classList.toggle('play', Number(el.dataset.c) === seqStep));
+    seqStep = (seqStep + 1) % 16;
+  }, 60000 / seqBpm / 4);
+}
+function stopSeq() {
+  if (seqTimer) toggleSeq();
+  seqStep = 0;
+  document.querySelectorAll('.seq-step').forEach(el => el.classList.remove('play'));
+}
+function adjSeqBpm(d) {
+  seqBpm = Math.max(60, Math.min(200, seqBpm + d));
+  document.getElementById('seqBpmLbl').textContent = seqBpm + ' BPM';
+}
+
+// Library
+const SONGS = [
+  { title: 'Noche de Fuego', artist: 'DJ Mix', bpm: 128, key: '8A', dur: '3:42', stems: true },
+  { title: 'Perreo Galáctico', artist: 'Luna Beats', bpm: 96, key: '5A', dur: '3:15', stems: true },
+  { title: 'Deep Horizon', artist: 'Kaleo', bpm: 124, key: '11B', dur: '6:20', stems: false },
+  { title: 'Afro Sunrise', artist: 'Mavu', bpm: 122, key: '9A', dur: '5:47', stems: false },
+  { title: 'Bass Theory', artist: 'Nox', bpm: 140, key: '4A', dur: '4:05', stems: true },
+  { title: 'Tech Ritual', artist: 'Orbe', bpm: 126, key: '7A', dur: '6:02', stems: false }
+];
+function renderLib() {
+  const q = document.getElementById('libSearch').value.toLowerCase();
+  const rows = SONGS.filter(s => !q || s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q) || String(s.bpm).includes(q) || s.key.toLowerCase().includes(q));
+  document.getElementById('libCount').textContent = rows.length + ' canciones';
+  document.getElementById('libBody').innerHTML = rows.map(s => `
+    <tr>
+      <td><strong>${s.title}</strong></td>
+      <td style="color:var(--dim)">${s.artist}</td>
+      <td>${s.bpm}</td><td>${s.key}</td><td style="color:var(--dim)">${s.dur}</td>
+      <td style="color:${s.stems?'var(--ok)':'var(--dim)'}">${s.stems?'Listos':'--'}</td>
+      <td>${[1,2,3,4].map(d=>`<button class="chip" onclick="alert('Cargado ${s.title} en Deck ${d}')">D${d}</button>`).join(' ')}</td>
+    </tr>`).join('');
+}
+renderLib();
+
+// Connections Log
+function logConn(target, msg) {
+  const el = document.getElementById('log' + target);
+  el.innerHTML += `<br>[${new Date().toLocaleTimeString()}] ${msg}`;
+  el.scrollTop = el.scrollHeight;
+}
+function simPhone(mode) {
+  const badge = document.getElementById('phoneBadge');
+  badge.classList.remove('wait');
+  if (mode === 'USB') {
+    badge.textContent = '● Conectado por USB (ADB)';
+    logConn('PHONE', 'adb reverse tcp:8089 tcp:8089 activo -> http://127.0.0.1:8089/phone');
+  } else {
+    badge.textContent = '● Conectado por LAN Wi-Fi';
+    logConn('PHONE', 'Servidor LAN activo -> http://192.168.1.50:8089/phone');
+  }
+}
+</script>
+</body>
+</html>

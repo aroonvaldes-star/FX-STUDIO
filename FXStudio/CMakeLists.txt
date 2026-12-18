@@ -23,11 +23,11 @@ juce_add_gui_app(FXStudio
 target_sources(FXStudio PRIVATE
     Source/Main.cpp
     Source/MainComponent.h
+    Source/DSP/IsolatorEQ.h
 )
 
 target_include_directories(FXStudio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Source
-    ${CMAKE_CURRENT_SOURCE_DIR}/../Source
 )
 
 target_compile_definitions(FXStudio PUBLIC
