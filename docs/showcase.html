@@ -626,10 +626,184 @@ const DECK_COLORS = ["var(--d1)", "var(--d2)", "var(--d3)", "var(--d4)"];
 const DECK_BPMS = [128.0, 126.0, 124.5, 130.0];
 let audioCtx = null;
 let midiDeckMuted = false;
+let impulseBuffer = null;
 
 function ensureAudio() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // Impulse response para Reverb / Space en tiempo real
+    const len = audioCtx.sampleRate * 1.4;
+    impulseBuffer = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulseBuffer.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4);
+      }
+    }
+  }
   if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+// Motor de Audio + FX en tiempo real por cada Deck (1..4)
+const deckState = Array.from({ length: 4 }, (_, d) => ({
+  playing: false,
+  timer: null,
+  step: 0,
+  fxOn: true,
+  stem: 'ALL',
+  colorFx: 'Space',
+  slots: [
+    { fx: 'Reverb', on: false, p: [0.35, 0.5, 0.65] },
+    { fx: 'Echo',   on: false, p: [0.35, 0.5, 0.65] },
+    { fx: 'Flanger',on: false, p: [0.35, 0.5, 0.65] }
+  ],
+  eq: [0.5, 0.5, 0.5],
+  vol: 0.8,
+  nodes: null
+}));
+
+function makeDistortionCurve(amount) {
+  const n = 256, curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = Math.tanh(x * (1 + amount * 8));
+  }
+  return curve;
+}
+
+function initDeckNodes(d) {
+  ensureAudio();
+  const st = deckState[d];
+  if (st.nodes) return st.nodes;
+  const input = audioCtx.createGain();
+  const low = audioCtx.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 220;
+  const mid = audioCtx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1000; mid.Q.value = 1.0;
+  const high = audioCtx.createBiquadFilter(); high.type = 'highshelf'; high.frequency.value = 3400;
+  const fxFilter = audioCtx.createBiquadFilter(); fxFilter.type = 'allpass'; fxFilter.frequency.value = 1200;
+  const shaper = audioCtx.createWaveShaper();
+  const delay = audioCtx.createDelay(2.0); delay.delayTime.value = 0.25;
+  const fb = audioCtx.createGain(); fb.gain.value = 0.0;
+  const delayWet = audioCtx.createGain(); delayWet.gain.value = 0.0;
+  const rev = audioCtx.createConvolver(); rev.buffer = impulseBuffer;
+  const revWet = audioCtx.createGain(); revWet.gain.value = 0.0;
+  const gateGain = audioCtx.createGain(); gateGain.gain.value = 1.0;
+  const outGain = audioCtx.createGain(); outGain.gain.value = st.vol * 0.45;
+
+  input.connect(low); low.connect(mid); mid.connect(high); high.connect(fxFilter);
+  fxFilter.connect(shaper);
+  shaper.connect(gateGain);
+  shaper.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(delayWet); delayWet.connect(gateGain);
+  shaper.connect(rev); rev.connect(revWet); revWet.connect(gateGain);
+  gateGain.connect(outGain); outGain.connect(audioCtx.destination);
+
+  st.nodes = { input, low, mid, high, fxFilter, shaper, delay, fb, delayWet, revWet, gateGain, outGain };
+  updateDeckDSP(d);
+  return st.nodes;
+}
+
+function updateDeckDSP(d) {
+  const st = deckState[d];
+  if (!st.nodes || !audioCtx) return;
+  const n = st.nodes;
+  const now = audioCtx.currentTime;
+  n.low.gain.setTargetAtTime((st.eq[0] - 0.5) * 24, now, 0.02);
+  n.mid.gain.setTargetAtTime((st.eq[1] - 0.5) * 24, now, 0.02);
+  n.high.gain.setTargetAtTime((st.eq[2] - 0.5) * 24, now, 0.02);
+  n.outGain.gain.setTargetAtTime(st.vol * 0.45, now, 0.02);
+
+  let dWet = 0, dFb = 0, dTime = 0.25, rWet = 0, drive = 0;
+  let fType = 'allpass', fFreq = 1200, fQ = 1.0;
+
+  if (st.colorFx === 'Filter') { fType = 'lowpass'; fFreq = 750; fQ = 3.5; }
+  else if (st.colorFx === 'Sweep') { fType = 'highpass'; fFreq = 1100; fQ = 3.0; }
+  else if (st.colorFx === 'Dub Echo') { dWet = 0.35; dFb = 0.45; dTime = 0.32; }
+  else if (st.colorFx === 'Space') { rWet = 0.25; }
+  else if (st.colorFx === 'Crush') { drive = 0.45; }
+
+  if (st.fxOn) {
+    st.slots.forEach(sl => {
+      if (!sl.on) return;
+      const mix = sl.p[0], time = sl.p[1], feed = sl.p[2];
+      const name = sl.fx.toLowerCase();
+      if (name.includes('reverb') || name.includes('shimmer')) {
+        rWet = Math.max(rWet, 0.25 + mix * 0.7);
+      } else if (name.includes('echo') || name.includes('delay') || name.includes('roll')) {
+        dTime = 0.08 + time * 0.55;
+        dFb = Math.min(0.82, 0.15 + feed * 0.65);
+        dWet = Math.max(dWet, 0.2 + mix * 0.75);
+      } else if (name.includes('flanger') || name.includes('phaser') || name.includes('chorus') || name.includes('vibrato')) {
+        fType = 'bandpass';
+        fFreq = 350 + time * 2600;
+        fQ = 2.0 + feed * 6.0;
+      } else if (name.includes('bitcrusher') || name.includes('saturation') || name.includes('amp') || name.includes('exciter')) {
+        drive = Math.max(drive, 0.2 + mix * 0.8);
+      }
+    });
+  }
+
+  n.fxFilter.type = fType;
+  n.fxFilter.frequency.setTargetAtTime(fFreq, now, 0.03);
+  n.fxFilter.Q.setTargetAtTime(fQ, now, 0.03);
+  n.delay.delayTime.setTargetAtTime(dTime, now, 0.03);
+  n.fb.gain.setTargetAtTime(dFb, now, 0.03);
+  n.delayWet.gain.setTargetAtTime(dWet, now, 0.03);
+  n.revWet.gain.setTargetAtTime(rWet, now, 0.03);
+  n.shaper.curve = drive > 0.05 ? makeDistortionCurve(drive) : null;
+}
+
+function triggerDeckStepSound(d) {
+  const st = deckState[d];
+  const n = initDeckNodes(d);
+  const now = audioCtx.currentTime;
+  const s = st.step;
+
+  // Gater FX en tiempo real
+  const hasGater = st.fxOn && st.slots.some(sl => sl.on && (sl.fx.includes('Gater') || sl.fx.includes('Tremolo')));
+  n.gateGain.gain.setTargetAtTime(hasGater && (s % 2 === 1) ? 0.12 : 1.0, now, 0.01);
+
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  if (d === 0) {
+    o.type = s % 4 === 0 ? 'sine' : 'triangle';
+    o.frequency.setValueAtTime(s % 4 === 0 ? 115 : 440, now);
+    o.frequency.exponentialRampToValueAtTime(s % 4 === 0 ? 45 : 220, now + 0.12);
+    g.gain.setValueAtTime(0.55, now);
+  } else if (d === 1) {
+    const bass = [55, 55, 65.4, 73.4];
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(bass[s % 4], now);
+    g.gain.setValueAtTime(0.35, now);
+  } else if (d === 2) {
+    const arp = [261.6, 311.1, 392.0, 466.2];
+    o.type = 'square';
+    o.frequency.setValueAtTime(arp[s % 4], now);
+    g.gain.setValueAtTime(0.22, now);
+  } else {
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(s % 2 === 0 ? 196 : 293.7, now);
+    g.gain.setValueAtTime(0.25, now);
+  }
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+  o.connect(g); g.connect(n.input);
+  o.start(now); o.stop(now + 0.19);
+  st.step = (st.step + 1) % 16;
+}
+
+function toggleDeckPlay(d, btn) {
+  ensureAudio();
+  const st = deckState[d];
+  st.playing = !st.playing;
+  btn.classList.toggle('on', st.playing);
+  btn.textContent = st.playing ? '|| Pausa' : '> Play';
+  btn.blur();
+  if (st.playing) {
+    initDeckNodes(d);
+    const ms = Math.max(80, 60000 / DECK_BPMS[d] / 2);
+    triggerDeckStepSound(d);
+    st.timer = setInterval(() => triggerDeckStepSound(d), ms);
+  } else {
+    clearInterval(st.timer); st.timer = null;
+  }
 }
 
 function playTone(freq, dur=0.14, type='sine') {
@@ -688,12 +862,12 @@ for (let d = 0; d < 4; d++) {
     slotsHtml += `
       <div class="fx-slot">
         <div class="fx-top">
-          <select class="fx-select">${opts}</select>
-          <button class="chip fx-pwr" onclick="this.classList.toggle('on')">FX</button>
+          <select class="fx-select" onchange="deckState[${d}].slots[${s}].fx=this.value;updateDeckDSP(${d});this.blur();">${opts}</select>
+          <button class="chip fx-pwr" onclick="this.classList.toggle('on');deckState[${d}].slots[${s}].on=this.classList.contains('on');updateDeckDSP(${d});this.blur();">FX</button>
         </div>
         <div class="knobs-row">
           ${['Mix','Time','Feed'].map((lbl, k) => `
-            <div class="knob-wrap" onmousedown="startKnobDrag(event, this)">
+            <div class="knob-wrap" data-deck="${d}" data-slot="${s}" data-param="${k}" onpointerdown="startKnobDrag(event, this)">
               <div class="knob" style="--ang:${(k*35-45)}deg"></div>
               <span class="knob-lbl">${lbl}</span>
             </div>`).join('')}
@@ -704,7 +878,7 @@ for (let d = 0; d < 4; d++) {
     <div class="deck" style="--dc:${DECK_COLORS[d]}">
       <div class="deck-hdr">
         <div class="deck-title"><span class="dot"></span>Deck ${d+1}</div>
-        <button class="mini-btn on" style="flex:0 0 54px" onclick="this.classList.toggle('on');this.textContent=this.classList.contains('on')?'FX ON':'FX OFF'">FX ON</button>
+        <button class="mini-btn on" style="flex:0 0 54px" onclick="this.classList.toggle('on');deckState[${d}].fxOn=this.classList.contains('on');this.textContent=deckState[${d}].fxOn?'FX ON':'FX OFF';updateDeckDSP(${d});this.blur();">FX ON</button>
       </div>
       <div class="bpm-box">
         <div class="bpm-num" id="bpm-${d}">${DECK_BPMS[d].toFixed(1)}</div>
@@ -718,23 +892,23 @@ for (let d = 0; d < 4; d++) {
         <button class="mini-btn on" onclick="syncDeck(${d})">SYNC</button>
       </div>
       <div class="row-btns">
-        <button class="mini-btn ${d===0?'on':''}" onclick="this.classList.toggle('on');this.textContent=this.classList.contains('on')?'|| Pausa':'> Play'">${d===0?'|| Pausa':'> Play'}</button>
+        <button class="mini-btn" onclick="toggleDeckPlay(${d}, this)">&gt; Play</button>
         <button class="mini-btn" style="color:var(--warn)" onclick="this.classList.toggle('on')">Rec Sample</button>
         <button class="mini-btn" style="color:var(--danger)" onclick="this.classList.toggle('on')">Rec Master</button>
       </div>
       <div class="sec-box">
         <div class="sec-title"><span>STEM FX</span></div>
-        <div class="chips">${['ALL','VOC','INST','BASS','BEAT'].map((x,i)=>`<button class="chip ${i===0?'on':''}" onclick="selectChip(this)">${x}</button>`).join('')}</div>
+        <div class="chips">${['ALL','VOC','INST','BASS','BEAT'].map((x,i)=>`<button class="chip ${i===0?'on':''}" onclick="selectChip(this);deckState[${d}].stem='${x}';updateDeckDSP(${d})">${x}</button>`).join('')}</div>
       </div>
       <div class="sec-box">
         <div class="sec-title"><span>COLOR FX</span></div>
-        <div class="chips">${['Filter','Dub Echo','Noise','Space','Crush','Sweep'].map((x,i)=>`<button class="chip ${i===3?'on':''}" onclick="selectChip(this)">${x}</button>`).join('')}</div>
+        <div class="chips">${['Filter','Dub Echo','Noise','Space','Crush','Sweep'].map((x,i)=>`<button class="chip ${i===3?'on':''}" onclick="selectChip(this);deckState[${d}].colorFx='${x}';updateDeckDSP(${d})">${x}</button>`).join('')}</div>
       </div>
       ${slotsHtml}
       <div class="sec-box">
         <div class="knobs-row">
           ${['Bajos','Medios','Altos','Vol'].map((lbl, k) => `
-            <div class="knob-wrap" onmousedown="startKnobDrag(event, this)">
+            <div class="knob-wrap" data-deck="${d}" data-mix="${k}" onpointerdown="startKnobDrag(event, this)">
               <div class="knob" style="--ang:${k===3?40:0}deg"></div>
               <span class="knob-lbl">${lbl}</span>
             </div>`).join('')}
@@ -801,20 +975,71 @@ function syncDeck(d) {
 }
 function cleanAllFX() {
   document.querySelectorAll('.fx-pwr').forEach(b => b.classList.remove('on'));
+  deckState.forEach((st, d) => {
+    st.slots.forEach(sl => sl.on = false);
+    updateDeckDSP(d);
+  });
 }
 
-// Knob drag
+// Evitar que <select> o <button> se queden pegados al foco del teclado
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.tagName === 'SELECT') e.target.blur();
+});
+document.addEventListener('click', (e) => {
+  const b = e.target && e.target.closest('button');
+  if (b) b.blur();
+});
+
+// Knob drag con Pointer Events (sin pegarse al ratón ni al teclado)
 function startKnobDrag(e, wrap) {
+  e.preventDefault();
+  ensureAudio();
   const knob = wrap.querySelector('.knob');
   const startY = e.clientY;
+  const pid = e.pointerId;
   const cur = parseFloat(getComputedStyle(knob).getPropertyValue('--ang')) || 0;
-  const onMove = (ev) => {
-    const ang = Math.max(-135, Math.min(135, cur + (startY - ev.clientY) * 2));
+  try { wrap.setPointerCapture(pid); } catch(_) {}
+
+  const applyAngle = (ang) => {
     knob.style.setProperty('--ang', ang + 'deg');
+    const norm = (ang + 135) / 270; // 0..1
+    const d = wrap.dataset.deck !== undefined ? Number(wrap.dataset.deck) : -1;
+    if (d >= 0 && d < 4) {
+      if (wrap.dataset.slot !== undefined) {
+        const s = Number(wrap.dataset.slot), p = Number(wrap.dataset.param);
+        deckState[d].slots[s].p[p] = norm;
+        if (!deckState[d].slots[s].on && norm > 0.05) {
+          deckState[d].slots[s].on = true;
+          wrap.closest('.fx-slot')?.querySelector('.fx-pwr')?.classList.add('on');
+        }
+        updateDeckDSP(d);
+      } else if (wrap.dataset.mix !== undefined) {
+        const m = Number(wrap.dataset.mix);
+        if (m < 3) deckState[d].eq[m] = norm;
+        else deckState[d].vol = norm;
+        updateDeckDSP(d);
+      }
+    }
   };
-  const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
-  window.addEventListener('mousemove', onMove);
-  window.addEventListener('mouseup', onUp);
+
+  const onMove = (ev) => {
+    if (ev.buttons === 0) { onUp(); return; }
+    const ang = Math.max(-135, Math.min(135, cur + (startY - ev.clientY) * 2));
+    applyAngle(ang);
+  };
+  const onUp = () => {
+    try { wrap.releasePointerCapture(pid); } catch(_) {}
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    window.removeEventListener('blur', onUp);
+    wrap.removeEventListener('lostpointercapture', onUp);
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+  window.addEventListener('blur', onUp);
+  wrap.addEventListener('lostpointercapture', onUp);
 }
 
 // Sampler 8x8
@@ -1095,6 +1320,7 @@ function simPhoneMidi() {
   logMidi(`IN <- Teléfono USB/LAN -> MIDI ${prMidiName(prRowToMidi(r))}`);
 }
 window.addEventListener('keydown', (e) => {
+  if (e.target && ['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
   if (!document.getElementById('view-piano').classList.contains('active')) return;
   const map = {
     z:24, x:22, c:20, v:19, b:17, n:15, m:13,
