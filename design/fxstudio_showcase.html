@@ -339,8 +339,10 @@
       <button class="tab-btn active" onclick="switchTab('mix', this)">Mezclar</button>
       <button class="tab-btn" onclick="switchTab('sampler', this)">Sampler 8x8</button>
       <button class="tab-btn" onclick="switchTab('create', this)">Crear</button>
+      <button class="tab-btn" onclick="switchTab('piano', this)">Piano Roll</button>
+      <button class="tab-btn" onclick="switchTab('midi', this)">MIDI</button>
       <button class="tab-btn" onclick="switchTab('library', this)">Biblioteca</button>
-      <button class="tab-btn" onclick="switchTab('connect', this)">Conexiones (VDJ · Mixxx · Móvil)</button>
+      <button class="tab-btn" onclick="switchTab('connect', this)">Conexiones</button>
     </div>
     <div class="sep"></div>
     <button class="pill-btn on" id="audioBtn" onclick="this.classList.toggle('on')">Audio: PipeWire / WASAPI 48k</button>
@@ -404,38 +406,78 @@
       <div class="panel-card">
         <div class="sec-title"><span>PISTAS INDEPENDIENTES</span></div>
         <div id="trackList" style="display:flex;flex-direction:column;gap:6px"></div>
-        <div class="sec-title" style="margin-top:12px"><span>MIDI IN / OUT &amp; MÓVIL</span></div>
-        <div style="display:flex;flex-direction:column;gap:6px">
+      </div>
+      <div class="panel-card">
+        <div class="sec-title"><span>BATERÍA · 16 PASOS (Clic = paso · Shift+clic = prob 50% · Alt+clic = ratchet)</span></div>
+        <div id="seqGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3B: PIANO ROLL (INDEPENDIENTE) -->
+  <section id="view-piano" class="view">
+    <div class="hdr" style="justify-content:space-between">
+      <div style="display:flex;gap:6px;align-items:center">
+        <strong style="color:#e040fb">PIANO ROLL · SYNTH STUDIO</strong>
+        <button class="pill-btn on" id="prPlayBtn" onclick="toggleSeq()">&gt; Play</button>
+        <button class="pill-btn" onclick="stopSeq()">Stop</button>
+        <button class="pill-btn" id="prRecBtn" onclick="togglePrRec(this)">● REC</button>
+        <div class="sep"></div>
+        <button class="pill-btn" onclick="adjPrOct(-1)">Oct -</button>
+        <span id="prOctLbl" style="font-weight:700;color:var(--d1);padding:0 4px">OCT 4</span>
+        <button class="pill-btn" onclick="adjPrOct(1)">Oct +</button>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="pill-btn warn" onclick="genPrMelody(false)">Generar Melodía</button>
+        <button class="pill-btn" onclick="genPrMelody(true)">Acordes</button>
+        <button class="pill-btn accent" onclick="alert('Melodía exportada a WAV estéreo (muestra).')">Exportar WAV</button>
+        <button class="pill-btn" style="color:var(--danger)" onclick="clearPr()">Limpiar</button>
+      </div>
+    </div>
+    <div class="panel-card" style="flex:1">
+      <div class="sec-title"><span>13 NOTAS CROMÁTICAS × 16 PASOS (Clic = nota · Teclado QWERTY A–K en vivo)</span></div>
+      <div id="pianoRollGrid"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 3C: MIDI (INDEPENDIENTE) -->
+  <section id="view-midi" class="view">
+    <div class="conn-grid">
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d1)">MIDI IN / OUT (USB &amp; Virtual)</strong>
           <button class="pill-btn accent" onclick="initWebMidi()">Conectar Web MIDI</button>
-          <select id="midiInSel" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:4px;border-radius:4px;font-size:10.5px">
-            <option>MIDI IN: Controlador / USB-MIDI</option>
-          </select>
-          <select id="midiOutSel" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:4px;border-radius:4px;font-size:10.5px">
-            <option>MIDI OUT: Midi Through / loopMIDI</option>
-          </select>
-          <button class="pill-btn" onclick="simPhoneMidi()">📱 Simular Nota Teléfono → MIDI</button>
-          <div id="midiStatusLbl" style="font-size:10px;color:var(--dim);font-family:monospace">MIDI listo (QWERTY A–K activo)</div>
+        </div>
+        <select id="midiInSel" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:6px;border-radius:5px">
+          <option>MIDI IN: Controlador / USB-MIDI</option>
+        </select>
+        <select id="midiOutSel" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:6px;border-radius:5px">
+          <option>MIDI OUT: Midi Through (Linux) / loopMIDI (Windows)</option>
+        </select>
+        <div id="midiStatusLbl" class="log-box">[MIDI] Listo. Conecta un teclado USB-MIDI o usa QWERTY A–K en Piano Roll.</div>
+      </div>
+
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d3)">Salida MIDI hacia Mixxx (4 Decks)</strong>
+          <span class="status-badge">Canales 1–4</span>
+        </div>
+        <p style="color:var(--dim);margin:0">Envío estándar de <code>CC 7</code> (Vol), <code>CC 10–12</code> (EQ), <code>CC 13</code> (Color FX), <code>CC 20–67</code> (Perillas FX), <code>Note 1–16</code> (Slots) y <code>Note 127</code> (FX OFF).</p>
+        <div class="row-btns">
+          <button class="pill-btn accent" onclick="logMidi('OUT -> Ch1 CC 7 = 102 (Deck 1 Vol)')">Test CC Volumen</button>
+          <button class="pill-btn" onclick="logMidi('OUT -> Ch1..4 Note 127 (FX OFF Pánico)')">Pánico MIDI</button>
         </div>
       </div>
-      <div style="display:flex;flex-direction:column;gap:8px">
-        <div class="panel-card">
-          <div class="sec-title"><span>BATERÍA · 16 PASOS (Clic = paso · Shift+clic = prob 50% · Alt+clic = ratchet)</span></div>
-          <div id="seqGrid"></div>
+
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d4)">Teléfono Android → MIDI (USB / LAN)</strong>
+          <span class="status-badge">Audio-a-MIDI</span>
         </div>
-        <div class="panel-card">
-          <div class="sec-title" style="align-items:center">
-            <span>PIANO ROLL · 13 NOTAS × 16 PASOS (Clic = nota · Teclado A–K en vivo)</span>
-            <div style="display:flex;gap:4px">
-              <button class="chip" id="prRecBtn" onclick="togglePrRec(this)">● REC</button>
-              <button class="chip" onclick="adjPrOct(-1)">Oct -</button>
-              <span id="prOctLbl" style="font-size:10px;color:var(--d1);padding:2px 4px">OCT 4</span>
-              <button class="chip" onclick="adjPrOct(1)">Oct +</button>
-              <button class="chip" onclick="genPrMelody(false)">Melodía</button>
-              <button class="chip" onclick="genPrMelody(true)">Acordes</button>
-              <button class="chip" onclick="clearPr()">Limpiar</button>
-            </div>
-          </div>
-          <div id="pianoRollGrid"></div>
+        <p style="color:var(--dim);margin:0">Convierte piano táctil, pads beatbox o micrófono del teléfono (<code>/phone</code>) en notas MIDI en tiempo real hacia Piano Roll o Mixxx/VDJ.</p>
+        <div class="row-btns">
+          <button class="pill-btn accent" onclick="simPhoneMidi()">🎹 Nota Piano Móvil → MIDI</button>
+          <button class="pill-btn" onclick="logMidi('IN <- Teléfono Beatbox Kick Note 36 vel 115')">🥁 Beatbox Móvil → MIDI</button>
         </div>
       </div>
     </div>
@@ -849,13 +891,18 @@ async function initWebMidi() {
     lbl.textContent = 'Permiso Web MIDI denegado';
   }
 }
+function logMidi(msg) {
+  const el = document.getElementById('midiStatusLbl');
+  el.innerHTML += `<br>[${new Date().toLocaleTimeString()}] ${msg}`;
+  el.scrollTop = el.scrollHeight;
+}
 function simPhoneMidi() {
   const r = Math.floor(Math.random() * 13);
   triggerPrRow(r);
-  document.getElementById('midiStatusLbl').textContent = `Teléfono USB/LAN -> MIDI ${PR_NOTES[r]}${prOctave}`;
+  logMidi(`IN <- Teléfono USB/LAN -> MIDI ${PR_NOTES[r]}${prOctave}`);
 }
 window.addEventListener('keydown', (e) => {
-  if (!document.getElementById('view-create').classList.contains('active')) return;
+  if (!document.getElementById('view-piano').classList.contains('active')) return;
   const map = { a:12, w:11, s:10, e:9, d:8, f:7, t:6, g:5, y:4, h:3, u:2, j:1, k:0 };
   const r = map[e.key.toLowerCase()];
   if (r !== undefined) triggerPrRow(r);
