@@ -291,6 +291,21 @@
   .seq-step.on { background: var(--d3); color: #06101a; }
   .seq-step.play { outline: 2px solid #fff; }
 
+  /* Piano Roll */
+  .pr-row { display: grid; grid-template-columns: 44px repeat(16, 1fr); gap: 2px; align-items: center; margin-bottom: 2px; }
+  .pr-key {
+    height: 16px; border-radius: 3px; font-size: 9px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    background: #1b2636; color: var(--txt);
+  }
+  .pr-key.sharp { background: #0d141f; color: var(--dim); }
+  .pr-cell {
+    height: 16px; background: #141d2b; border-radius: 2px; cursor: pointer;
+  }
+  .pr-cell.beat { background: #1a2638; }
+  .pr-cell.on { background: #e040fb; }
+  .pr-cell.play { outline: 1.5px solid #fff; }
+
   /* Library */
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #18222f; font-size: 11.5px; }
@@ -389,10 +404,39 @@
       <div class="panel-card">
         <div class="sec-title"><span>PISTAS INDEPENDIENTES</span></div>
         <div id="trackList" style="display:flex;flex-direction:column;gap:6px"></div>
+        <div class="sec-title" style="margin-top:12px"><span>MIDI IN / OUT &amp; MÓVIL</span></div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button class="pill-btn accent" onclick="initWebMidi()">Conectar Web MIDI</button>
+          <select id="midiInSel" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:4px;border-radius:4px;font-size:10.5px">
+            <option>MIDI IN: Controlador / USB-MIDI</option>
+          </select>
+          <select id="midiOutSel" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:4px;border-radius:4px;font-size:10.5px">
+            <option>MIDI OUT: Midi Through / loopMIDI</option>
+          </select>
+          <button class="pill-btn" onclick="simPhoneMidi()">📱 Simular Nota Teléfono → MIDI</button>
+          <div id="midiStatusLbl" style="font-size:10px;color:var(--dim);font-family:monospace">MIDI listo (QWERTY A–K activo)</div>
+        </div>
       </div>
-      <div class="panel-card">
-        <div class="sec-title"><span>BATERÍA · 16 PASOS (Clic = paso · Shift+clic = prob 50% · Alt+clic = ratchet)</span></div>
-        <div id="seqGrid"></div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="panel-card">
+          <div class="sec-title"><span>BATERÍA · 16 PASOS (Clic = paso · Shift+clic = prob 50% · Alt+clic = ratchet)</span></div>
+          <div id="seqGrid"></div>
+        </div>
+        <div class="panel-card">
+          <div class="sec-title" style="align-items:center">
+            <span>PIANO ROLL · 13 NOTAS × 16 PASOS (Clic = nota · Teclado A–K en vivo)</span>
+            <div style="display:flex;gap:4px">
+              <button class="chip" id="prRecBtn" onclick="togglePrRec(this)">● REC</button>
+              <button class="chip" onclick="adjPrOct(-1)">Oct -</button>
+              <span id="prOctLbl" style="font-size:10px;color:var(--d1);padding:2px 4px">OCT 4</span>
+              <button class="chip" onclick="adjPrOct(1)">Oct +</button>
+              <button class="chip" onclick="genPrMelody(false)">Melodía</button>
+              <button class="chip" onclick="genPrMelody(true)">Acordes</button>
+              <button class="chip" onclick="clearPr()">Limpiar</button>
+            </div>
+          </div>
+          <div id="pianoRollGrid"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -694,19 +738,128 @@ function toggleSeq() {
   if (seqTimer) { clearInterval(seqTimer); seqTimer = null; b.textContent = '> Play'; return; }
   b.textContent = '|| Pausa';
   seqTimer = setInterval(() => {
-    document.querySelectorAll('.seq-step').forEach(el => el.classList.toggle('play', Number(el.dataset.c) === seqStep));
+    document.querySelectorAll('.seq-step').forEach(el => {
+      const hit = Number(el.dataset.c) === seqStep;
+      el.classList.toggle('play', hit);
+      if (hit && el.classList.contains('on')) {
+        const r = Number(el.dataset.r);
+        playTone(r === 0 ? 60 : r === 1 ? 180 : 520, 0.08, r === 0 ? 'sine' : 'triangle');
+      }
+    });
+    document.querySelectorAll('.pr-cell').forEach(el => {
+      const hit = Number(el.dataset.c) === seqStep;
+      el.classList.toggle('play', hit);
+      if (hit && el.classList.contains('on')) {
+        playTone(prNoteFreq(Number(el.dataset.r)), 0.16, 'sawtooth');
+      }
+    });
     seqStep = (seqStep + 1) % 16;
   }, 60000 / seqBpm / 4);
 }
 function stopSeq() {
   if (seqTimer) toggleSeq();
   seqStep = 0;
-  document.querySelectorAll('.seq-step').forEach(el => el.classList.remove('play'));
+  document.querySelectorAll('.seq-step, .pr-cell').forEach(el => el.classList.remove('play'));
 }
 function adjSeqBpm(d) {
   seqBpm = Math.max(60, Math.min(200, seqBpm + d));
   document.getElementById('seqBpmLbl').textContent = seqBpm + ' BPM';
 }
+
+// Piano Roll 13x16 + MIDI
+const PR_NOTES = ['C+','B','A#','A','G#','G','F#','F','E','D#','D','C#','C'];
+let prOctave = 4, prRec = false;
+const prGridEl = document.getElementById('pianoRollGrid');
+
+function prNoteFreq(rowIdx) {
+  const midi = (prOctave + 1) * 12 + (12 - rowIdx);
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+function buildPianoRoll() {
+  prGridEl.innerHTML = '';
+  PR_NOTES.forEach((n, r) => {
+    let cells = '';
+    for (let c = 0; c < 16; c++) {
+      cells += `<div class="pr-cell ${c%4===0?'beat':''}" data-r="${r}" data-c="${c}" onclick="togglePrCell(this)"></div>`;
+    }
+    prGridEl.innerHTML += `<div class="pr-row"><div class="pr-key ${n.includes('#')?'sharp':''}" onclick="triggerPrRow(${r})">${n}</div>${cells}</div>`;
+  });
+}
+buildPianoRoll();
+
+function togglePrCell(el) {
+  el.classList.toggle('on');
+  if (el.classList.contains('on')) playTone(prNoteFreq(Number(el.dataset.r)), 0.16, 'sawtooth');
+}
+function triggerPrRow(r) {
+  playTone(prNoteFreq(r), 0.18, 'sawtooth');
+  const midi = (prOctave + 1) * 12 + (12 - r);
+  document.getElementById('midiStatusLbl').textContent = `MIDI Note ${midi} (${PR_NOTES[r]}${prOctave})`;
+  if (prRec) {
+    const cell = prGridEl.querySelector(`.pr-cell[data-r="${r}"][data-c="${seqStep}"]`);
+    if (cell) cell.classList.add('on');
+  }
+}
+function togglePrRec(btn) { prRec = !prRec; btn.classList.toggle('on', prRec); }
+function adjPrOct(d) {
+  prOctave = Math.max(2, Math.min(6, prOctave + d));
+  document.getElementById('prOctLbl').textContent = 'OCT ' + prOctave;
+}
+function clearPr() { prGridEl.querySelectorAll('.pr-cell').forEach(c => c.classList.remove('on')); }
+function genPrMelody(chords) {
+  clearPr();
+  const scaleRows = [12, 10, 9, 7, 5, 4, 2, 0];
+  for (let c = 0; c < 16; c += (chords ? 4 : 2)) {
+    const r = scaleRows[Math.floor(Math.random() * scaleRows.length)];
+    const el = prGridEl.querySelector(`.pr-cell[data-r="${r}"][data-c="${c}"]`);
+    if (el) el.classList.add('on');
+    if (chords) {
+      const r2 = Math.max(0, r - 3), r3 = Math.max(0, r - 7);
+      prGridEl.querySelector(`.pr-cell[data-r="${r2}"][data-c="${c}"]`)?.classList.add('on');
+      prGridEl.querySelector(`.pr-cell[data-r="${r3}"][data-c="${c}"]`)?.classList.add('on');
+    }
+  }
+}
+genPrMelody(false);
+
+async function initWebMidi() {
+  const lbl = document.getElementById('midiStatusLbl');
+  if (!navigator.requestMIDIAccess) {
+    lbl.textContent = 'Web MIDI no disponible en este navegador (simulado activo)';
+    return;
+  }
+  try {
+    const access = await navigator.requestMIDIAccess();
+    const inSel = document.getElementById('midiInSel');
+    const outSel = document.getElementById('midiOutSel');
+    inSel.innerHTML = ''; outSel.innerHTML = '';
+    access.inputs.forEach(inp => {
+      inSel.innerHTML += `<option>${inp.name}</option>`;
+      inp.onmidimessage = (msg) => {
+        const [st, note, vel] = msg.data;
+        if ((st & 0xf0) === 0x90 && vel > 0) triggerPrRow(12 - (note % 13));
+      };
+    });
+    access.outputs.forEach(out => { outSel.innerHTML += `<option>${out.name}</option>`; });
+    if (!inSel.innerHTML) inSel.innerHTML = '<option>MIDI IN: Sin dispositivos USB</option>';
+    if (!outSel.innerHTML) outSel.innerHTML = '<option>MIDI OUT: Midi Through / loopMIDI</option>';
+    lbl.textContent = `Web MIDI conectado (${access.inputs.size} IN / ${access.outputs.size} OUT)`;
+  } catch (e) {
+    lbl.textContent = 'Permiso Web MIDI denegado';
+  }
+}
+function simPhoneMidi() {
+  const r = Math.floor(Math.random() * 13);
+  triggerPrRow(r);
+  document.getElementById('midiStatusLbl').textContent = `Teléfono USB/LAN -> MIDI ${PR_NOTES[r]}${prOctave}`;
+}
+window.addEventListener('keydown', (e) => {
+  if (!document.getElementById('view-create').classList.contains('active')) return;
+  const map = { a:12, w:11, s:10, e:9, d:8, f:7, t:6, g:5, y:4, h:3, u:2, j:1, k:0 };
+  const r = map[e.key.toLowerCase()];
+  if (r !== undefined) triggerPrRow(r);
+});
 
 // Library
 const SONGS = [
