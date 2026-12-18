@@ -430,7 +430,8 @@
       <div style="display:flex;gap:6px">
         <button class="pill-btn warn" onclick="genPrMelody(false)">Generar Melodía</button>
         <button class="pill-btn" onclick="genPrMelody(true)">Acordes</button>
-        <button class="pill-btn accent" onclick="alert('Melodía exportada a WAV estéreo (muestra).')">Exportar WAV</button>
+        <button class="pill-btn accent" onclick="sendMidiToDeck('Piano Roll')">Enviar a Deck (Sin afectar FX)</button>
+        <button class="pill-btn" onclick="alert('Melodía exportada a WAV estéreo (muestra).')">Exportar WAV</button>
         <button class="pill-btn" style="color:var(--danger)" onclick="clearPr()">Limpiar</button>
       </div>
     </div>
@@ -459,13 +460,22 @@
 
       <div class="conn-card">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <strong style="font-size:14px;color:var(--d3)">Salida MIDI hacia Mixxx (4 Decks)</strong>
-          <span class="status-badge">Canales 1–4</span>
+          <strong style="font-size:14px;color:var(--d3)">Envío MIDI a Decks (Aislado de FX)</strong>
+          <span class="status-badge">Bypass FX · Canales 5–8</span>
         </div>
-        <p style="color:var(--dim);margin:0">Envío estándar de <code>CC 7</code> (Vol), <code>CC 10–12</code> (EQ), <code>CC 13</code> (Color FX), <code>CC 20–67</code> (Perillas FX), <code>Note 1–16</code> (Slots) y <code>Note 127</code> (FX OFF).</p>
+        <p style="color:var(--dim);margin:0">Las notas MIDI musicales (Piano Roll, teclado USB o móvil) se envían por canales dedicados <strong>5–8</strong> hacia el Deck elegido sin tocar los canales de control FX (<strong>1–4</strong>), por lo que <strong>no activan ni alteran ningún efecto</strong>.</p>
+        <div style="display:flex;gap:6px;align-items:center">
+          <select id="midiTargetDeck" style="flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:6px;border-radius:5px">
+            <option value="1">Deck 1 (Canal MIDI 5 · Sin afectar FX)</option>
+            <option value="2">Deck 2 (Canal MIDI 6 · Sin afectar FX)</option>
+            <option value="3">Deck 3 (Canal MIDI 7 · Sin afectar FX)</option>
+            <option value="4">Deck 4 (Canal MIDI 8 · Sin afectar FX)</option>
+          </select>
+          <button class="pill-btn accent" onclick="sendMidiToDeck('Test MIDI')">Enviar a Deck</button>
+        </div>
         <div class="row-btns">
-          <button class="pill-btn accent" onclick="logMidi('OUT -> Ch1 CC 7 = 102 (Deck 1 Vol)')">Test CC Volumen</button>
-          <button class="pill-btn" onclick="logMidi('OUT -> Ch1..4 Note 127 (FX OFF Pánico)')">Pánico MIDI</button>
+          <button class="pill-btn" onclick="logMidi('OUT FX (Ch1..4) -> CC 7 / CC 20-67 intactos')">Verificar FX intactos</button>
+          <button class="pill-btn" onclick="logMidi('OUT FX (Ch1..4) -> Note 127 (FX OFF Pánico)')">Pánico FX (Solo Ch 1–4)</button>
         </div>
       </div>
 
@@ -895,6 +905,12 @@ function logMidi(msg) {
   const el = document.getElementById('midiStatusLbl');
   el.innerHTML += `<br>[${new Date().toLocaleTimeString()}] ${msg}`;
   el.scrollTop = el.scrollHeight;
+}
+function sendMidiToDeck(src) {
+  const d = Number(document.getElementById('midiTargetDeck')?.value || 1);
+  const ch = d + 4; // Canales 5..8 aislados de los canales FX 1..4
+  playTone(261.63 * Math.pow(1.06, d), 0.16, 'sawtooth');
+  logMidi(`OUT ${src} -> Deck ${d} (Ch ${ch}) · Notas MIDI enviadas SIN afectar los FX del Deck ${d}`);
 }
 function simPhoneMidi() {
   const r = Math.floor(Math.random() * 13);
