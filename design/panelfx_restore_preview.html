@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PanelFX-dev · Vista Previa y Restauración</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .knob-dial {
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      border: 2px solid var(--border);
+      background: var(--background);
+      position: relative;
+      cursor: ns-resize;
+      user-select: none;
+    }
+    .knob-dial:hover {
+      border-color: var(--primary);
+    }
+    .knob-needle {
+      position: absolute;
+      left: 50%;
+      top: 4px;
+      width: 2px;
+      height: 12px;
+      background: var(--primary);
+      border-radius: 2px;
+      transform-origin: 50% 13px;
+      margin-left: -1px;
+    }
+    .deck-card {
+      border-width: 1px;
+      border-style: solid;
+      border-color: var(--card-border);
+      background: var(--card);
+    }
+    .accent-pill[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .theme-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      border: 2px solid var(--border);
+      cursor: pointer;
+    }
+    .theme-dot[data-active="true"] {
+      border-color: var(--foreground);
+      transform: scale(1.12);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 space-y-4">
+  <!-- Encabezado de estado -->
+  <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h1 class="text-base font-bold tracking-wide">PanelFX-dev · Restauración y Vista Previa Interactiva</h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Estado real en disco y simulación interactiva del rediseño sin barra superior.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full border border-[var(--error)] text-[var(--error)] font-semibold">
+          PanelFX-dev vacío
+        </span>
+        <span class="px-2.5 py-1 rounded-full border border-[var(--success)] text-[var(--success)] font-semibold">
+          FX-STUDIO disponible
+        </span>
+      </div>
+    </div>
+
+    <!-- Versiones en disco -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="font-bold">FX-STUDIO/PanelFX</span>
+          <span class="text-[var(--success)] font-mono">475 KB</span>
+        </div>
+        <p class="text-[var(--muted-foreground)]">dic 23 · Base git <code class="font-mono">7732ca3</code> + cambios locales de <strong>Escaneo Demucs</strong>.</p>
+      </div>
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="font-bold">VirtualDJ/PanelFX</span>
+          <span class="text-[var(--muted-foreground)] font-mono">453 KB</span>
+        </div>
+        <p class="text-[var(--muted-foreground)]">dic 19 · Copia previa sin rediseño ni Escaneo Demucs.</p>
+      </div>
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="font-bold">Escritorio/PanelFX-dev</span>
+          <span class="text-[var(--error)] font-mono">0 archivos</span>
+        </div>
+        <p class="text-[var(--muted-foreground)]">dic 27 · Solo carpetas vacías (<code class="font-mono">mixxx</code>, <code class="font-mono">separated</code>).</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controles rápidos del simulador -->
+  <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-bold text-[var(--muted-foreground)] uppercase">Modo FX:</span>
+      <button type="button" data-fxmode="multi" data-active="true" class="fxmode-btn accent-pill px-2 py-1 rounded border border-[var(--border)] font-semibold" title="Varios efectos activos al mismo tiempo">Multi</button>
+      <button type="button" data-fxmode="col" class="fxmode-btn accent-pill px-2 py-1 rounded border border-[var(--border)] font-semibold" title="Solo 1 efecto activo por columna">1/Col</button>
+      <button type="button" data-fxmode="single" class="fxmode-btn accent-pill px-2 py-1 rounded border border-[var(--border)] font-semibold" title="Solo 1 efecto activo en todo el deck">Solo 1</button>
+      <button type="button" data-fxmode="hold" class="fxmode-btn accent-pill px-2 py-1 rounded border border-[var(--border)] font-semibold" title="Activa el efecto solo mientras mantienes presionado">Hold ⚡</button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-bold text-[var(--muted-foreground)] uppercase">Decks visibles:</span>
+      <button type="button" data-vis="1" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold">1</button>
+      <button type="button" data-vis="2" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold">2</button>
+      <button type="button" data-vis="3" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold">3</button>
+      <button type="button" data-vis="4" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold">4</button>
+      <button type="button" data-vis="5" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold" title="Incluye Deck 5 dedicado a MIDI">5</button>
+      <button type="button" data-vis="6" data-active="true" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold" title="Incluye Deck 5 (MIDI) y Deck 6 (Piano)">6</button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-bold text-[var(--muted-foreground)] uppercase">Acento:</span>
+      <button type="button" data-accent="cyber" data-active="true" class="theme-dot" style="background:#38bdf8" title="Cyber"></button>
+      <button type="button" data-accent="neon" class="theme-dot" style="background:#ec4899" title="Neon"></button>
+      <button type="button" data-accent="amber" class="theme-dot" style="background:#f59e0b" title="Amber"></button>
+      <button type="button" data-accent="emerald" class="theme-dot" style="background:#10b981" title="Emerald"></button>
+      <button type="button" data-accent="crimson" class="theme-dot" style="background:#ef4444" title="Crimson"></button>
+      <button type="button" data-accent="violet" class="theme-dot" style="background:#a855f7" title="Violet"></button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="flex items-center gap-1.5 cursor-pointer">
+        <input id="toggleMidiChk" type="checkbox" checked class="accent-[var(--primary)]" />
+        <span>Caja MIDI</span>
+      </label>
+      <button id="openTopbarWinBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold">
+        Barra superior ↗
+      </button>
+      <button id="openConnectWinBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold">
+        Conectar ↗
+      </button>
+      <button id="openPianoWinBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold">
+        Piano ↗
+      </button>
+      <button id="openMidiWinBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold">
+        MIDI ↗
+      </button>
+      <button id="openDemucsPreviewBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold">
+        Demucs ↗
+      </button>
+      <button id="openConfigPreviewBtn" type="button" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">
+        Config (esquina)
+      </button>
+    </div>
+  </div>
+
+  <!-- Simulador de interfaz PanelFX-dev -->
+  <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+    <!-- Grid de Decks (ancho completo con Mixer EQ dentro de cada deck) -->
+    <main class="p-3 space-y-3">
+      <div id="decksGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+
+      <!-- Caja MIDI inferior opcional -->
+      <div id="midiBoxPreview" class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="font-bold uppercase tracking-wide">Caja MIDI de Melodías</span>
+          <span class="text-[var(--muted-foreground)] font-mono">124 BPM · 4 pistas</span>
+        </div>
+        <span class="text-[var(--muted-foreground)]">Controlable ON/OFF desde Config</span>
+      </div>
+    </main>
+  </div>
+
+  <!-- Selector de restauración / resumen para copiar al chat -->
+  <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-sm font-bold">Configuración de Restauración</h2>
+      <button id="copyPromptBtn" type="button" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">
+        Copiar instrucción de restauración
+      </button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+      <label class="flex items-center gap-2 p-2 rounded border border-[var(--border)] bg-[var(--background)] cursor-pointer">
+        <input type="checkbox" class="restore-opt accent-[var(--primary)]" value="Quitar barra superior y mover Config abajo a la derecha" checked />
+        <span>Sin barra superior + Config flotante</span>
+      </label>
+      <label class="flex items-center gap-2 p-2 rounded border border-[var(--border)] bg-[var(--background)] cursor-pointer">
+        <input type="checkbox" class="restore-opt accent-[var(--primary)]" value="Mixer EQ (BAJOS / MEDIOS / ALTOS) integrado dentro de cada Deck" checked />
+        <span>Mixer EQ por Deck</span>
+      </label>
+      <label class="flex items-center gap-2 p-2 rounded border border-[var(--border)] bg-[var(--background)] cursor-pointer">
+        <input type="checkbox" class="restore-opt accent-[var(--primary)]" value="LOOP ▾ desplegable con 1-64 oculto por defecto" checked />
+        <span>LOOP ▾ ocultable (1–64)</span>
+      </label>
+      <label class="flex items-center gap-2 p-2 rounded border border-[var(--border)] bg-[var(--background)] cursor-pointer">
+        <input type="checkbox" class="restore-opt accent-[var(--primary)]" value="PLAY/PAUSE sincronizado con VirtualDJ y STOP fijo" checked />
+        <span>PLAY/PAUSE sincronizado</span>
+      </label>
+      <label class="flex items-center gap-2 p-2 rounded border border-[var(--border)] bg-[var(--background)] cursor-pointer">
+        <input type="checkbox" class="restore-opt accent-[var(--primary)]" value="Modal Demucs (htdemucs_ft) + conservar Escaneo Demucs" checked />
+        <span>Modal Demucs + Escaneo Demucs</span>
+      </label>
+      <label class="flex items-center gap-2 p-2 rounded border border-[var(--border)] bg-[var(--background)] cursor-pointer">
+        <input type="checkbox" class="restore-opt accent-[var(--primary)]" value="Reordenar Decks por arrastre dinámico (drag-and-drop desde encabezado ⋮⋮) + botones ◀/▶" checked />
+        <span>Decks movibles por arrastre</span>
+      </label>
+      <label class="flex items-center gap-2 p-2 rounded border border-[var(--border)] bg-[var(--background)] cursor-pointer">
+        <input type="checkbox" class="restore-opt accent-[var(--primary)]" value="Matriz 4×4 FX (16 efectos por deck) con perillas realParams debajo de cada caja y % + MUTE STEMS determinista separado en VOZ/INST/BASS/KICK/HAT" checked />
+        <span>Matriz 4×4 FX + realParams + Stems (KICK/HAT)</span>
+      </label>
+    </div>
+    <p id="copyFeedback" class="text-xs text-[var(--success)] hidden font-semibold">
+      Instrucción copiada. Pégala en el chat para iniciar la reconstrucción en PanelFX-dev.
+    </p>
+  </div>
+
+  <!-- Modal Demucs simulado -->
+  <div id="demucsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-md p-4 space-y-3 text-xs shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <div class="flex items-center gap-2">
+          <span class="font-bold uppercase">Analizador Demucs (Stems)</span>
+          <span id="demucsDeckLbl" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-bold">DECK A</span>
+        </div>
+        <button id="closeDemucsBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] font-bold">✕</button>
+      </div>
+      <div class="p-3 rounded border border-[var(--border)] bg-[var(--background)] space-y-1">
+        <div class="font-semibold">Modelo: <span class="font-mono">htdemucs_ft</span></div>
+        <div class="text-[var(--muted-foreground)] font-mono">Salida: /tmp/panelfx_demucs_stems</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="simSeparateBtn" type="button" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">
+          Simular separación
+        </button>
+        <span id="simStatus" class="text-[var(--muted-foreground)]">Listo</span>
+      </div>
+      <div id="simStems" class="space-y-1 font-mono text-[var(--muted-foreground)]">
+        Ningún stem separado todavía.
+      </div>
+    </div>
+  </div>
+
+  <!-- Ventanas separadas unidas a los efectos: Barra superior, Conectar, Piano, MIDI -->
+  <div id="topbarWinModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-lg p-4 space-y-3 text-xs shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <span class="font-bold uppercase">Ventana · Barra superior (unida a FX)</span>
+        <button type="button" data-close="topbarWinModal" class="px-2 py-0.5 rounded border border-[var(--border)] font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <button id="winKillAllFxBtn" type="button" class="px-2.5 py-2 rounded border border-[var(--error)] text-[var(--error)] font-bold">Apagar todos los FX</button>
+        <button type="button" data-winfx="multi" class="win-fxmode-btn px-2.5 py-2 rounded border border-[var(--border)] bg-[var(--background)] font-semibold">Modo: Multi</button>
+        <button type="button" data-winfx="col" class="win-fxmode-btn px-2.5 py-2 rounded border border-[var(--border)] bg-[var(--background)] font-semibold">Modo: 1/Col</button>
+        <button type="button" data-winfx="single" class="win-fxmode-btn px-2.5 py-2 rounded border border-[var(--border)] bg-[var(--background)] font-semibold">Modo: Solo 1</button>
+        <button type="button" data-winfx="hold" class="win-fxmode-btn px-2.5 py-2 rounded border border-[var(--border)] bg-[var(--background)] font-semibold">Modo: Hold ⚡</button>
+        <div class="px-2.5 py-2 rounded border border-[var(--border)] bg-[var(--background)] text-center font-mono">OBS ON</div>
+      </div>
+      <div id="topbarWinStatus" class="font-mono text-[var(--muted-foreground)]">Sincronizada en vivo con los 4 Decks.</div>
+    </div>
+  </div>
+
+  <div id="connectWinModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-md p-4 space-y-3 text-xs shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <span class="font-bold uppercase">Ventana · Conectar (VirtualDJ / Mixxx)</span>
+        <button type="button" data-close="connectWinModal" class="px-2 py-0.5 rounded border border-[var(--border)] font-bold">✕</button>
+      </div>
+      <div class="space-y-2">
+        <div class="p-2.5 rounded border border-[var(--border)] bg-[var(--background)] flex items-center justify-between">
+          <span class="font-semibold">VirtualDJ Puente (127.0.0.1:8088)</span>
+          <button id="winConnectVdjBtn" type="button" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">Conectar</button>
+        </div>
+        <div class="p-2.5 rounded border border-[var(--border)] bg-[var(--background)] flex items-center justify-between">
+          <span class="font-semibold">Mixxx MIDI Bridge</span>
+          <button id="winConnectMixxxBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] font-bold">Conectar</button>
+        </div>
+      </div>
+      <div id="connectWinStatus" class="font-mono text-[var(--muted-foreground)]">Estado: Desconectado (modo vista previa)</div>
+    </div>
+  </div>
+
+  <div id="pianoWinModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-lg p-4 space-y-3 text-xs shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <span class="font-bold uppercase">Ventana · Piano (dispara FX del Deck)</span>
+        <button type="button" data-close="pianoWinModal" class="px-2 py-0.5 rounded border border-[var(--border)] font-bold">✕</button>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[var(--muted-foreground)]">Deck destino:</span>
+        <select id="pianoTargetDeck" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono">
+          <option value="0">DECK A</option>
+          <option value="1">DECK B</option>
+          <option value="2">DECK C</option>
+          <option value="3">DECK D</option>
+          <option value="4">DECK 5 · MIDI</option>
+          <option value="5" selected>DECK 6 · PIANO</option>
+        </select>
+      </div>
+      <div id="pianoKeysRow" class="grid grid-cols-8 gap-1"></div>
+      <div id="pianoWinStatus" class="font-mono text-[var(--muted-foreground)]">Pulsa una tecla para disparar/alternar un FX real del Deck elegido.</div>
+    </div>
+  </div>
+
+  <div id="midiWinModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-lg p-4 space-y-3 text-xs shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <span class="font-bold uppercase">Ventana · MIDI (enlazado a FX)</span>
+        <button type="button" data-close="midiWinModal" class="px-2 py-0.5 rounded border border-[var(--border)] font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2 font-mono">
+        <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">CH 1–4 → FX Decks A–D</div>
+        <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">CH 5 → DECK 5 (MIDI)</div>
+        <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">CH 6 → DECK 6 (PIANO)</div>
+        <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">CC/Notes → FX en vivo</div>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[var(--muted-foreground)]">Prueba rápida CC/Note → FX:</span>
+        <button id="midiTestTriggerBtn" type="button" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">Enviar Note ON (Deck A · Low Cut Echo)</button>
+      </div>
+      <div id="midiWinStatus" class="font-mono text-[var(--muted-foreground)]">En espera de evento MIDI…</div>
+    </div>
+  </div>
+
+  <!-- Modal Config simulado -->
+  <div id="configModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-md p-4 space-y-3 text-xs shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <span class="font-bold uppercase">Configuración (panel movido abajo a la derecha)</span>
+        <button id="closeConfigBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] font-bold">✕</button>
+      </div>
+      <p class="text-[var(--muted-foreground)]">
+        Aquí viven los botones que antes estaban en la barra superior: Conectar VirtualDJ, Mixxx, OBS ON, Vista Boceto, Post-Fader, LOCK/HOLD, Asignar FX, 3/4 FX por columna, Exportar/Importar y Caja MIDI ON/OFF.
+      </p>
+      <div class="grid grid-cols-2 gap-2 font-mono">
+        <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">Conectar VirtualDJ</div>
+        <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">OBS ON</div>
+        <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">Vista Boceto ON</div>
+        <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">Caja MIDI ON/OFF</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const accents = {
+        cyber: '#38bdf8',
+        neon: '#ec4899',
+        amber: '#f59e0b',
+        emerald: '#10b981',
+        crimson: '#ef4444',
+        violet: '#a855f7'
+      };
+      let activeAccent = accents.cyber;
+      let visibleDecks = 6;
+      let fxSelectMode = 'multi'; // 'multi' | 'col' | 'single' | 'hold'
+
+      const fxCatalog = [
+        [
+          { name: 'Low Cut Echo', params: ['Strength', 'Length', 'Feedback'] },
+          { name: 'Ducking Echo', params: ['Feedback', 'Length', 'Color'] },
+          { name: 'Reverb', params: ['Strength', 'Decay', 'Room Size'] },
+          { name: 'Delay', params: ['Strength', 'Length', 'Swing'] }
+        ],
+        [
+          { name: 'Flanger', params: ['Strength', 'Speed', 'Feedback'] },
+          { name: 'Enigma Jet', params: ['Strength', 'Speed'] },
+          { name: 'Mobius', params: ['Strength', 'Length', 'Echo'] },
+          { name: 'Phaser', params: ['Strength', 'Speed', 'Feedback'] }
+        ],
+        [
+          { name: 'LFO Filter', params: ['Strength', 'Length', 'Resonance'] },
+          { name: 'Noise', params: ['Position', 'Wet/Dry'] },
+          { name: 'Wahwah', params: ['Strength', 'Speed', 'Frequency'] },
+          { name: 'Pitch', params: ['Strength', 'Pitch'] }
+        ],
+        [
+          { name: 'Loop Roll', params: ['Strength', 'Length', 'Duty'] },
+          { name: 'Cut', params: ['Strength', 'Length', 'Duty'] },
+          { name: 'Choppa', params: ['Strength', 'Length', 'Invert'] },
+          { name: 'Backspin', params: ['Strength', 'Length'] }
+        ]
+      ];
+
+      function makeDefaultFxMatrix(withActiveFirst) {
+        return fxCatalog.map((col, cIdx) =>
+          col.map((fx, rIdx) => ({
+            name: fx.name,
+            params: fx.params,
+            active: withActiveFirst && cIdx === 0 && rIdx === 0,
+            knobs: fx.params.map((_, i) => (i === 0 ? 65 : 50))
+          }))
+        );
+      }
+
+      const makeStems = () => ({ VOZ: false, INST: false, BASS: false, KICK: false, HAT: false });
+      const decks = [
+        { id: 1, letter: 'A', name: 'DECK A', bpm: 138.0, song: 'Phaxe & Caroline Harrison — Angels of Destruction', playing: true, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 80, fxMatrix: makeDefaultFxMatrix(true), selectedFx: [0, 0], fxStems: makeStems(), mutes: makeStems() },
+        { id: 2, letter: 'B', name: 'DECK B', bpm: 131.2, song: 'Infected Mushroom — Ani Mevushal', playing: false, loopOpen: false, loopSize: 8, loopOn: false, fxVolume: 75, fxMatrix: makeDefaultFxMatrix(false), selectedFx: null, fxStems: makeStems(), mutes: makeStems() },
+        { id: 3, letter: 'C', name: 'DECK C', bpm: 138.0, song: 'Protonica — Codes', playing: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 75, fxMatrix: makeDefaultFxMatrix(false), selectedFx: null, fxStems: makeStems(), mutes: makeStems() },
+        { id: 4, letter: 'D', name: 'DECK D', bpm: 124.0, song: 'Daft Punk — Da Funk', playing: false, loopOpen: false, loopSize: 16, loopOn: false, fxVolume: 75, fxMatrix: makeDefaultFxMatrix(false), selectedFx: null, fxStems: makeStems(), mutes: makeStems() },
+        { id: 5, letter: '5', name: 'DECK 5 · MIDI', bpm: 124.0, song: 'Canal MIDI dedicado (Secuenciador / CC)', playing: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 85, fxMatrix: makeDefaultFxMatrix(false), selectedFx: null, fxStems: makeStems(), mutes: makeStems() },
+        { id: 6, letter: '6', name: 'DECK 6 · PIANO', bpm: 124.0, song: 'Canal Piano dedicado (Teclado / Melodías)', playing: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 85, fxMatrix: makeDefaultFxMatrix(false), selectedFx: null, fxStems: makeStems(), mutes: makeStems() }
+      ];
+
+      const eqValues = {
+        BAJOS: [50, 50, 50, 50, 50, 50],
+        MEDIOS: [50, 50, 50, 50, 50, 50],
+        ALTOS: [50, 50, 50, 50, 50, 50]
+      };
+
+      function createKnob(val, label, onChange) {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col items-center gap-1';
+        const dial = document.createElement('div');
+        dial.className = 'knob-dial';
+        const needle = document.createElement('div');
+        needle.className = 'knob-needle';
+        needle.style.background = activeAccent;
+        const pct = document.createElement('span');
+        pct.className = 'text-xs font-mono tabular-nums text-[var(--muted-foreground)]';
+
+        let current = val;
+        const update = (v) => {
+          current = Math.max(0, Math.min(100, Math.round(v)));
+          const deg = -135 + (current / 100) * 270;
+          needle.style.transform = `rotate(${deg}deg)`;
+          pct.textContent = `${current}%`;
+        };
+        update(current);
+
+        let startY = 0;
+        let startVal = current;
+        dial.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          startY = e.clientY;
+          startVal = current;
+          const move = (ev) => {
+            const next = startVal + (startY - ev.clientY) * 0.6;
+            update(next);
+            if (onChange) onChange(current);
+          };
+          const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+          };
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', up);
+        });
+        dial.addEventListener('dblclick', () => {
+          update(50);
+          if (onChange) onChange(50);
+        });
+
+        dial.appendChild(needle);
+        const lbl = document.createElement('span');
+        lbl.className = 'text-xs font-semibold text-[var(--foreground)]';
+        lbl.textContent = label;
+        wrap.appendChild(dial);
+        wrap.appendChild(lbl);
+        wrap.appendChild(pct);
+        return wrap;
+      }
+
+      function createDeckEqStrip(deckIdx, deck) {
+        const box = document.createElement('div');
+        box.className = 'px-2.5 py-2 border-b border-[var(--card-border)] bg-[var(--background)] space-y-2';
+
+        const eqLine = document.createElement('div');
+        eqLine.className = 'flex items-center justify-between gap-2';
+        const tag = document.createElement('span');
+        tag.className = 'text-xs font-bold uppercase text-[var(--muted-foreground)] shrink-0';
+        tag.textContent = 'Mixer EQ';
+        eqLine.appendChild(tag);
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-3 gap-3 flex-1 justify-items-center';
+        ['BAJOS', 'MEDIOS', 'ALTOS'].forEach((band) => {
+          row.appendChild(createKnob(eqValues[band][deckIdx], band, (v) => {
+            eqValues[band][deckIdx] = v;
+          }));
+        });
+        eqLine.appendChild(row);
+        box.appendChild(eqLine);
+
+        // Volumen de FX por Deck
+        const volLine = document.createElement('div');
+        volLine.className = 'flex items-center gap-2 pt-1.5 border-t border-[var(--card-border)] text-xs';
+        const volLbl = document.createElement('span');
+        volLbl.className = 'font-bold uppercase text-[var(--muted-foreground)] shrink-0';
+        volLbl.textContent = 'Vol FX';
+        const volSlider = document.createElement('input');
+        volSlider.type = 'range';
+        volSlider.min = '0';
+        volSlider.max = '100';
+        volSlider.value = String(deck.fxVolume ?? 75);
+        volSlider.className = 'flex-1 h-1.5 accent-[var(--primary)] cursor-pointer';
+        volSlider.style.accentColor = activeAccent;
+        const volVal = document.createElement('span');
+        volVal.className = 'font-mono tabular-nums font-bold w-10 text-right shrink-0';
+        volVal.textContent = `${deck.fxVolume ?? 75}%`;
+        volSlider.addEventListener('input', () => {
+          deck.fxVolume = Number(volSlider.value);
+          volVal.textContent = `${deck.fxVolume}%`;
+        });
+        volLine.appendChild(volLbl);
+        volLine.appendChild(volSlider);
+        volLine.appendChild(volVal);
+        box.appendChild(volLine);
+
+        return box;
+      }
+
+      let draggingDeckIdx = null;
+
+      function renderDecks() {
+        const grid = document.getElementById('decksGrid');
+        grid.innerHTML = '';
+        grid.className = visibleDecks === 1
+          ? 'grid grid-cols-1 gap-3'
+          : 'grid grid-cols-1 md:grid-cols-2 gap-3';
+
+        decks.slice(0, visibleDecks).forEach((deck, idx) => {
+          const card = document.createElement('section');
+          card.className = 'deck-card rounded-lg overflow-hidden flex flex-col transition-all';
+          card.dataset.deckIdx = String(idx);
+          if (deck.playing) card.style.borderColor = activeAccent;
+
+          card.addEventListener('dragover', (e) => {
+            if (draggingDeckIdx === null || draggingDeckIdx === idx) return;
+            e.preventDefault();
+            card.style.outline = `2px dashed ${activeAccent}`;
+            card.style.outlineOffset = '-2px';
+          });
+          card.addEventListener('dragleave', () => {
+            card.style.outline = '';
+            card.style.outlineOffset = '';
+          });
+          card.addEventListener('drop', (e) => {
+            e.preventDefault();
+            card.style.outline = '';
+            card.style.outlineOffset = '';
+            if (draggingDeckIdx === null || draggingDeckIdx === idx) return;
+            const [moved] = decks.splice(draggingDeckIdx, 1);
+            decks.splice(idx, 0, moved);
+            draggingDeckIdx = null;
+            renderDecks();
+          });
+
+          // Header (arrastrable para reordenar decks)
+          const hdr = document.createElement('div');
+          hdr.draggable = true;
+          hdr.title = 'Arrastra este encabezado para mover el Deck';
+          hdr.className = 'px-3 py-2 flex items-center justify-between gap-2 border-b border-[var(--card-border)] cursor-grab active:cursor-grabbing select-none';
+          hdr.addEventListener('dragstart', (e) => {
+            draggingDeckIdx = idx;
+            card.style.opacity = '0.55';
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', String(idx));
+            }
+          });
+          hdr.addEventListener('dragend', () => {
+            draggingDeckIdx = null;
+            card.style.opacity = '';
+          });
+
+          const left = document.createElement('div');
+          left.className = 'flex items-center gap-2 min-w-0';
+          const grip = document.createElement('span');
+          grip.className = 'text-[var(--muted-foreground)] font-mono text-sm leading-none';
+          grip.textContent = '⋮⋮';
+          const badge = document.createElement('span');
+          badge.className = 'px-1.5 py-0.5 rounded font-mono text-xs font-black';
+          badge.style.background = activeAccent;
+          badge.style.color = '#020617';
+          badge.textContent = deck.letter;
+          const title = document.createElement('h2');
+          title.className = 'text-base font-extrabold tracking-wide';
+          title.textContent = `${deck.name} ${deck.bpm.toFixed(1)}`;
+          left.appendChild(grip);
+          left.appendChild(badge);
+          left.appendChild(title);
+
+          const reorder = document.createElement('div');
+          reorder.className = 'flex items-center gap-1 text-xs';
+          const moveLeft = document.createElement('button');
+          moveLeft.type = 'button';
+          moveLeft.className = 'px-1.5 py-0.5 rounded border border-[var(--border)] font-bold';
+          moveLeft.textContent = '◀';
+          moveLeft.disabled = idx === 0;
+          moveLeft.addEventListener('click', () => {
+            if (idx > 0) {
+              const tmp = decks[idx - 1];
+              decks[idx - 1] = decks[idx];
+              decks[idx] = tmp;
+              renderDecks();
+            }
+          });
+          const moveRight = document.createElement('button');
+          moveRight.type = 'button';
+          moveRight.className = 'px-1.5 py-0.5 rounded border border-[var(--border)] font-bold';
+          moveRight.textContent = '▶';
+          moveRight.disabled = idx >= visibleDecks - 1;
+          moveRight.addEventListener('click', () => {
+            if (idx < visibleDecks - 1) {
+              const tmp = decks[idx + 1];
+              decks[idx + 1] = decks[idx];
+              decks[idx] = tmp;
+              renderDecks();
+            }
+          });
+          reorder.appendChild(moveLeft);
+          reorder.appendChild(moveRight);
+          hdr.appendChild(left);
+          hdr.appendChild(reorder);
+          card.appendChild(hdr);
+
+          // Song title (enlarged)
+          const song = document.createElement('div');
+          song.className = 'px-3 py-1.5 text-sm font-semibold border-b border-[var(--card-border)] truncate';
+          song.textContent = `🎵 ${deck.song}`;
+          card.appendChild(song);
+
+          // Transport row
+          const transport = document.createElement('div');
+          transport.className = 'grid grid-cols-6 gap-1 p-2 border-b border-[var(--card-border)] text-xs';
+
+          const mkBtn = (text, active, onClick) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'py-1.5 rounded border border-[var(--border)] font-bold text-center';
+            b.textContent = text;
+            if (active) {
+              b.style.background = activeAccent;
+              b.style.color = '#020617';
+              b.style.borderColor = activeAccent;
+            }
+            b.addEventListener('click', onClick);
+            return b;
+          };
+
+          const anyFxActive = deck.fxMatrix.some(col => col.some(s => s.active));
+          transport.appendChild(mkBtn(anyFxActive ? 'FX ON' : 'FX OFF', anyFxActive, () => {
+            if (anyFxActive) {
+              deck.fxMatrix.forEach(col => col.forEach(s => { s.active = false; }));
+              deck.selectedFx = null;
+            } else {
+              deck.fxMatrix[0][0].active = true;
+              deck.selectedFx = [0, 0];
+            }
+            renderDecks();
+          }));
+          transport.appendChild(mkBtn(deck.playing ? '❚❚' : '▶', deck.playing, () => {
+            deck.playing = !deck.playing;
+            renderDecks();
+          }));
+          transport.appendChild(mkBtn('■', false, () => {
+            deck.playing = false;
+            renderDecks();
+          }));
+          const loopLabel = `${deck.loopOn ? 'L' + deck.loopSize : 'LOOP'} ${deck.loopOpen ? '▴' : '▾'}`;
+          transport.appendChild(mkBtn(loopLabel, deck.loopOn, () => {
+            deck.loopOpen = !deck.loopOpen;
+            renderDecks();
+          }));
+          transport.appendChild(mkBtn('SYNC', false, () => {}));
+          transport.appendChild(mkBtn('Demucs', false, () => {
+            document.getElementById('demucsDeckLbl').textContent = deck.name;
+            const m = document.getElementById('demucsModal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+          }));
+          card.appendChild(transport);
+
+          // Collapsible LOOP strip (1 | 2 | 4 | 8 | 16 | 32 | 64)
+          if (deck.loopOpen) {
+            const loopRow = document.createElement('div');
+            loopRow.className = 'px-2 py-1.5 border-b border-[var(--card-border)] flex items-center gap-1 flex-wrap bg-[var(--background)] text-xs';
+            const lbl = document.createElement('span');
+            lbl.className = 'font-bold text-[var(--muted-foreground)] mr-1';
+            lbl.textContent = 'LOOPS:';
+            loopRow.appendChild(lbl);
+            [1, 2, 4, 8, 16, 32, 64].forEach((sz) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'px-2 py-0.5 rounded border border-[var(--border)] font-mono font-bold';
+              b.textContent = String(sz);
+              if (deck.loopOn && deck.loopSize === sz) {
+                b.style.background = activeAccent;
+                b.style.color = '#020617';
+                b.style.borderColor = activeAccent;
+              }
+              b.addEventListener('click', () => {
+                if (deck.loopOn && deck.loopSize === sz) {
+                  deck.loopOn = false;
+                } else {
+                  deck.loopOn = true;
+                  deck.loopSize = sz;
+                }
+                renderDecks();
+              });
+              loopRow.appendChild(b);
+            });
+            card.appendChild(loopRow);
+          }
+
+          // Mixer EQ integrado por deck (BAJOS | MEDIOS | ALTOS) + Volumen de FX
+          card.appendChild(createDeckEqStrip(deck.id - 1, deck));
+
+          // FX STEMS + MUTE STEMS determinista (VOZ | INST | BASS | KICK | HAT)
+          const stemsSplit = document.createElement('div');
+          stemsSplit.className = 'px-2 py-1.5 border-b border-[var(--card-border)] space-y-1.5 text-xs';
+
+          // FX STEMS
+          const fxWrap = document.createElement('div');
+          fxWrap.className = 'space-y-1';
+          const fxHdr = document.createElement('div');
+          fxHdr.className = 'flex items-center justify-between';
+          const fxLbl = document.createElement('span');
+          fxLbl.className = 'font-bold text-[var(--muted-foreground)] uppercase';
+          fxLbl.textContent = 'FX Stems';
+          const allBtn = document.createElement('button');
+          allBtn.type = 'button';
+          const anyFxStem = Object.values(deck.fxStems).some(Boolean);
+          allBtn.className = 'px-1.5 py-0.5 rounded border font-mono font-bold text-xs';
+          allBtn.textContent = 'ALL';
+          allBtn.style.borderColor = anyFxStem ? 'var(--border)' : activeAccent;
+          allBtn.style.color = anyFxStem ? 'var(--muted-foreground)' : activeAccent;
+          allBtn.addEventListener('click', () => {
+            Object.keys(deck.fxStems).forEach((k) => { deck.fxStems[k] = false; });
+            renderDecks();
+          });
+          fxHdr.appendChild(fxLbl);
+          fxHdr.appendChild(allBtn);
+          const fxRow = document.createElement('div');
+          fxRow.className = 'grid grid-cols-5 gap-1';
+          Object.keys(deck.fxStems).forEach((st) => {
+            const on = deck.fxStems[st];
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'py-1 rounded border font-bold';
+            b.textContent = st;
+            if (on) {
+              b.style.background = activeAccent;
+              b.style.color = '#020617';
+              b.style.borderColor = activeAccent;
+            } else {
+              b.style.borderColor = 'var(--border)';
+            }
+            b.addEventListener('click', () => {
+              deck.fxStems[st] = !deck.fxStems[st];
+              renderDecks();
+            });
+            fxRow.appendChild(b);
+          });
+          fxWrap.appendChild(fxHdr);
+          fxWrap.appendChild(fxRow);
+
+          // MUTE STEMS
+          const muteWrap = document.createElement('div');
+          muteWrap.className = 'space-y-1';
+          const muteLbl = document.createElement('div');
+          muteLbl.className = 'font-bold text-[var(--muted-foreground)] uppercase';
+          muteLbl.textContent = 'Mute Stems';
+          const muteRow = document.createElement('div');
+          muteRow.className = 'grid grid-cols-5 gap-1';
+          Object.keys(deck.mutes).forEach((st) => {
+            const muted = deck.mutes[st];
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'py-1 rounded border font-bold';
+            b.textContent = muted ? `${st} 0%` : st;
+            if (muted) {
+              b.style.borderColor = 'var(--error)';
+              b.style.color = 'var(--error)';
+            } else {
+              b.style.borderColor = 'var(--border)';
+            }
+            b.addEventListener('click', () => {
+              deck.mutes[st] = !deck.mutes[st];
+              renderDecks();
+            });
+            muteRow.appendChild(b);
+          });
+          muteWrap.appendChild(muteLbl);
+          muteWrap.appendChild(muteRow);
+
+          stemsSplit.appendChild(fxWrap);
+          stemsSplit.appendChild(muteWrap);
+          card.appendChild(stemsSplit);
+
+          // Matriz 4x4 FX (4 columnas x 4 efectos = 16 por deck) con perillas debajo de cada caja activa
+          const fxGrid = document.createElement('div');
+          fxGrid.className = 'p-2 grid grid-cols-4 gap-1.5 bg-[var(--background)] items-start';
+          deck.fxMatrix.forEach((col, cIdx) => {
+            const colWrap = document.createElement('div');
+            colWrap.className = 'flex flex-col gap-1.5';
+            col.forEach((slot, rIdx) => {
+              const slotBox = document.createElement('div');
+              slotBox.className = 'rounded border overflow-hidden transition-colors';
+              slotBox.style.borderColor = slot.active ? activeAccent : 'var(--border)';
+              slotBox.style.background = 'var(--card)';
+
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'w-full px-1.5 py-1.5 text-xs font-semibold truncate text-left block';
+              btn.textContent = slot.name;
+              btn.title = slot.name;
+              if (slot.active) {
+                btn.style.background = activeAccent;
+                btn.style.color = '#020617';
+              } else {
+                btn.style.background = 'var(--card)';
+                btn.style.color = 'var(--foreground)';
+              }
+              if (fxSelectMode === 'hold') {
+                btn.addEventListener('pointerdown', (e) => {
+                  e.preventDefault();
+                  slot.active = true;
+                  slotBox.style.borderColor = activeAccent;
+                  btn.style.background = activeAccent;
+                  btn.style.color = '#020617';
+                  const release = () => {
+                    slot.active = false;
+                    slotBox.style.borderColor = 'var(--border)';
+                    btn.style.background = 'var(--card)';
+                    btn.style.color = 'var(--foreground)';
+                    window.removeEventListener('pointerup', release);
+                    window.removeEventListener('pointercancel', release);
+                  };
+                  window.addEventListener('pointerup', release);
+                  window.addEventListener('pointercancel', release);
+                });
+              } else {
+                btn.addEventListener('click', () => {
+                  const willEnable = !slot.active;
+                  if (willEnable && fxSelectMode === 'col') {
+                    col.forEach((s) => { s.active = false; });
+                  } else if (willEnable && fxSelectMode === 'single') {
+                    deck.fxMatrix.forEach((c) => c.forEach((s) => { s.active = false; }));
+                  }
+                  slot.active = willEnable;
+                  renderDecks();
+                });
+              }
+              slotBox.appendChild(btn);
+
+              if (slot.active) {
+                const knobsWrap = document.createElement('div');
+                const colsCls = slot.params.length === 2 ? 'grid-cols-2' : 'grid-cols-3';
+                knobsWrap.className = `p-1.5 grid ${colsCls} gap-1 justify-items-center bg-[var(--background)] border-t border-[var(--card-border)]`;
+                slot.params.forEach((label, kIdx) => {
+                  knobsWrap.appendChild(createKnob(slot.knobs[kIdx], label, (v) => {
+                    slot.knobs[kIdx] = v;
+                  }));
+                });
+                slotBox.appendChild(knobsWrap);
+              }
+
+              colWrap.appendChild(slotBox);
+            });
+            fxGrid.appendChild(colWrap);
+          });
+          card.appendChild(fxGrid);
+
+          grid.appendChild(card);
+        });
+      }
+
+      document.querySelectorAll('.fxmode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          fxSelectMode = btn.dataset.fxmode || 'multi';
+          document.querySelectorAll('.fxmode-btn').forEach((b) => {
+            b.dataset.active = String(b === btn);
+          });
+          renderDecks();
+        });
+      });
+
+      document.querySelectorAll('.vis-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          visibleDecks = Number(btn.dataset.vis);
+          document.querySelectorAll('.vis-btn').forEach((b) => {
+            b.dataset.active = String(b === btn);
+          });
+          renderDecks();
+        });
+      });
+
+      document.querySelectorAll('.theme-dot').forEach((dot) => {
+        dot.addEventListener('click', () => {
+          activeAccent = accents[dot.dataset.accent] || accents.cyber;
+          document.querySelectorAll('.theme-dot').forEach((d) => {
+            d.dataset.active = String(d === dot);
+          });
+          renderDecks();
+        });
+      });
+
+      document.getElementById('toggleMidiChk').addEventListener('change', (e) => {
+        document.getElementById('midiBoxPreview').classList.toggle('hidden', !e.target.checked);
+      });
+
+      const demucsModal = document.getElementById('demucsModal');
+      document.getElementById('openDemucsPreviewBtn').addEventListener('click', () => {
+        demucsModal.classList.remove('hidden');
+        demucsModal.classList.add('flex');
+      });
+      document.getElementById('closeDemucsBtn').addEventListener('click', () => {
+        demucsModal.classList.add('hidden');
+        demucsModal.classList.remove('flex');
+      });
+      document.getElementById('simSeparateBtn').addEventListener('click', () => {
+        document.getElementById('simStatus').textContent = 'Listo (5 WAV · modo 5stems)';
+        document.getElementById('simStems').innerHTML = [
+          'VOZ  · /tmp/panelfx_demucs_stems/htdemucs_ft/track/01_voz.wav',
+          'INST · /tmp/panelfx_demucs_stems/htdemucs_ft/track/02_inst.wav',
+          'BASS · /tmp/panelfx_demucs_stems/htdemucs_ft/track/03_bass.wav',
+          'KICK · /tmp/panelfx_demucs_stems/htdemucs_ft/track/04_kick.wav (<=200 Hz)',
+          'HAT  · /tmp/panelfx_demucs_stems/htdemucs_ft/track/05_hat.wav (>200 Hz)'
+        ].map((line) => `<div>${line}</div>`).join('');
+      });
+
+      const openWin = (id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+      };
+      const closeWin = (id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      };
+      document.querySelectorAll('[data-close]').forEach((btn) => {
+        btn.addEventListener('click', () => closeWin(btn.dataset.close));
+      });
+      document.getElementById('openTopbarWinBtn').addEventListener('click', () => openWin('topbarWinModal'));
+      document.getElementById('openConnectWinBtn').addEventListener('click', () => openWin('connectWinModal'));
+      document.getElementById('openPianoWinBtn').addEventListener('click', () => openWin('pianoWinModal'));
+      document.getElementById('openMidiWinBtn').addEventListener('click', () => openWin('midiWinModal'));
+
+      document.getElementById('winKillAllFxBtn').addEventListener('click', () => {
+        decks.forEach((d) => d.fxMatrix.forEach((col) => col.forEach((s) => { s.active = false; })));
+        renderDecks();
+        document.getElementById('topbarWinStatus').textContent = 'Todos los FX de los 4 Decks apagados.';
+      });
+      document.querySelectorAll('.win-fxmode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          fxSelectMode = btn.dataset.winfx || 'multi';
+          document.querySelectorAll('.fxmode-btn').forEach((b) => {
+            b.dataset.active = String(b.dataset.fxmode === fxSelectMode);
+          });
+          renderDecks();
+          document.getElementById('topbarWinStatus').textContent = `Modo FX cambiado a: ${fxSelectMode.toUpperCase()}`;
+        });
+      });
+
+      document.getElementById('winConnectVdjBtn').addEventListener('click', () => {
+        document.getElementById('connectWinStatus').textContent = 'VirtualDJ vinculado (simulado) · Sincronizado con Deck A–D FX.';
+      });
+      document.getElementById('winConnectMixxxBtn').addEventListener('click', () => {
+        document.getElementById('connectWinStatus').textContent = 'Mixxx MIDI vinculado (simulado) · Listo para enviar CC/FX.';
+      });
+
+      const pianoNotes = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'];
+      const pianoKeysRow = document.getElementById('pianoKeysRow');
+      pianoNotes.forEach((note, nIdx) => {
+        const key = document.createElement('button');
+        key.type = 'button';
+        key.className = 'py-4 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono font-bold text-xs';
+        key.textContent = note;
+        key.addEventListener('click', () => {
+          const dIdx = Number(document.getElementById('pianoTargetDeck').value) || 0;
+          const deck = decks[dIdx] || decks[0];
+          const col = deck.fxMatrix[nIdx % 4];
+          const slot = col[Math.floor(nIdx / 4) % 4];
+          slot.active = !slot.active;
+          renderDecks();
+          document.getElementById('pianoWinStatus').textContent = `${note} → ${deck.name}: ${slot.name} ${slot.active ? 'ON' : 'OFF'}`;
+        });
+        pianoKeysRow.appendChild(key);
+      });
+
+      document.getElementById('midiTestTriggerBtn').addEventListener('click', () => {
+        const slot = decks[0].fxMatrix[0][0];
+        slot.active = !slot.active;
+        renderDecks();
+        document.getElementById('midiWinStatus').textContent = `MIDI CH1 Note 36 → DECK A · ${slot.name} ${slot.active ? 'ON' : 'OFF'}`;
+      });
+
+      const configModal = document.getElementById('configModal');
+      document.getElementById('openConfigPreviewBtn').addEventListener('click', () => {
+        configModal.classList.remove('hidden');
+        configModal.classList.add('flex');
+      });
+      document.getElementById('closeConfigBtn').addEventListener('click', () => {
+        configModal.classList.add('hidden');
+        configModal.classList.remove('flex');
+      });
+
+      document.getElementById('copyPromptBtn').addEventListener('click', async () => {
+        const selected = Array.from(document.querySelectorAll('.restore-opt:checked')).map((el) => el.value);
+        const text = `Restaura PanelFX-dev tomando como base FX-STUDIO/PanelFX e incluye: ${selected.join('; ')}.`;
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch (_) {}
+        const fb = document.getElementById('copyFeedback');
+        fb.textContent = `Copiado: "${text}"`;
+        fb.classList.remove('hidden');
+      });
+
+      renderDecks();
+    })();
+  </script>
+</body>
+</html>

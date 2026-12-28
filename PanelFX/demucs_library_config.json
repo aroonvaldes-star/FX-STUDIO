@@ -1,0 +1,5 @@
+{
+  "musicDir": "/home/aroonvaldes/Música",
+  "autoScanOnStart": true,
+  "recursive": true
+}

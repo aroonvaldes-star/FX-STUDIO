@@ -1,0 +1,160 @@
+{
+  "soundfont": "/usr/share/soundfonts/FluidR3_GM.sf2",
+  "count": 22,
+  "instruments": [
+    {
+      "id": "marimba",
+      "name": "Marimba",
+      "file": "samples/marimba.wav",
+      "program": 12,
+      "baseMidi": 60
+    },
+    {
+      "id": "piano_clasico",
+      "name": "Piano Clásico",
+      "file": "samples/piano_clasico.wav",
+      "program": 0,
+      "baseMidi": 60
+    },
+    {
+      "id": "piano_ep",
+      "name": "Piano EP",
+      "file": "samples/piano_ep.wav",
+      "program": 4,
+      "baseMidi": 60
+    },
+    {
+      "id": "xilofono",
+      "name": "Xilófono",
+      "file": "samples/xilofono.wav",
+      "program": 13,
+      "baseMidi": 60
+    },
+    {
+      "id": "campana",
+      "name": "Campana",
+      "file": "samples/campana.wav",
+      "program": 14,
+      "baseMidi": 60
+    },
+    {
+      "id": "organo",
+      "name": "Órgano",
+      "file": "samples/organo.wav",
+      "program": 19,
+      "baseMidi": 60
+    },
+    {
+      "id": "acordeon",
+      "name": "Acordeón",
+      "file": "samples/acordeon.wav",
+      "program": 21,
+      "baseMidi": 60
+    },
+    {
+      "id": "guitarra_acustica",
+      "name": "Guitarra Acúst",
+      "file": "samples/guitarra_acustica.wav",
+      "program": 24,
+      "baseMidi": 60
+    },
+    {
+      "id": "guitarra_electrica",
+      "name": "Guitarra Eléc",
+      "file": "samples/guitarra_electrica.wav",
+      "program": 27,
+      "baseMidi": 60
+    },
+    {
+      "id": "bajo_acustico",
+      "name": "Bajo Acústico",
+      "file": "samples/bajo_acustico.wav",
+      "program": 32,
+      "baseMidi": 36
+    },
+    {
+      "id": "sub_bass",
+      "name": "Sub Bass",
+      "file": "samples/sub_bass.wav",
+      "program": 38,
+      "baseMidi": 36
+    },
+    {
+      "id": "violin",
+      "name": "Violín",
+      "file": "samples/violin.wav",
+      "program": 40,
+      "baseMidi": 60
+    },
+    {
+      "id": "violonchelo",
+      "name": "Violonchelo",
+      "file": "samples/violonchelo.wav",
+      "program": 42,
+      "baseMidi": 48
+    },
+    {
+      "id": "arpa",
+      "name": "Arpa",
+      "file": "samples/arpa.wav",
+      "program": 46,
+      "baseMidi": 60
+    },
+    {
+      "id": "strings",
+      "name": "Strings",
+      "file": "samples/strings.wav",
+      "program": 48,
+      "baseMidi": 60
+    },
+    {
+      "id": "trompeta",
+      "name": "Trompeta",
+      "file": "samples/trompeta.wav",
+      "program": 56,
+      "baseMidi": 60
+    },
+    {
+      "id": "brass",
+      "name": "Brass",
+      "file": "samples/brass.wav",
+      "program": 61,
+      "baseMidi": 60
+    },
+    {
+      "id": "saxofon",
+      "name": "Saxofón",
+      "file": "samples/saxofon.wav",
+      "program": 65,
+      "baseMidi": 60
+    },
+    {
+      "id": "flauta",
+      "name": "Flauta",
+      "file": "samples/flauta.wav",
+      "program": 73,
+      "baseMidi": 60
+    },
+    {
+      "id": "lead",
+      "name": "Lead Saw",
+      "file": "samples/lead.wav",
+      "program": 81,
+      "baseMidi": 60
+    },
+    {
+      "id": "pad",
+      "name": "Synth Pad",
+      "file": "samples/pad.wav",
+      "program": 89,
+      "baseMidi": 60
+    },
+    {
+      "id": "kalimba",
+      "name": "Kalimba",
+      "file": "samples/kalimba.wav",
+      "program": 108,
+      "baseMidi": 60
+    }
+  ]
+}

@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FX STUDIO — Muestra Visual Interactiva (Linux ≡ Windows)</title>
+<style>
+  :root {
+    --bg: #05080d;
+    --panel: #0c121b;
+    --panel2: #121b28;
+    --line: #223044;
+    --txt: #eef4fc;
+    --dim: #8a9bb3;
+    --d1: #00e5ff;
+    --d2: #ff2a85;
+    --d3: #ffd600;
+    --d4: #00e676;
+    --ok: #3ddc84;
+    --warn: #f5c542;
+    --danger: #ff5d5d;
+  }
+  body.gray-theme {
+    --bg: #121214;
+    --panel: #1a1a1d;
+    --panel2: #222226;
+    --line: #2e2e34;
+    --txt: #e4e4e7;
+    --dim: #8e8e98;
+    --d1: #e4e4e7;
+    --d2: #a1a1aa;
+    --d3: #d4d4d8;
+    --d4: #71717a;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--txt);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    overflow-x: hidden;
+  }
+  .app {
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 100vh;
+  }
+  /* Header */
+  .hdr {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    font-weight: 800;
+    font-size: 17px;
+    letter-spacing: 0.04em;
+    color: var(--txt);
+    margin-right: 6px;
+  }
+  .brand span {
+    font-size: 11px;
+    color: var(--d1);
+    border: 1px solid var(--d1);
+    border-radius: 4px;
+    padding: 2px 6px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .tabs {
+    background: var(--panel2);
+    border-radius: 6px;
+    padding: 4px;
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--dim);
+    padding: 7px 13px;
+    border-radius: 5px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .tab-btn.active {
+    background: var(--d1);
+    color: #06101a;
+  }
+  .sep { width: 1px; height: 24px; background: var(--line); margin: 0 2px; }
+  .pill-btn {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    color: var(--txt);
+    border-radius: 5px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .pill-btn.on { border-color: var(--ok); color: var(--ok); }
+  .pill-btn.accent { border-color: var(--d1); color: var(--d1); }
+  .pill-btn.warn { color: var(--warn); }
+  .stat-pill {
+    margin-left: auto;
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px 10px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .stat-val { font-weight: 800; font-size: 14px; }
+  .cpu-bar { width: 54px; height: 5px; background: #1d2a3a; border-radius: 3px; overflow: hidden; }
+  .cpu-fill { width: 22%; height: 100%; background: var(--d1); transition: width 0.3s; }
+
+  /* Views */
+  .view { display: none; flex-direction: column; gap: 8px; flex: 1; }
+  .view.active { display: flex; }
+
+  /* Waveforms */
+  .waves {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .wave-rows { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .wave-row {
+    height: 16px;
+    background: #080d14;
+    border-radius: 3px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    gap: 2px;
+  }
+  .wave-tag { width: 4px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+  .wave-bars { flex: 1; display: flex; align-items: center; gap: 2px; height: 100%; }
+  .wave-bar { flex: 1; border-radius: 1px; opacity: 0.75; }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; left: 35%; }
+
+  /* 4 Decks + 1 Deck MIDI Grid */
+  .decks-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    flex: 1;
+  }
+  @media (max-width: 1250px) { .decks-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 900px) { .decks-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px) { .decks-grid { grid-template-columns: 1fr; } }
+  .deck {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--dc, var(--d1));
+    border-radius: 8px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .deck-hdr { display: flex; align-items: center; justify-content: space-between; }
+  .deck-title { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dc); }
+  .bpm-box {
+    background: var(--panel2);
+    border-radius: 6px;
+    padding: 6px;
+    text-align: center;
+  }
+  .bpm-num { font-size: 18px; font-weight: 800; color: var(--dc); }
+  .bpm-sub { font-size: 11px; color: var(--dim); }
+  .row-btns { display: flex; gap: 4px; }
+  .mini-btn {
+    flex: 1;
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    color: var(--txt);
+    border-radius: 4px;
+    padding: 5px 3px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .mini-btn.on { background: var(--dc); color: #06101a; border-color: var(--dc); }
+  .sec-box {
+    background: var(--panel2);
+    border-radius: 6px;
+    padding: 7px;
+  }
+  .sec-title { font-size: 11.5px; font-weight: 700; color: var(--dim); margin-bottom: 5px; display: flex; justify-content: space-between; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--dim);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .chip.on { border-color: var(--dc); color: var(--dc); background: rgba(255,255,255,0.04); }
+
+  /* FX Slots */
+  .fx-slot {
+    background: var(--panel2);
+    border-radius: 6px;
+    padding: 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fx-top { display: flex; gap: 5px; align-items: center; }
+  .fx-select {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--dc);
+    border-radius: 4px;
+    padding: 4px 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .knobs-row { display: flex; justify-content: space-around; gap: 5px; }
+  .knob-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: ns-resize; }
+  .knob {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: #0c131c; border: 2px solid var(--dc);
+    position: relative;
+  }
+  .knob::after {
+    content: ""; position: absolute; width: 2.5px; height: 12px;
+    background: var(--txt); left: 50%; top: 3px;
+    transform-origin: bottom center;
+    transform: translateX(-50%) rotate(var(--ang, 0deg));
+  }
+  .knob-lbl { font-size: 11px; color: var(--dim); }
+
+  /* Sampler 8x8 */
+  .pad-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 6px;
+    flex: 1;
+  }
+  .pad {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--pc, var(--d1));
+    border-radius: 6px;
+    padding: 8px 6px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 62px;
+    transition: transform 0.06s, background 0.12s;
+  }
+  .pad.hit { background: rgba(0, 229, 255, 0.22); transform: scale(0.97); border-color: var(--pc); }
+  .pad-name { font-weight: 700; font-size: 12.5px; }
+  .pad-sub { font-size: 10.5px; color: var(--dim); display: flex; justify-content: space-between; }
+
+  /* Create / Sequencer */
+  .create-layout { display: grid; grid-template-columns: 220px 1fr; gap: 10px; flex: 1; }
+  .panel-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .seq-row { display: grid; grid-template-columns: 84px repeat(16, 1fr); gap: 4px; align-items: center; margin-bottom: 5px; }
+  .seq-step {
+    height: 26px; background: #1b2636; border-radius: 4px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800;
+  }
+  .seq-step.beat { background: #212e42; }
+  .seq-step.on { background: var(--d3); color: #06101a; }
+  .seq-step.play { outline: 2px solid #fff; }
+
+  /* Piano Roll */
+  .pr-row { display: grid; grid-template-columns: 52px repeat(16, 1fr); gap: 3px; align-items: center; margin-bottom: 3px; }
+  .pr-key {
+    height: 20px; border-radius: 3px; font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    background: #1b2636; color: var(--txt);
+  }
+  .pr-key.sharp { background: #0d141f; color: var(--dim); }
+  .pr-cell {
+    height: 20px; background: #141d2b; border-radius: 3px; cursor: pointer;
+  }
+  .pr-cell.beat { background: #1a2638; }
+  .pr-cell.on { background: #e040fb; }
+  .pr-cell.play { outline: 1.5px solid #fff; }
+
+  /* Teclado Piano Completo (C1 a C5 · 49 teclas) */
+  .piano-kb {
+    position: relative;
+    display: flex;
+    height: 128px;
+    background: #060a10;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px;
+    gap: 2px;
+    margin-top: 8px;
+  }
+  .pk-white {
+    flex: 1;
+    background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 100%);
+    border: 1px solid #475569;
+    border-radius: 0 0 5px 5px;
+    color: #0f172a;
+    font-size: 9.5px;
+    font-weight: 800;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 5px;
+    cursor: pointer;
+    position: relative;
+    z-index: 1;
+  }
+  .pk-white.hit { background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%); color: #fff; }
+  .pk-black {
+    position: absolute;
+    top: 4px;
+    width: 2.1%;
+    height: 74px;
+    background: linear-gradient(180deg, #1e293b 0%, #020617 100%);
+    border: 1px solid #0f172a;
+    border-radius: 0 0 4px 4px;
+    color: #94a3b8;
+    font-size: 7.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 4px;
+    cursor: pointer;
+    z-index: 2;
+    transform: translateX(-50%);
+  }
+  .pk-black.hit { background: linear-gradient(180deg, #e040fb 0%, #9333ea 100%); color: #fff; }
+
+  /* Library */
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #18222f; font-size: 11.5px; }
+  th { color: var(--dim); font-size: 10px; text-transform: uppercase; }
+
+  /* Connections View */
+  .conn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+  .conn-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
+    border-radius: 999px; font-size: 10px; font-weight: 700;
+    background: rgba(61,220,132,0.12); color: var(--ok); border: 1px solid rgba(61,220,132,0.35);
+  }
+  .status-badge.wait { background: rgba(245,197,66,0.12); color: var(--warn); border-color: rgba(245,197,66,0.35); }
+  .log-box {
+    background: #060a10; border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px; font-family: monospace; font-size: 11px; color: var(--dim);
+    max-height: 120px; overflow-y: auto;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP BAR -->
+  <header class="hdr">
+    <div class="brand">FX STUDIO <span>NATIVA · LINUX ≡ WINDOWS</span></div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('mix', this)">Mezclar</button>
+      <button class="tab-btn" onclick="switchTab('sampler', this)">Sampler 8x8</button>
+      <button class="tab-btn" onclick="switchTab('create', this)">Crear</button>
+      <button class="tab-btn" onclick="switchTab('piano', this)">Piano Roll</button>
+      <button class="tab-btn" onclick="switchTab('midi', this)">MIDI</button>
+      <button class="tab-btn" onclick="switchTab('library', this)">Biblioteca</button>
+      <button class="tab-btn" onclick="switchTab('connect', this)">Conexiones</button>
+    </div>
+    <div class="sep"></div>
+    <button class="pill-btn on" id="audioBtn" onclick="this.classList.toggle('on')">Audio: PipeWire / WASAPI 48k</button>
+    <button class="pill-btn on" onclick="this.classList.toggle('on')">Post-Fader</button>
+    <button class="pill-btn" onclick="this.classList.toggle('on')">Lock</button>
+    <button class="pill-btn warn" onclick="cleanAllFX()">CleanFX</button>
+    <button class="pill-btn" id="themeBtn" onclick="toggleTheme()">Grises</button>
+    <div class="stat-pill">
+      <div><span style="color:var(--dim);font-size:9px">MASTER</span> <span class="stat-val" id="masterBpm">128.0</span> <span style="color:var(--dim);font-size:9px">BPM</span></div>
+      <div style="display:flex;align-items:center;gap:5px"><span style="color:var(--dim);font-size:9px">CPU</span><div class="cpu-bar"><div class="cpu-fill" id="cpuFill"></div></div></div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: MEZCLAR -->
+  <section id="view-mix" class="view active">
+    <div class="waves">
+      <div class="wave-rows" id="waveRows"></div>
+      <button class="pill-btn" id="waveModeBtn" onclick="toggleWaveMode()">Fija</button>
+    </div>
+    <div class="decks-grid" id="decksGrid"></div>
+  </section>
+
+  <!-- VIEW 2: SAMPLER 8x8 -->
+  <section id="view-sampler" class="view">
+    <div class="hdr" style="justify-content:space-between">
+      <div style="display:flex;gap:6px;align-items:center">
+        <strong style="color:var(--d1)">SAMPLER 8x8</strong>
+        <button class="pill-btn on">Banco A</button><button class="pill-btn">Banco B</button>
+        <button class="pill-btn">Banco C</button><button class="pill-btn">Banco D</button>
+        <div class="sep"></div>
+        <button class="pill-btn on" onclick="setPadMode(this)">One-Shot</button>
+        <button class="pill-btn" onclick="setPadMode(this)">Loop</button>
+        <button class="pill-btn" onclick="setPadMode(this)">Gate</button>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="pill-btn on" onclick="this.classList.toggle('on')">Quantize 1/16</button>
+        <button class="pill-btn" style="color:var(--danger)" onclick="stopAllPads()">Stop All</button>
+      </div>
+    </div>
+    <div class="pad-grid" id="padGrid"></div>
+  </section>
+
+  <!-- VIEW 3: CREAR -->
+  <section id="view-create" class="view">
+    <div class="hdr" style="justify-content:space-between">
+      <div style="display:flex;gap:6px;align-items:center">
+        <button class="pill-btn on" id="seqPlayBtn" onclick="toggleSeq()">&gt; Play</button>
+        <button class="pill-btn" onclick="stopSeq()">Stop</button>
+        <button class="pill-btn" style="color:var(--danger)" onclick="this.classList.toggle('on')">Rec</button>
+        <strong style="color:var(--d1);margin:0 8px" id="seqBpmLbl">128 BPM</strong>
+        <button class="pill-btn" onclick="adjSeqBpm(-1)">-1</button>
+        <button class="pill-btn" onclick="adjSeqBpm(1)">+1</button>
+        <button class="pill-btn on" onclick="this.classList.toggle('on')">Metrónomo</button>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="pill-btn warn" onclick="regenSeq()">Regenerar Batería</button>
+        <button class="pill-btn accent" onclick="alert('Patrón enviado al Deck 1 en modo demostración.')">Enviar a Deck 1</button>
+      </div>
+    </div>
+    <div class="create-layout">
+      <div class="panel-card">
+        <div class="sec-title"><span>PISTAS INDEPENDIENTES</span></div>
+        <div id="trackList" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+      <div class="panel-card">
+        <div class="sec-title"><span>BATERÍA · 16 PASOS (Clic = paso · Shift+clic = prob 50% · Alt+clic = ratchet)</span></div>
+        <div id="seqGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3B: PIANO ROLL (INDEPENDIENTE) -->
+  <section id="view-piano" class="view">
+    <div class="hdr" style="justify-content:space-between">
+      <div style="display:flex;gap:6px;align-items:center">
+        <strong style="color:#e040fb">PIANO ROLL · SYNTH STUDIO</strong>
+        <button class="pill-btn on" id="prPlayBtn" onclick="toggleSeq()">&gt; Play</button>
+        <button class="pill-btn" onclick="stopSeq()">Stop</button>
+        <button class="pill-btn" id="prRecBtn" onclick="togglePrRec(this)">● REC</button>
+        <div class="sep"></div>
+        <span id="prOctLbl" style="font-weight:700;color:var(--d1);padding:0 6px">C1 – C5 (49 teclas)</span>
+        <select id="prSynthMode" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:4px 6px;border-radius:4px;font-size:11px">
+          <option value="triangle">Grand Piano</option>
+          <option value="sawtooth">Synth Lead</option>
+          <option value="sine">Sub Bass</option>
+          <option value="square">Organ / Chiptune</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="pill-btn warn" onclick="genPrMelody(false)">Generar Melodía</button>
+        <button class="pill-btn" onclick="genPrMelody(true)">Acordes</button>
+        <button class="pill-btn accent" onclick="sendMidiToDeck('Piano Roll')">Enviar a Deck MIDI</button>
+        <button class="pill-btn" onclick="alert('Melodía exportada a WAV estéreo (muestra).')">Exportar WAV</button>
+        <button class="pill-btn" style="color:var(--danger)" onclick="clearPr()">Limpiar</button>
+      </div>
+    </div>
+    <div class="panel-card" style="flex:1;display:flex;flex-direction:column">
+      <div class="sec-title"><span>PIANO ROLL COMPLETO · C1 a C5 (49 NOTAS · 4 OCTAVAS) × 16 PASOS</span></div>
+      <div id="pianoRollGrid" style="max-height:360px;overflow-y:auto;padding-right:4px"></div>
+      <div class="sec-title" style="margin-top:8px"><span>TECLADO COMPLETO C1 – C5 (49 TECLAS · Clic o QWERTY Z–M / A–K)</span></div>
+      <div id="pianoKeyboard" class="piano-kb"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 3C: MIDI (INDEPENDIENTE) -->
+  <section id="view-midi" class="view">
+    <div class="conn-grid">
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d1)">MIDI IN / OUT (USB &amp; Virtual)</strong>
+          <button class="pill-btn accent" onclick="initWebMidi()">Conectar Web MIDI</button>
+        </div>
+        <select id="midiInSel" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:6px;border-radius:5px">
+          <option>MIDI IN: Controlador / USB-MIDI</option>
+        </select>
+        <select id="midiOutSel" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:6px;border-radius:5px">
+          <option>MIDI OUT: Midi Through (Linux) / loopMIDI (Windows)</option>
+        </select>
+        <div id="midiStatusLbl" class="log-box">[MIDI] Listo. Conecta un teclado USB-MIDI o usa QWERTY A–K en Piano Roll.</div>
+      </div>
+
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d3)">Envío MIDI a Decks (Aislado de FX)</strong>
+          <span class="status-badge">Bypass FX · Canales 5–8</span>
+        </div>
+        <p style="color:var(--dim);margin:0">Las notas MIDI musicales (Piano Roll, teclado USB o móvil) se envían por canales dedicados <strong>5–8</strong> hacia el Deck elegido sin tocar los canales de control FX (<strong>1–4</strong>), por lo que <strong>no activan ni alteran ningún efecto</strong>.</p>
+        <div style="display:flex;gap:6px;align-items:center">
+          <select id="midiTargetDeck" style="flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:6px;border-radius:5px">
+            <option value="midi">Deck MIDI Especial (Samples &amp; Piano · Sin afectar FX D1–4)</option>
+          </select>
+          <button class="pill-btn accent" onclick="sendMidiToDeck('Test MIDI')">Enviar y Sonar</button>
+        </div>
+        <div class="row-btns">
+          <button class="pill-btn" onclick="logMidi('OUT FX (Ch1..4) -> CC 7 / CC 20-67 intactos')">Verificar FX intactos</button>
+          <button class="pill-btn" onclick="logMidi('OUT FX (Ch1..4) -> Note 127 (FX OFF Pánico)')">Pánico FX (Solo Ch 1–4)</button>
+        </div>
+      </div>
+
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d4)">Teléfono Android → MIDI (USB / LAN)</strong>
+          <span class="status-badge">Audio-a-MIDI</span>
+        </div>
+        <p style="color:var(--dim);margin:0">Convierte piano táctil, pads beatbox o micrófono del teléfono (<code>/phone</code>) en notas MIDI en tiempo real hacia Piano Roll o Mixxx/VDJ.</p>
+        <div class="row-btns">
+          <button class="pill-btn accent" onclick="simPhoneMidi()">🎹 Nota Piano Móvil → MIDI</button>
+          <button class="pill-btn" onclick="logMidi('IN <- Teléfono Beatbox Kick Note 36 vel 115')">🥁 Beatbox Móvil → MIDI</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: BIBLIOTECA -->
+  <section id="view-library" class="view">
+    <div class="hdr" style="justify-content:space-between">
+      <div style="display:flex;gap:8px;align-items:center;flex:1">
+        <input id="libSearch" oninput="renderLib()" placeholder="Buscar canción, artista, BPM, tono..." style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:6px 10px;border-radius:6px;width:280px">
+        <button class="pill-btn">+ Añadir carpeta</button>
+        <button class="pill-btn">Analizar BPM / tono</button>
+        <button class="pill-btn">Separar Stems</button>
+      </div>
+      <span style="color:var(--dim)" id="libCount"></span>
+    </div>
+    <div class="panel-card" style="flex:1;overflow:auto">
+      <table>
+        <thead><tr><th>Título</th><th>Artista</th><th>BPM</th><th>Tono</th><th>Duración</th><th>Stems</th><th>Cargar a Deck</th></tr></thead>
+        <tbody id="libBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- VIEW 5: CONEXIONES -->
+  <section id="view-connect" class="view">
+    <div class="conn-grid">
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d1)">VirtualDJ Bridge (Sin Login)</strong>
+          <span class="status-badge" id="vdjBadge">● Conectado 127.0.0.1:8088</span>
+        </div>
+        <p style="color:var(--dim);margin:0">Sincronización bidireccional mediante <code>PanelFXBridge64.dll</code> / <code>PanelFXBridge32.dll</code> (Windows y Linux Wine). Envía <code>effect_slider</code>, <code>effect_active</code>, <code>mute_stem</code>, <code>effect_stems</code>, EQ y Color FX.</p>
+        <div class="row-btns">
+          <button class="pill-btn accent" onclick="logConn('VDJ', 'Ping /query deck 1 bpm -> 128.0 OK')">Probar Conexión VDJ</button>
+          <button class="pill-btn" onclick="logConn('VDJ', 'Sincronizando 4 Decks + Post-Fader OK')">Sincronizar 4 Decks</button>
+        </div>
+        <div class="log-box" id="logVDJ">[VDJ] Bridge listo en http://127.0.0.1:8088</div>
+      </div>
+
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d3)">Mixxx (Controlador MIDI 4 Decks)</strong>
+          <span class="status-badge" id="mixxxBadge">● Puerto MIDI Activo</span>
+        </div>
+        <p style="color:var(--dim);margin:0">Mapeo oficial <code>FX MASTER 4-Deck Console</code>: <code>Midi Through Port-0</code> en Linux y <code>loopMIDI (FX MASTER)</code> en Windows. Controla canales 1–4, EQ, QuickEffect y 4 EffectUnits.</p>
+        <div class="row-btns">
+          <button class="pill-btn accent" onclick="logConn('MIXXX', 'CC 7 / CC 10-13 / CC 20-67 enviados a Canales 1..4')">Enviar Test MIDI</button>
+          <button class="pill-btn" onclick="logConn('MIXXX', 'Note 127 FX OFF (Pánico) enviado')">FX OFF (Pánico)</button>
+        </div>
+        <div class="log-box" id="logMIXXX">[MIXXX] Mapeo FX_MASTER_Mixxx.js listo</div>
+      </div>
+
+      <div class="conn-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:14px;color:var(--d4)">Teléfono Android (USB ADB / LAN Wi-Fi)</strong>
+          <span class="status-badge wait" id="phoneBadge">● LAN / USB Disponible</span>
+        </div>
+        <p style="color:var(--dim);margin:0">Controla FX, Stems, Piano táctil, Pads Beatbox y Audio-a-MIDI desde el teléfono por <strong>USB (<code>adb reverse tcp:8089</code>)</strong> o por <strong>LAN Wi-Fi (<code>/phone</code>)</strong>. Idéntico en Linux y Windows.</p>
+        <div class="row-btns">
+          <button class="pill-btn accent" onclick="simPhone('USB')">Conectar por USB (ADB)</button>
+          <button class="pill-btn" onclick="simPhone('LAN')">Generar URL LAN Wi-Fi</button>
+        </div>
+        <div class="log-box" id="logPHONE">[MÓVIL] Esperando dispositivo Android por USB o Wi-Fi...</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const FX_CATALOG = [
+  "Reverb","Echo","Flanger","Phaser","Gater","Shimmer","Granular","Vinyl",
+  "Chorus","Tremolo","Bitcrusher","Tape Echo","Freq Shifter","Vocoder","Stereo Width",
+  "Transient","Saturation","Harmonizer","BFX-RollSlip","BFX-DelayLowKill",
+  "BFX-DelayReverse","BFX-EchoPingPong","BFX-EchoPitchDown","BFX-EchoPitchUp",
+  "BFX-FlangerPan","BFX-GateEcho","BFX-Roll","Amp Simulator","Compressor",
+  "De-Esser","Exciter","Limiter","Pitch Shifter","Preamp","Vibrato","Vocal Proc","Expander"
+];
+const DECK_COLORS = ["var(--d1)", "var(--d2)", "var(--d3)", "var(--d4)"];
+const DECK_BPMS = [128.0, 126.0, 124.5, 130.0];
+let audioCtx = null;
+let midiDeckMuted = false;
+let impulseBuffer = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // Impulse response para Reverb / Space en tiempo real
+    const len = audioCtx.sampleRate * 1.4;
+    impulseBuffer = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulseBuffer.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4);
+      }
+    }
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+// Motor de Audio + FX en tiempo real por cada Deck (1..4)
+const deckState = Array.from({ length: 4 }, (_, d) => ({
+  playing: false,
+  timer: null,
+  step: 0,
+  fxOn: true,
+  stem: 'ALL',
+  colorFx: 'Space',
+  slots: [
+    { fx: 'Reverb', on: false, p: [0.35, 0.5, 0.65] },
+    { fx: 'Echo',   on: false, p: [0.35, 0.5, 0.65] },
+    { fx: 'Flanger',on: false, p: [0.35, 0.5, 0.65] }
+  ],
+  eq: [0.5, 0.5, 0.5],
+  vol: 0.8,
+  nodes: null
+}));
+
+function makeDistortionCurve(amount) {
+  const n = 256, curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = Math.tanh(x * (1 + amount * 8));
+  }
+  return curve;
+}
+
+function initDeckNodes(d) {
+  ensureAudio();
+  const st = deckState[d];
+  if (st.nodes) return st.nodes;
+  const input = audioCtx.createGain();
+  const low = audioCtx.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 220;
+  const mid = audioCtx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1000; mid.Q.value = 1.0;
+  const high = audioCtx.createBiquadFilter(); high.type = 'highshelf'; high.frequency.value = 3400;
+  const fxFilter = audioCtx.createBiquadFilter(); fxFilter.type = 'allpass'; fxFilter.frequency.value = 1200;
+  const shaper = audioCtx.createWaveShaper();
+  const delay = audioCtx.createDelay(2.0); delay.delayTime.value = 0.25;
+  const fb = audioCtx.createGain(); fb.gain.value = 0.0;
+  const delayWet = audioCtx.createGain(); delayWet.gain.value = 0.0;
+  const rev = audioCtx.createConvolver(); rev.buffer = impulseBuffer;
+  const revWet = audioCtx.createGain(); revWet.gain.value = 0.0;
+  const gateGain = audioCtx.createGain(); gateGain.gain.value = 1.0;
+  const outGain = audioCtx.createGain(); outGain.gain.value = st.vol * 0.45;
+
+  input.connect(low); low.connect(mid); mid.connect(high); high.connect(fxFilter);
+  fxFilter.connect(shaper);
+  shaper.connect(gateGain);
+  shaper.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(delayWet); delayWet.connect(gateGain);
+  shaper.connect(rev); rev.connect(revWet); revWet.connect(gateGain);
+  gateGain.connect(outGain); outGain.connect(audioCtx.destination);
+
+  st.nodes = { input, low, mid, high, fxFilter, shaper, delay, fb, delayWet, revWet, gateGain, outGain };
+  updateDeckDSP(d);
+  return st.nodes;
+}
+
+function updateDeckDSP(d) {
+  const st = deckState[d];
+  if (!st.nodes || !audioCtx) return;
+  const n = st.nodes;
+  const now = audioCtx.currentTime;
+  n.low.gain.setTargetAtTime((st.eq[0] - 0.5) * 24, now, 0.02);
+  n.mid.gain.setTargetAtTime((st.eq[1] - 0.5) * 24, now, 0.02);
+  n.high.gain.setTargetAtTime((st.eq[2] - 0.5) * 24, now, 0.02);
+  n.outGain.gain.setTargetAtTime(st.vol * 0.45, now, 0.02);
+
+  let dWet = 0, dFb = 0, dTime = 0.25, rWet = 0, drive = 0;
+  let fType = 'allpass', fFreq = 1200, fQ = 1.0;
+
+  if (st.colorFx === 'Filter') { fType = 'lowpass'; fFreq = 750; fQ = 3.5; }
+  else if (st.colorFx === 'Sweep') { fType = 'highpass'; fFreq = 1100; fQ = 3.0; }
+  else if (st.colorFx === 'Dub Echo') { dWet = 0.35; dFb = 0.45; dTime = 0.32; }
+  else if (st.colorFx === 'Space') { rWet = 0.25; }
+  else if (st.colorFx === 'Crush') { drive = 0.45; }
+
+  if (st.fxOn) {
+    st.slots.forEach(sl => {
+      if (!sl.on) return;
+      const mix = sl.p[0], time = sl.p[1], feed = sl.p[2];
+      const name = sl.fx.toLowerCase();
+      if (name.includes('reverb') || name.includes('shimmer')) {
+        rWet = Math.max(rWet, 0.25 + mix * 0.7);
+      } else if (name.includes('echo') || name.includes('delay') || name.includes('roll')) {
+        dTime = 0.08 + time * 0.55;
+        dFb = Math.min(0.82, 0.15 + feed * 0.65);
+        dWet = Math.max(dWet, 0.2 + mix * 0.75);
+      } else if (name.includes('flanger') || name.includes('phaser') || name.includes('chorus') || name.includes('vibrato')) {
+        fType = 'bandpass';
+        fFreq = 350 + time * 2600;
+        fQ = 2.0 + feed * 6.0;
+      } else if (name.includes('bitcrusher') || name.includes('saturation') || name.includes('amp') || name.includes('exciter')) {
+        drive = Math.max(drive, 0.2 + mix * 0.8);
+      }
+    });
+  }
+
+  n.fxFilter.type = fType;
+  n.fxFilter.frequency.setTargetAtTime(fFreq, now, 0.03);
+  n.fxFilter.Q.setTargetAtTime(fQ, now, 0.03);
+  n.delay.delayTime.setTargetAtTime(dTime, now, 0.03);
+  n.fb.gain.setTargetAtTime(dFb, now, 0.03);
+  n.delayWet.gain.setTargetAtTime(dWet, now, 0.03);
+  n.revWet.gain.setTargetAtTime(rWet, now, 0.03);
+  n.shaper.curve = drive > 0.05 ? makeDistortionCurve(drive) : null;
+}
+
+function triggerDeckStepSound(d) {
+  const st = deckState[d];
+  const n = initDeckNodes(d);
+  const now = audioCtx.currentTime;
+  const s = st.step;
+
+  // Gater FX en tiempo real
+  const hasGater = st.fxOn && st.slots.some(sl => sl.on && (sl.fx.includes('Gater') || sl.fx.includes('Tremolo')));
+  n.gateGain.gain.setTargetAtTime(hasGater && (s % 2 === 1) ? 0.12 : 1.0, now, 0.01);
+
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  if (d === 0) {
+    o.type = s % 4 === 0 ? 'sine' : 'triangle';
+    o.frequency.setValueAtTime(s % 4 === 0 ? 115 : 440, now);
+    o.frequency.exponentialRampToValueAtTime(s % 4 === 0 ? 45 : 220, now + 0.12);
+    g.gain.setValueAtTime(0.55, now);
+  } else if (d === 1) {
+    const bass = [55, 55, 65.4, 73.4];
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(bass[s % 4], now);
+    g.gain.setValueAtTime(0.35, now);
+  } else if (d === 2) {
+    const arp = [261.6, 311.1, 392.0, 466.2];
+    o.type = 'square';
+    o.frequency.setValueAtTime(arp[s % 4], now);
+    g.gain.setValueAtTime(0.22, now);
+  } else {
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(s % 2 === 0 ? 196 : 293.7, now);
+    g.gain.setValueAtTime(0.25, now);
+  }
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+  o.connect(g); g.connect(n.input);
+  o.start(now); o.stop(now + 0.19);
+  st.step = (st.step + 1) % 16;
+}
+
+function toggleDeckPlay(d, btn) {
+  ensureAudio();
+  const st = deckState[d];
+  st.playing = !st.playing;
+  btn.classList.toggle('on', st.playing);
+  btn.textContent = st.playing ? '|| Pausa' : '> Play';
+  btn.blur();
+  if (st.playing) {
+    initDeckNodes(d);
+    const ms = Math.max(80, 60000 / DECK_BPMS[d] / 2);
+    triggerDeckStepSound(d);
+    st.timer = setInterval(() => triggerDeckStepSound(d), ms);
+  } else {
+    clearInterval(st.timer); st.timer = null;
+  }
+}
+
+function playTone(freq, dur=0.14, type='sine') {
+  try {
+    ensureAudio();
+    const fire = () => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.22, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    };
+    if (audioCtx.state === 'suspended') audioCtx.resume().then(fire);
+    else fire();
+  } catch(e){}
+}
+
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + id).classList.add('active');
+}
+
+function toggleTheme() {
+  document.body.classList.toggle('gray-theme');
+  document.getElementById('themeBtn').textContent = document.body.classList.contains('gray-theme') ? 'Neon' : 'Grises';
+}
+
+function toggleWaveMode() {
+  const b = document.getElementById('waveModeBtn');
+  b.textContent = b.textContent === 'Fija' ? 'Móvil' : 'Fija';
+}
+
+// Render Waveforms (4 Decks + 1 Deck MIDI)
+const waveRows = document.getElementById('waveRows');
+for (let d = 0; d < 5; d++) {
+  const col = d < 4 ? DECK_COLORS[d] : '#e040fb';
+  let bars = '';
+  for (let i = 0; i < 64; i++) {
+    const h = 20 + Math.floor(Math.sin(i * 0.4 + d) * 35 + Math.random() * 40);
+    bars += `<div class="wave-bar" style="height:${h}%;background:${col}"></div>`;
+  }
+  waveRows.innerHTML += `<div class="wave-row"><div class="wave-tag" style="background:${col}"></div><div class="wave-bars">${bars}</div><div class="playhead" style="left:${20 + d*14}%"></div></div>`;
+}
+
+// Render 4 Decks
+const decksGrid = document.getElementById('decksGrid');
+for (let d = 0; d < 4; d++) {
+  const defaultFx = [0, 1, 2, 4];
+  let slotsHtml = '';
+  for (let s = 0; s < 3; s++) {
+    const opts = FX_CATALOG.map((fx, idx) => `<option ${idx===defaultFx[s]?'selected':''}>${fx}</option>`).join('');
+    slotsHtml += `
+      <div class="fx-slot">
+        <div class="fx-top">
+          <select class="fx-select" onchange="deckState[${d}].slots[${s}].fx=this.value;updateDeckDSP(${d});this.blur();">${opts}</select>
+          <button class="chip fx-pwr" onclick="this.classList.toggle('on');deckState[${d}].slots[${s}].on=this.classList.contains('on');updateDeckDSP(${d});this.blur();">FX</button>
+        </div>
+        <div class="knobs-row">
+          ${['Mix','Time','Feed'].map((lbl, k) => `
+            <div class="knob-wrap" data-deck="${d}" data-slot="${s}" data-param="${k}" onpointerdown="startKnobDrag(event, this)">
+              <div class="knob" style="--ang:${(k*35-45)}deg"></div>
+              <span class="knob-lbl">${lbl}</span>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  }
+  decksGrid.innerHTML += `
+    <div class="deck" style="--dc:${DECK_COLORS[d]}">
+      <div class="deck-hdr">
+        <div class="deck-title"><span class="dot"></span>Deck ${d+1}</div>
+        <button class="mini-btn on" style="flex:0 0 54px" onclick="this.classList.toggle('on');deckState[${d}].fxOn=this.classList.contains('on');this.textContent=deckState[${d}].fxOn?'FX ON':'FX OFF';updateDeckDSP(${d});this.blur();">FX ON</button>
+      </div>
+      <div class="bpm-box">
+        <div class="bpm-num" id="bpm-${d}">${DECK_BPMS[d].toFixed(1)}</div>
+        <div class="bpm-sub">vs master 128.0</div>
+      </div>
+      <div class="row-btns">
+        <button class="mini-btn" onclick="adjDeckBpm(${d},-1)">-1</button>
+        <button class="mini-btn" onclick="adjDeckBpm(${d},-0.5)">-.5</button>
+        <button class="mini-btn" onclick="adjDeckBpm(${d},0.5)">+.5</button>
+        <button class="mini-btn" onclick="adjDeckBpm(${d},1)">+1</button>
+        <button class="mini-btn on" onclick="syncDeck(${d})">SYNC</button>
+      </div>
+      <div class="row-btns">
+        <button class="mini-btn" onclick="toggleDeckPlay(${d}, this)">&gt; Play</button>
+        <button class="mini-btn" style="color:var(--warn)" onclick="this.classList.toggle('on')">Rec Sample</button>
+        <button class="mini-btn" style="color:var(--danger)" onclick="this.classList.toggle('on')">Rec Master</button>
+      </div>
+      <div class="sec-box">
+        <div class="sec-title"><span>STEM FX</span></div>
+        <div class="chips">${['ALL','VOC','INST','BASS','BEAT'].map((x,i)=>`<button class="chip ${i===0?'on':''}" onclick="selectChip(this);deckState[${d}].stem='${x}';updateDeckDSP(${d})">${x}</button>`).join('')}</div>
+      </div>
+      <div class="sec-box">
+        <div class="sec-title"><span>COLOR FX</span></div>
+        <div class="chips">${['Filter','Dub Echo','Noise','Space','Crush','Sweep'].map((x,i)=>`<button class="chip ${i===3?'on':''}" onclick="selectChip(this);deckState[${d}].colorFx='${x}';updateDeckDSP(${d})">${x}</button>`).join('')}</div>
+      </div>
+      ${slotsHtml}
+      <div class="sec-box">
+        <div class="knobs-row">
+          ${['Bajos','Medios','Altos','Vol'].map((lbl, k) => `
+            <div class="knob-wrap" data-deck="${d}" data-mix="${k}" onpointerdown="startKnobDrag(event, this)">
+              <div class="knob" style="--ang:${k===3?40:0}deg"></div>
+              <span class="knob-lbl">${lbl}</span>
+            </div>`).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+// 5th Special Deck: DECK MIDI / SAMPLES (aislado de FX de Decks 1-4)
+decksGrid.innerHTML += `
+  <div class="deck" style="--dc:#e040fb">
+    <div class="deck-hdr">
+      <div class="deck-title"><span class="dot"></span>Deck MIDI</div>
+      <span class="chip on" style="font-size:9px">SIN FX D1–4</span>
+    </div>
+    <div class="bpm-box">
+      <div class="bpm-num" style="font-size:13px" id="midiDeckLast">Listo · Ch 5–8</div>
+      <div class="bpm-sub">Samples &amp; Notas MIDI</div>
+    </div>
+    <div class="row-btns">
+      <button class="mini-btn on" onclick="toggleSeq()">&gt; Play Seq</button>
+      <button class="mini-btn" onclick="midiDeckMuted=!midiDeckMuted;this.classList.toggle('on',midiDeckMuted);this.textContent=midiDeckMuted?'Muted':'Mute'">Mute</button>
+      <button class="mini-btn accent" onclick="sendMidiToDeck('Deck MIDI')">Probar</button>
+    </div>
+    <div class="sec-box">
+      <div class="sec-title"><span>MOTOR SAMPLES MIDI</span></div>
+      <select id="midiDeckMode" class="fx-select" style="width:100%">
+        <option>Piano Synth</option>
+        <option>Beatbox / Drums</option>
+        <option>Sampler 8x8</option>
+      </select>
+    </div>
+    <div class="sec-box">
+      <div class="sec-title"><span>FUENTES CONECTADAS</span></div>
+      <div class="chips">
+        <button class="chip on" onclick="sendMidiToDeck('Piano Roll')">Piano Roll</button>
+        <button class="chip on" onclick="sendMidiToDeck('Sampler 8x8')">Sampler</button>
+        <button class="chip on" onclick="simPhoneMidi()">Móvil USB/LAN</button>
+        <button class="chip on" onclick="sendMidiToDeck('USB-MIDI')">USB-MIDI</button>
+      </div>
+    </div>
+    <div class="sec-box" style="margin-top:auto">
+      <div class="knobs-row">
+        ${['Bajos','Medios','Altos','Vol'].map((lbl, k) => `
+          <div class="knob-wrap" onmousedown="startKnobDrag(event, this)">
+            <div class="knob" style="--ang:${k===3?40:0}deg"></div>
+            <span class="knob-lbl">${lbl}</span>
+          </div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+
+function selectChip(btn) {
+  btn.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+  btn.classList.add('on');
+}
+function adjDeckBpm(d, delta) {
+  DECK_BPMS[d] = Math.max(60, Math.min(200, DECK_BPMS[d] + delta));
+  document.getElementById('bpm-' + d).textContent = DECK_BPMS[d].toFixed(1);
+}
+function syncDeck(d) {
+  DECK_BPMS[d] = 128.0;
+  document.getElementById('bpm-' + d).textContent = '128.0';
+}
+function cleanAllFX() {
+  document.querySelectorAll('.fx-pwr').forEach(b => b.classList.remove('on'));
+  deckState.forEach((st, d) => {
+    st.slots.forEach(sl => sl.on = false);
+    updateDeckDSP(d);
+  });
+}
+
+// Evitar que <select> o <button> se queden pegados al foco del teclado
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.tagName === 'SELECT') e.target.blur();
+});
+document.addEventListener('click', (e) => {
+  const b = e.target && e.target.closest('button');
+  if (b) b.blur();
+});
+
+// Knob drag con Pointer Events (sin pegarse al ratón ni al teclado)
+function startKnobDrag(e, wrap) {
+  e.preventDefault();
+  ensureAudio();
+  const knob = wrap.querySelector('.knob');
+  const startY = e.clientY;
+  const pid = e.pointerId;
+  const cur = parseFloat(getComputedStyle(knob).getPropertyValue('--ang')) || 0;
+  try { wrap.setPointerCapture(pid); } catch(_) {}
+
+  const applyAngle = (ang) => {
+    knob.style.setProperty('--ang', ang + 'deg');
+    const norm = (ang + 135) / 270; // 0..1
+    const d = wrap.dataset.deck !== undefined ? Number(wrap.dataset.deck) : -1;
+    if (d >= 0 && d < 4) {
+      if (wrap.dataset.slot !== undefined) {
+        const s = Number(wrap.dataset.slot), p = Number(wrap.dataset.param);
+        deckState[d].slots[s].p[p] = norm;
+        if (!deckState[d].slots[s].on && norm > 0.05) {
+          deckState[d].slots[s].on = true;
+          wrap.closest('.fx-slot')?.querySelector('.fx-pwr')?.classList.add('on');
+        }
+        updateDeckDSP(d);
+      } else if (wrap.dataset.mix !== undefined) {
+        const m = Number(wrap.dataset.mix);
+        if (m < 3) deckState[d].eq[m] = norm;
+        else deckState[d].vol = norm;
+        updateDeckDSP(d);
+      }
+    }
+  };
+
+  const onMove = (ev) => {
+    if (ev.buttons === 0) { onUp(); return; }
+    const ang = Math.max(-135, Math.min(135, cur + (startY - ev.clientY) * 2));
+    applyAngle(ang);
+  };
+  const onUp = () => {
+    try { wrap.releasePointerCapture(pid); } catch(_) {}
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    window.removeEventListener('blur', onUp);
+    wrap.removeEventListener('lostpointercapture', onUp);
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+  window.addEventListener('blur', onUp);
+  wrap.addEventListener('lostpointercapture', onUp);
+}
+
+// Sampler 8x8
+const PAD_ROWS = [
+  { name: 'Kick', col: '#22d3ee', freq: 65 },
+  { name: 'Snare', col: '#3da5ff', freq: 180 },
+  { name: 'Hat / Clap', col: '#8bf33a', freq: 620 },
+  { name: 'Bass / 808', col: '#ff9a2e', freq: 52 },
+  { name: 'Synth Loop', col: '#e040fb', freq: 330 },
+  { name: 'Vocal Chop', col: '#ff5d8f', freq: 440 },
+  { name: 'Perc Loop', col: '#ffd23f', freq: 290 },
+  { name: 'FX / Riser', col: '#f5c542', freq: 520 }
+];
+const padGrid = document.getElementById('padGrid');
+PAD_ROWS.forEach((row, r) => {
+  for (let c = 0; c < 8; c++) {
+    const el = document.createElement('div');
+    el.className = 'pad';
+    el.style.setProperty('--pc', row.col);
+    el.innerHTML = `<div class="pad-name">${row.name} ${c+1}</div><div class="pad-sub"><span>${r<4?'1-Shot':'Loop'}</span><span style="color:${row.col}">P${r*8+c+1}</span></div>`;
+    el.onclick = () => {
+      el.classList.add('hit');
+      playTone(row.freq * (1 + c * 0.06), 0.14, r===4?'sawtooth':'sine');
+      setTimeout(() => el.classList.remove('hit'), 150);
+    };
+    padGrid.appendChild(el);
+  }
+});
+function setPadMode(btn) {
+  btn.parentElement.querySelectorAll('.pill-btn').forEach(b => {
+    if (['One-Shot','Loop','Gate'].includes(b.textContent)) b.classList.remove('on');
+  });
+  btn.classList.add('on');
+}
+function stopAllPads() {
+  document.querySelectorAll('.pad').forEach(p => p.classList.remove('hit'));
+}
+
+// Create / Sequencer
+const TRACKS = ['Batería','Bajo','Lead','Pad','Vocal (mic)'];
+const trackList = document.getElementById('trackList');
+TRACKS.forEach((t, i) => {
+  trackList.innerHTML += `
+    <div style="background:var(--panel2);padding:6px 8px;border-radius:6px;display:flex;justify-content:space-between;align-items:center">
+      <span>${t}</span>
+      <div style="display:flex;gap:3px">
+        <button class="chip" onclick="this.classList.toggle('on')">M</button>
+        <button class="chip" onclick="this.classList.toggle('on')">S</button>
+      </div>
+    </div>`;
+});
+const DRUMS = ['Kick','Snare','Clap','Hi-Hat','Open Hat','Perc','Tom','808'];
+const seqGrid = document.getElementById('seqGrid');
+let seqTimer = null, seqStep = 0, seqBpm = 128;
+function buildSeq() {
+  seqGrid.innerHTML = '';
+  DRUMS.forEach((d, r) => {
+    let steps = '';
+    for (let c = 0; c < 16; c++) {
+      const on = (r===0 && c%4===0) || (r===1 && (c===4||c===12)) || (r===3 && c%2===0);
+      steps += `<div class="seq-step ${c%4===0?'beat':''} ${on?'on':''}" data-r="${r}" data-c="${c}" onclick="toggleStep(event,this)"></div>`;
+    }
+    seqGrid.innerHTML += `<div class="seq-row"><span style="color:var(--dim);font-size:11px">${d}</span>${steps}</div>`;
+  });
+}
+buildSeq();
+function toggleStep(e, el) {
+  if (e.altKey) { el.classList.add('on'); el.textContent = el.textContent === 'x2' ? 'x4' : 'x2'; }
+  else if (e.shiftKey) { el.classList.add('on'); el.style.opacity = '0.55'; }
+  else { el.classList.toggle('on'); el.textContent = ''; el.style.opacity = '1'; }
+}
+function regenSeq() {
+  document.querySelectorAll('.seq-step').forEach(el => {
+    el.classList.toggle('on', Math.random() < 0.25);
+  });
+}
+function toggleSeq() {
+  ensureAudio();
+  const b = document.getElementById('seqPlayBtn');
+  const pb = document.getElementById('prPlayBtn');
+  if (seqTimer) {
+    clearInterval(seqTimer); seqTimer = null;
+    if (b) b.textContent = '> Play';
+    if (pb) pb.textContent = '> Play';
+    return;
+  }
+  if (b) b.textContent = '|| Pausa';
+  if (pb) pb.textContent = '|| Pausa';
+  seqTimer = setInterval(() => {
+    document.querySelectorAll('.seq-step').forEach(el => {
+      const hit = Number(el.dataset.c) === seqStep;
+      el.classList.toggle('play', hit);
+      if (hit && el.classList.contains('on')) {
+        const r = Number(el.dataset.r);
+        if (!midiDeckMuted) playTone(r === 0 ? 60 : r === 1 ? 180 : 520, 0.08, r === 0 ? 'sine' : 'triangle');
+      }
+    });
+    document.querySelectorAll('.pr-cell').forEach(el => {
+      const hit = Number(el.dataset.c) === seqStep;
+      el.classList.toggle('play', hit);
+      if (hit && el.classList.contains('on')) {
+        const wave = document.getElementById('prSynthMode')?.value || 'triangle';
+        if (!midiDeckMuted) playTone(prNoteFreq(Number(el.dataset.r)), 0.18, wave);
+      }
+    });
+    seqStep = (seqStep + 1) % 16;
+  }, 60000 / seqBpm / 4);
+}
+function stopSeq() {
+  if (seqTimer) toggleSeq();
+  seqStep = 0;
+  document.querySelectorAll('.seq-step, .pr-cell').forEach(el => el.classList.remove('play'));
+}
+function adjSeqBpm(d) {
+  seqBpm = Math.max(60, Math.min(200, seqBpm + d));
+  document.getElementById('seqBpmLbl').textContent = seqBpm + ' BPM';
+}
+
+// Piano Roll Completo C1 a C5 (49 teclas · 4 Octavas) + Teclado Completo + MIDI
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+let prOctave = 1, prRec = false;
+const PR_TOTAL = 49; // C1 (MIDI 24) hasta C5 (MIDI 72)
+const prGridEl = document.getElementById('pianoRollGrid');
+const pianoKbEl = document.getElementById('pianoKeyboard');
+
+function prRowToMidi(rowIdx) {
+  return (prOctave + 1) * 12 + (PR_TOTAL - 1 - rowIdx);
+}
+function prMidiName(midi) {
+  return NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
+}
+function prNoteFreq(rowIdx) {
+  const midi = prRowToMidi(rowIdx);
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+function buildPianoRoll() {
+  prGridEl.innerHTML = '';
+  for (let r = 0; r < PR_TOTAL; r++) {
+    const midi = prRowToMidi(r);
+    const name = prMidiName(midi);
+    let cells = '';
+    for (let c = 0; c < 16; c++) {
+      cells += `<div class="pr-cell ${c%4===0?'beat':''}" data-r="${r}" data-c="${c}" onclick="togglePrCell(this)"></div>`;
+    }
+    prGridEl.innerHTML += `<div class="pr-row"><div class="pr-key ${name.includes('#')?'sharp':''}" onclick="triggerPrRow(${r})">${name}</div>${cells}</div>`;
+  }
+}
+
+function buildPianoKeyboard() {
+  pianoKbEl.innerHTML = '';
+  const whiteRows = [];
+  for (let r = PR_TOTAL - 1; r >= 0; r--) {
+    const midi = prRowToMidi(r);
+    const name = prMidiName(midi);
+    if (!name.includes('#')) whiteRows.push({ r, name });
+  }
+  whiteRows.forEach((w) => {
+    const el = document.createElement('div');
+    el.className = 'pk-white';
+    el.dataset.r = w.r;
+    el.textContent = w.name;
+    el.onmousedown = () => triggerPrRow(w.r);
+    pianoKbEl.appendChild(el);
+  });
+  // Black keys positioned between white keys
+  let whiteIdx = 0;
+  for (let r = PR_TOTAL - 1; r >= 0; r--) {
+    const midi = prRowToMidi(r);
+    const name = prMidiName(midi);
+    if (!name.includes('#')) {
+      whiteIdx++;
+    } else {
+      const el = document.createElement('div');
+      el.className = 'pk-black';
+      el.dataset.r = r;
+      el.textContent = name.replace(/[0-9]/g, '');
+      el.style.left = ((whiteIdx / whiteRows.length) * 100) + '%';
+      el.onmousedown = (e) => { e.stopPropagation(); triggerPrRow(r); };
+      pianoKbEl.appendChild(el);
+    }
+  }
+}
+
+buildPianoRoll();
+buildPianoKeyboard();
+
+function togglePrCell(el) {
+  el.classList.toggle('on');
+  const wave = document.getElementById('prSynthMode')?.value || 'triangle';
+  if (el.classList.contains('on')) playTone(prNoteFreq(Number(el.dataset.r)), 0.18, wave);
+}
+function triggerPrRow(r) {
+  const wave = document.getElementById('prSynthMode')?.value || 'triangle';
+  playTone(prNoteFreq(r), 0.22, wave);
+  const midi = prRowToMidi(r);
+  const name = prMidiName(midi);
+  const keyEl = pianoKbEl.querySelector(`[data-r="${r}"]`);
+  if (keyEl) {
+    keyEl.classList.add('hit');
+    setTimeout(() => keyEl.classList.remove('hit'), 160);
+  }
+  const deckLast = document.getElementById('midiDeckLast');
+  if (deckLast) deckLast.textContent = `Piano · ${name}`;
+  logMidi(`Piano -> ${name} (MIDI ${midi}) -> Deck MIDI`);
+  if (prRec) {
+    const cell = prGridEl.querySelector(`.pr-cell[data-r="${r}"][data-c="${seqStep}"]`);
+    if (cell) cell.classList.add('on');
+  }
+}
+function togglePrRec(btn) { prRec = !prRec; btn.classList.toggle('on', prRec); }
+function adjPrOct(d) {
+  prOctave = Math.max(1, Math.min(5, prOctave + d));
+  document.getElementById('prOctLbl').textContent = `OCT ${prOctave}–${prOctave+2}`;
+  buildPianoRoll();
+  buildPianoKeyboard();
+}
+function clearPr() { prGridEl.querySelectorAll('.pr-cell').forEach(c => c.classList.remove('on')); }
+function genPrMelody(chords) {
+  clearPr();
+  const scaleRows = [24, 22, 20, 19, 17, 15, 13, 12, 10, 8, 7, 5]; // Rango C3-C4
+  for (let c = 0; c < 16; c += (chords ? 4 : 2)) {
+    const r = scaleRows[Math.floor(Math.random() * scaleRows.length)];
+    const el = prGridEl.querySelector(`.pr-cell[data-r="${r}"][data-c="${c}"]`);
+    if (el) el.classList.add('on');
+    if (chords) {
+      const r2 = Math.max(0, r - 3), r3 = Math.max(0, r - 7);
+      prGridEl.querySelector(`.pr-cell[data-r="${r2}"][data-c="${c}"]`)?.classList.add('on');
+      prGridEl.querySelector(`.pr-cell[data-r="${r3}"][data-c="${c}"]`)?.classList.add('on');
+    }
+  }
+}
+genPrMelody(false);
+// Centrar scroll del Piano Roll alrededor de C3-C4
+prGridEl.scrollTop = 180;
+
+async function initWebMidi() {
+  const lbl = document.getElementById('midiStatusLbl');
+  if (!navigator.requestMIDIAccess) {
+    lbl.textContent = 'Web MIDI no disponible en este navegador (simulado activo)';
+    return;
+  }
+  try {
+    const access = await navigator.requestMIDIAccess();
+    const inSel = document.getElementById('midiInSel');
+    const outSel = document.getElementById('midiOutSel');
+    inSel.innerHTML = ''; outSel.innerHTML = '';
+    access.inputs.forEach(inp => {
+      inSel.innerHTML += `<option>${inp.name}</option>`;
+      inp.onmidimessage = (msg) => {
+        const [st, note, vel] = msg.data;
+        if ((st & 0xf0) === 0x90 && vel > 0) triggerPrRow(12 - (note % 13));
+      };
+    });
+    access.outputs.forEach(out => { outSel.innerHTML += `<option>${out.name}</option>`; });
+    if (!inSel.innerHTML) inSel.innerHTML = '<option>MIDI IN: Sin dispositivos USB</option>';
+    if (!outSel.innerHTML) outSel.innerHTML = '<option>MIDI OUT: Midi Through / loopMIDI</option>';
+    lbl.textContent = `Web MIDI conectado (${access.inputs.size} IN / ${access.outputs.size} OUT)`;
+  } catch (e) {
+    lbl.textContent = 'Permiso Web MIDI denegado';
+  }
+}
+function logMidi(msg) {
+  const el = document.getElementById('midiStatusLbl');
+  el.innerHTML += `<br>[${new Date().toLocaleTimeString()}] ${msg}`;
+  el.scrollTop = el.scrollHeight;
+}
+function sendMidiToDeck(src) {
+  ensureAudio();
+  const mode = document.getElementById('midiDeckMode')?.value || 'Piano Synth';
+  const freq = mode === 'Beatbox / Drums' ? 85 : 261.63 + Math.floor(Math.random() * 6) * 40;
+  if (!midiDeckMuted) playTone(freq, 0.18, mode === 'Beatbox / Drums' ? 'triangle' : 'sawtooth');
+  const lbl = document.getElementById('midiDeckLast');
+  if (lbl) lbl.textContent = `${src} · ${mode}`;
+  logMidi(`OUT ${src} -> DECK MIDI ESPECIAL (${mode}) · Audio activo SIN afectar FX de Decks 1–4`);
+}
+function simPhoneMidi() {
+  const r = Math.floor(Math.random() * PR_TOTAL);
+  triggerPrRow(r);
+  logMidi(`IN <- Teléfono USB/LAN -> MIDI ${prMidiName(prRowToMidi(r))}`);
+}
+window.addEventListener('keydown', (e) => {
+  if (e.target && ['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
+  if (!document.getElementById('view-piano').classList.contains('active')) return;
+  // Mapeo QWERTY sobre C3–C5 (filas 0..24)
+  const map = {
+    z:24, x:22, c:20, v:19, b:17, n:15, m:13,
+    a:12, w:11, s:10, e:9, d:8, f:7, t:6, g:5, y:4, h:3, u:2, j:1, k:0
+  };
+  const r = map[e.key.toLowerCase()];
+  if (r !== undefined) triggerPrRow(r);
+});
+
+// Library
+const SONGS = [
+  { title: 'Noche de Fuego', artist: 'DJ Mix', bpm: 128, key: '8A', dur: '3:42', stems: true },
+  { title: 'Perreo Galáctico', artist: 'Luna Beats', bpm: 96, key: '5A', dur: '3:15', stems: true },
+  { title: 'Deep Horizon', artist: 'Kaleo', bpm: 124, key: '11B', dur: '6:20', stems: false },
+  { title: 'Afro Sunrise', artist: 'Mavu', bpm: 122, key: '9A', dur: '5:47', stems: false },
+  { title: 'Bass Theory', artist: 'Nox', bpm: 140, key: '4A', dur: '4:05', stems: true },
+  { title: 'Tech Ritual', artist: 'Orbe', bpm: 126, key: '7A', dur: '6:02', stems: false }
+];
+function renderLib() {
+  const q = document.getElementById('libSearch').value.toLowerCase();
+  const rows = SONGS.filter(s => !q || s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q) || String(s.bpm).includes(q) || s.key.toLowerCase().includes(q));
+  document.getElementById('libCount').textContent = rows.length + ' canciones';
+  document.getElementById('libBody').innerHTML = rows.map(s => `
+    <tr>
+      <td><strong>${s.title}</strong></td>
+      <td style="color:var(--dim)">${s.artist}</td>
+      <td>${s.bpm}</td><td>${s.key}</td><td style="color:var(--dim)">${s.dur}</td>
+      <td style="color:${s.stems?'var(--ok)':'var(--dim)'}">${s.stems?'Listos':'--'}</td>
+      <td>${[1,2,3,4].map(d=>`<button class="chip" onclick="alert('Cargado ${s.title} en Deck ${d}')">D${d}</button>`).join(' ')}</td>
+    </tr>`).join('');
+}
+renderLib();
+
+// Connections Log
+function logConn(target, msg) {
+  const el = document.getElementById('log' + target);
+  el.innerHTML += `<br>[${new Date().toLocaleTimeString()}] ${msg}`;
+  el.scrollTop = el.scrollHeight;
+}
+function simPhone(mode) {
+  const badge = document.getElementById('phoneBadge');
+  badge.classList.remove('wait');
+  if (mode === 'USB') {
+    badge.textContent = '● Conectado por USB (ADB)';
+    logConn('PHONE', 'adb reverse tcp:8089 tcp:8089 activo -> http://127.0.0.1:8089/phone');
+  } else {
+    badge.textContent = '● Conectado por LAN Wi-Fi';
+    logConn('PHONE', 'Servidor LAN activo -> http://192.168.1.50:8089/phone');
+  }
+}
+</script>
+</body>
+</html>

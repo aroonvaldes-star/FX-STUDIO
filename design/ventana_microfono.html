@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX Studio · Filtros de Micrófono en Vivo</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .knob-dial {
+      width: 38px;
+      height: 38px;
+      border-radius: 9999px;
+      border: 2px solid var(--border);
+      background: var(--background);
+      position: relative;
+      cursor: ns-resize;
+      user-select: none;
+    }
+    .knob-dial:hover { border-color: var(--primary); }
+    .knob-needle {
+      position: absolute;
+      left: 50%;
+      top: 4px;
+      width: 2px;
+      height: 14px;
+      background: var(--primary);
+      border-radius: 2px;
+      transform-origin: 50% 15px;
+      margin-left: -1px;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 space-y-3">
+  <!-- Header Micrófono -->
+  <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div class="flex items-center gap-2">
+      <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-black">MIC</span>
+      <div>
+        <h1 class="text-sm font-bold tracking-wide">Filtros de Micrófono en Vivo</h1>
+        <p class="text-[var(--muted-foreground)]">Daft Punk / Vocoder, Talkbox, Radio, Robot, Chipmunk, Grave y Estadio</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="micToggleBtn" type="button" class="px-3.5 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">
+        Activar Micrófono
+      </button>
+      <button id="monitorToggleBtn" type="button" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold">
+        Monitor: OFF
+      </button>
+    </div>
+  </div>
+
+  <!-- Aviso de acople + Vúmetro en vivo -->
+  <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
+    <div class="flex items-center justify-between gap-2">
+      <span id="micStatusLbl" class="font-mono text-[var(--muted-foreground)]">Micrófono apagado · Recomendado usar audífonos para evitar acople</span>
+      <span id="activePresetBadge" class="font-mono font-bold text-[var(--primary)]">Daft Punk (Vocoder)</span>
+    </div>
+    <div class="h-3 w-full rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+      <div id="vuBar" class="h-full transition-all duration-75" style="width: 0%; background: var(--primary);"></div>
+    </div>
+  </div>
+
+  <!-- 8 Presets de voz -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
+    <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Presets de Voz (1 clic)</span>
+    <div id="presetsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+  </section>
+
+  <!-- Perillas de ajuste fino en vivo -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
+    <div class="flex items-center justify-between">
+      <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Controles en Tiempo Real</span>
+      <span class="font-mono text-[var(--muted-foreground)]">Doble clic = centro</span>
+    </div>
+    <div id="knobsRow" class="grid grid-cols-3 sm:grid-cols-6 gap-3 justify-items-center"></div>
+  </section>
+
+  <script>
+    (() => {
+      const PRESETS = [
+        { id: 'clean',    name: 'Normal (Limpio)',     desc: 'Voz broadcast clara',     gain: 65, mix: 15, carrier: 120, drive: 0,  echo: 8,  reverb: 12, bp: 0,    q: 1,   ring: 0 },
+        { id: 'daftpunk', name: 'Daft Punk (Vocoder)', desc: 'Robótico armónico',       gain: 78, mix: 90, carrier: 135, drive: 22, echo: 26, reverb: 28, bp: 1450, q: 4.5, ring: 1 },
+        { id: 'talkbox',  name: 'Talkbox Funk',        desc: 'Tubo vocal con drive',    gain: 75, mix: 82, carrier: 195, drive: 48, echo: 14, reverb: 18, bp: 1150, q: 6.2, ring: 1 },
+        { id: 'radio',    name: 'Radio / Megáfono',    desc: 'Banda estrecha crunch',   gain: 78, mix: 95, carrier: 0,   drive: 36, echo: 0,  reverb: 8,  bp: 1800, q: 2.2, ring: 0 },
+        { id: 'robot',    name: 'Robot Ring-Mod',      desc: 'Modulación metálica',     gain: 75, mix: 88, carrier: 95,  drive: 16, echo: 22, reverb: 20, bp: 0,    q: 1.5, ring: 1 },
+        { id: 'chipmunk', name: 'Agudo / Chipmunk',    desc: 'Formante brillante',      gain: 72, mix: 85, carrier: 380, drive: 8,  echo: 12, reverb: 14, bp: 2600, q: 3.0, ring: 1 },
+        { id: 'demon',    name: 'Demonio / Grave',     desc: 'Voz oscura profunda',     gain: 80, mix: 90, carrier: 58,  drive: 42, echo: 30, reverb: 48, bp: 420,  q: 2.8, ring: 1 },
+        { id: 'stadium',  name: 'Eco / Estadio',       desc: 'Reverb + delay gigante',  gain: 72, mix: 78, carrier: 0,   drive: 5,  echo: 64, reverb: 72, bp: 0,    q: 0.8, ring: 0 }
+      ];
+
+      let activePreset = PRESETS[1]; // Daft Punk por defecto
+      const params = { gain: 78, mix: 90, carrier: 135, drive: 22, echo: 26, reverb: 28 };
+
+      let audioCtx = null;
+      let micStream = null;
+      let micSource = null;
+      let inputGain = null;
+      let dryGain = null;
+      let wetGain = null;
+      let formantFilter = null;
+      let driveNode = null;
+      let ringCarrier = null;
+      let ringGain = null;
+      let ringModNode = null;
+      let delayNode = null;
+      let delayFb = null;
+      let delayWet = null;
+      let reverbNode = null;
+      let reverbWet = null;
+      let analyser = null;
+      let monitorGain = null;
+      let masterComp = null;
+      let vuRaf = null;
+      let micOn = false;
+      let monitorOn = false;
+
+      function makeCurve(amount) {
+        const k = Math.max(0, amount) * 1.6;
+        const n = 256;
+        const c = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const x = (i * 2) / n - 1;
+          c[i] = k === 0 ? x : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+        }
+        return c;
+      }
+
+      function makeImpulse(ctx, seconds = 2.4, decay = 2.5) {
+        const len = Math.floor(ctx.sampleRate * seconds);
+        const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = buf.getChannelData(ch);
+          for (let i = 0; i < len; i++) {
+            d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+          }
+        }
+        return buf;
+      }
+
+      function applyAudioParams() {
+        if (!audioCtx) return;
+        inputGain.gain.value = (params.gain / 100) * 1.8;
+        const wet = params.mix / 100;
+        wetGain.gain.value = wet;
+        dryGain.gain.value = 1 - wet * 0.75;
+        driveNode.curve = makeCurve(params.drive);
+        delayWet.gain.value = (params.echo / 100) * 0.65;
+        reverbWet.gain.value = (params.reverb / 100) * 0.75;
+
+        if (activePreset.bp > 0) {
+          formantFilter.type = 'bandpass';
+          formantFilter.frequency.value = activePreset.bp;
+          formantFilter.Q.value = activePreset.q;
+        } else {
+          formantFilter.type = 'allpass';
+          formantFilter.frequency.value = 1000;
+          formantFilter.Q.value = 0.7;
+        }
+
+        if (activePreset.ring && params.carrier > 0) {
+          ringCarrier.frequency.value = params.carrier;
+          ringGain.gain.value = 0.9;
+        } else {
+          ringGain.gain.value = 0;
+        }
+        monitorGain.gain.value = monitorOn ? 0.9 : 0;
+      }
+
+      async function toggleMic() {
+        const btn = document.getElementById('micToggleBtn');
+        const status = document.getElementById('micStatusLbl');
+        if (micOn) {
+          if (micStream) micStream.getTracks().forEach((t) => t.stop());
+          if (vuRaf) cancelAnimationFrame(vuRaf);
+          document.getElementById('vuBar').style.width = '0%';
+          micOn = false;
+          btn.textContent = 'Activar Micrófono';
+          status.textContent = 'Micrófono apagado.';
+          return;
+        }
+        try {
+          micStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+          });
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+          micSource = audioCtx.createMediaStreamSource(micStream);
+          inputGain = audioCtx.createGain();
+          dryGain = audioCtx.createGain();
+          wetGain = audioCtx.createGain();
+          formantFilter = audioCtx.createBiquadFilter();
+          driveNode = audioCtx.createWaveShaper();
+
+          // Ring modulator / carrier tipo Daft Punk
+          ringModNode = audioCtx.createGain();
+          ringModNode.gain.value = 1.0;
+          ringCarrier = audioCtx.createOscillator();
+          ringCarrier.type = 'sawtooth';
+          ringCarrier.frequency.value = params.carrier;
+          ringGain = audioCtx.createGain();
+          ringGain.gain.value = 0.9;
+          ringCarrier.connect(ringGain);
+          ringGain.connect(ringModNode.gain);
+          ringCarrier.start();
+
+          delayNode = audioCtx.createDelay(1.5);
+          delayNode.delayTime.value = 0.26;
+          delayFb = audioCtx.createGain();
+          delayFb.gain.value = 0.42;
+          delayWet = audioCtx.createGain();
+
+          reverbNode = audioCtx.createConvolver();
+          reverbNode.buffer = makeImpulse(audioCtx);
+          reverbWet = audioCtx.createGain();
+
+          masterComp = audioCtx.createDynamicsCompressor();
+          masterComp.threshold.value = -14;
+          masterComp.ratio.value = 4;
+
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          monitorGain = audioCtx.createGain();
+          monitorGain.gain.value = monitorOn ? 0.9 : 0;
+
+          // Routing
+          micSource.connect(inputGain);
+          inputGain.connect(dryGain);
+          dryGain.connect(masterComp);
+
+          inputGain.connect(driveNode);
+          driveNode.connect(formantFilter);
+          formantFilter.connect(ringModNode);
+          ringModNode.connect(wetGain);
+          wetGain.connect(masterComp);
+
+          wetGain.connect(delayNode);
+          delayNode.connect(delayFb);
+          delayFb.connect(delayNode);
+          delayNode.connect(delayWet);
+          delayWet.connect(masterComp);
+
+          wetGain.connect(reverbNode);
+          reverbNode.connect(reverbWet);
+          reverbWet.connect(masterComp);
+
+          masterComp.connect(analyser);
+          masterComp.connect(monitorGain);
+          monitorGain.connect(audioCtx.destination);
+
+          micOn = true;
+          applyAudioParams();
+          btn.textContent = 'Apagar Micrófono';
+          status.textContent = 'Micrófono activo en vivo · Activa "Monitor" con audífonos para escucharte.';
+
+          const buf = new Uint8Array(analyser.frequencyBinCount);
+          const loopVu = () => {
+            if (!micOn) return;
+            analyser.getByteFrequencyData(buf);
+            const avg = buf.reduce((a, b) => a + b, 0) / buf.length;
+            const pct = Math.min(100, Math.round((avg / 140) * 100));
+            document.getElementById('vuBar').style.width = `${pct}%`;
+            vuRaf = requestAnimationFrame(loopVu);
+          };
+          loopVu();
+        } catch (_) {
+          status.textContent = 'No se pudo acceder al micrófono. Verifica permisos del navegador.';
+        }
+      }
+
+      function createKnob(key, label, min, max, defaultVal, unit = '%') {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col items-center gap-1';
+        const dial = document.createElement('div');
+        dial.className = 'knob-dial';
+        const needle = document.createElement('div');
+        needle.className = 'knob-needle';
+        const readout = document.createElement('span');
+        readout.className = 'font-mono text-[11px] text-[var(--muted-foreground)]';
+
+        const update = (v) => {
+          const clamped = Math.max(min, Math.min(max, Math.round(v)));
+          params[key] = clamped;
+          const norm = (clamped - min) / (max - min);
+          needle.style.transform = `rotate(${-135 + norm * 270}deg)`;
+          readout.textContent = `${clamped}${unit}`;
+          applyAudioParams();
+        };
+        update(params[key]);
+
+        let startY = 0; let startVal = params[key];
+        dial.addEventListener('pointerdown', (e) => {
+          e.preventDefault(); startY = e.clientY; startVal = params[key];
+          const move = (ev) => update(startVal + (startY - ev.clientY) * ((max - min) / 140));
+          const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+          window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+        });
+        dial.addEventListener('dblclick', () => update(defaultVal));
+        dial.appendChild(needle);
+        const lbl = document.createElement('span');
+        lbl.className = 'text-xs font-semibold';
+        lbl.textContent = label;
+        wrap.appendChild(dial); wrap.appendChild(lbl); wrap.appendChild(readout);
+        return wrap;
+      }
+
+      function renderPresets() {
+        const grid = document.getElementById('presetsGrid');
+        grid.innerHTML = '';
+        PRESETS.forEach((p) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'p-2.5 rounded-lg border text-left transition-colors';
+          const isAct = p.id === activePreset.id;
+          b.style.borderColor = isAct ? 'var(--primary)' : 'var(--border)';
+          b.style.background = isAct ? 'var(--primary)' : 'var(--background)';
+          b.style.color = isAct ? 'var(--primary-foreground)' : 'var(--foreground)';
+          b.innerHTML = `<div class="font-bold">${p.name}</div><div class="text-[11px] opacity-80">${p.desc}</div>`;
+          b.onclick = () => {
+            activePreset = p;
+            params.gain = p.gain;
+            params.mix = p.mix;
+            params.carrier = p.carrier;
+            params.drive = p.drive;
+            params.echo = p.echo;
+            params.reverb = p.reverb;
+            document.getElementById('activePresetBadge').textContent = p.name;
+            renderPresets();
+            renderKnobs();
+            applyAudioParams();
+          };
+          grid.appendChild(b);
+        });
+      }
+
+      function renderKnobs() {
+        const row = document.getElementById('knobsRow');
+        row.innerHTML = '';
+        row.appendChild(createKnob('gain',    'Ganancia', 0, 100, 75, '%'));
+        row.appendChild(createKnob('mix',     'Mix FX',   0, 100, 85, '%'));
+        row.appendChild(createKnob('carrier', 'Voz/Hz',   0, 420, 135, ' Hz'));
+        row.appendChild(createKnob('drive',   'Drive',    0, 100, 20, '%'));
+        row.appendChild(createKnob('echo',    'Eco',      0, 100, 25, '%'));
+        row.appendChild(createKnob('reverb',  'Reverb',   0, 100, 28, '%'));
+      }
+
+      document.getElementById('micToggleBtn').onclick = toggleMic;
+      document.getElementById('monitorToggleBtn').onclick = (e) => {
+        monitorOn = !monitorOn;
+        e.target.textContent = monitorOn ? 'Monitor: ON' : 'Monitor: OFF';
+        e.target.style.background = monitorOn ? 'var(--primary)' : 'var(--background)';
+        e.target.style.color = monitorOn ? 'var(--primary-foreground)' : 'var(--foreground)';
+        applyAudioParams();
+      };
+
+      renderPresets();
+      renderKnobs();
+    })();
+  </script>
+</body>
+</html>

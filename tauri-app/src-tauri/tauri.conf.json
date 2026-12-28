@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FX Studio",
+  "version": "1.0.0",
+  "identifier": "com.ardesy61.fxstudio",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "FX Studio — 6 Decks · 4×4 FX",
+        "url": "panel_fx_studio.html",
+        "width": 1380,
+        "height": 880,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "shortDescription": "PanelFX 6 Decks, Piano C1–C5, MIDI C1–C6, Micrófono FX y 22 WAV reales",
+    "longDescription": "FX Studio multiplataforma para VirtualDJ con separación Demucs (5 stems), biblioteca acústica WAV (FluidR3_GM), editor de forma de onda, secuenciador MIDI y filtros de micrófono en vivo."
+  }
+}

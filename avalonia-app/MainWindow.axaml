@@ -1,0 +1,73 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="FXStudioAvalonia.MainWindow"
+        Title="FX Studio — Avalonia UI (.NET 10)"
+        Width="980" Height="620"
+        Background="#0B0F17">
+  <ScrollViewer>
+    <StackPanel Margin="20" Spacing="16">
+      <Border Background="#111827" BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="16">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="4">
+            <TextBlock Text="FX STUDIO · 6 DECKS · AVALONIA UI (C# .NET 10)" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC" />
+            <TextBlock x:Name="StatusText" Text="Servidor local: http://127.0.0.1:8770" FontSize="12" Foreground="#CBD5E1" />
+          </StackPanel>
+          <Button Grid.Column="1" Content="Iniciar Puente Python" Click="OnStartBridgeClick"
+                  Background="#38BDF8" Foreground="#020617" FontWeight="Bold" Padding="14,8" CornerRadius="8" />
+        </Grid>
+      </Border>
+
+      <UniformGrid Columns="3" Rows="2">
+        <Border Margin="0,0,10,10" Background="#111827" BorderBrush="#38BDF8" BorderThickness="2" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="DECK A" FontSize="16" FontWeight="Black" Foreground="#38BDF8" />
+            <TextBlock Text="Matriz 4×4 FX · Mixer EQ · 5 Stems" FontSize="12" Foreground="#CBD5E1" />
+          </StackPanel>
+        </Border>
+        <Border Margin="5,0,5,10" Background="#111827" BorderBrush="#F43F5E" BorderThickness="2" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="DECK B" FontSize="16" FontWeight="Black" Foreground="#F43F5E" />
+            <TextBlock Text="Matriz 4×4 FX · Mixer EQ · 5 Stems" FontSize="12" Foreground="#CBD5E1" />
+          </StackPanel>
+        </Border>
+        <Border Margin="10,0,0,10" Background="#111827" BorderBrush="#10B981" BorderThickness="2" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="DECK C" FontSize="16" FontWeight="Black" Foreground="#10B981" />
+            <TextBlock Text="Matriz 4×4 FX · Mixer EQ · 5 Stems" FontSize="12" Foreground="#CBD5E1" />
+          </StackPanel>
+        </Border>
+        <Border Margin="0,0,10,0" Background="#111827" BorderBrush="#F59E0B" BorderThickness="2" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="DECK D" FontSize="16" FontWeight="Black" Foreground="#F59E0B" />
+            <TextBlock Text="Matriz 4×4 FX · Mixer EQ · 5 Stems" FontSize="12" Foreground="#CBD5E1" />
+          </StackPanel>
+        </Border>
+        <Border Margin="5,0,5,0" Background="#111827" BorderBrush="#A855F7" BorderThickness="2" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="DECK 5 · MIDI" FontSize="16" FontWeight="Black" Foreground="#A855F7" />
+            <TextBlock Text="Piano Roll C1–C6 · Combinar · ADSR" FontSize="12" Foreground="#CBD5E1" />
+          </StackPanel>
+        </Border>
+        <Border Margin="10,0,0,0" Background="#111827" BorderBrush="#FB923C" BorderThickness="2" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="DECK 6 · PIANO" FontSize="16" FontWeight="Black" Foreground="#FB923C" />
+            <TextBlock Text="Marimba + 22 WAV + Editor Onda" FontSize="12" Foreground="#CBD5E1" />
+          </StackPanel>
+        </Border>
+      </UniformGrid>
+
+      <Border Background="#111827" BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="16">
+        <StackPanel Spacing="10">
+          <TextBlock Text="VENTANAS CONECTADAS EN VIVO" FontSize="13" FontWeight="Bold" Foreground="#CBD5E1" />
+          <WrapPanel>
+            <Button Content="Panel Principal (6 Decks)" Click="OnOpenStudio" Margin="0,0,10,8" Background="#38BDF8" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
+            <Button Content="Piano + Samples + Editor" Click="OnOpenPiano" Margin="0,0,10,8" Background="#F59E0B" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
+            <Button Content="MIDI C1–C6" Click="OnOpenMidi" Margin="0,0,10,8" Background="#A855F7" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
+            <Button Content="Micrófono FX (Daft Punk)" Click="OnOpenMic" Margin="0,0,10,8" Background="#EC4899" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
+            <Button Content="Clásico VirtualDJ" Click="OnOpenClassic" Margin="0,0,10,8" Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#475569" BorderThickness="1" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

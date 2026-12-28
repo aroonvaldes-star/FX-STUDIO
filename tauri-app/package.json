@@ -1,0 +1,14 @@
+{
+  "name": "fx-studio-tauri",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FX Studio — 6 Decks 4x4 FX + Piano C1-C5 + MIDI C1-C6 + Micrófono FX + 22 WAV reales",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
