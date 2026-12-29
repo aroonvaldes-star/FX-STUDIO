@@ -1,0 +1,40 @@
+name: Build FX Studio WPF (Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-wpf:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish FXStudioWPF (win-x64)
+        working-directory: wpf-app
+        run: dotnet publish -c Release -r win-x64 --self-contained false -o ../publish-wpf
+
+      - name: Zip WPF package
+        run: Compress-Archive -Path publish-wpf\* -DestinationPath FXStudioWPF-win-x64.zip -Force
+
+      - name: Upload WPF artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FXStudioWPF-win-x64
+          path: FXStudioWPF-win-x64.zip
+
+      - name: Attach to GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: FXStudioWPF-win-x64.zip
