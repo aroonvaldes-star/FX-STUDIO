@@ -1,0 +1,124 @@
+<Window x:Class="FXStudioWpf.Views.PianoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FX Studio — Caja de Sonidos · Piano C1–C5 + Samples + Editor de Onda"
+        Width="1360" Height="860"
+        MinWidth="1020" MinHeight="640"
+        WindowStartupLocation="CenterOwner"
+        Background="#0B0F17"
+        Foreground="#F8FAFC"
+        KeyDown="OnWindowKeyDown">
+  <DockPanel Margin="12">
+    <!-- Header compacto -->
+    <Border DockPanel.Dock="Top" Background="#111827" BorderBrush="#334155" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,10">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+          <Border Background="#FB923C" CornerRadius="5" Padding="7,2" Margin="0,0,10,0">
+            <TextBlock Text="6" FontFamily="Consolas" FontWeight="Black" FontSize="12" Foreground="#020617" />
+          </Border>
+          <StackPanel>
+            <TextBlock Text="Caja de Sonidos · Piano Completo (C1–C5 · 49 teclas)" FontSize="14" FontWeight="Bold" />
+            <TextBlock Text="22 instrumentos WAV reales (FluidR3_GM) + 8 pads + Editor de forma de onda + FX sincronizados" FontSize="11" Foreground="#94A3B8" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+          <TextBlock Text="DECK:" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <ComboBox x:Name="TargetDeckCombo" Width="135" Margin="0,0,12,0" SelectionChanged="OnTargetDeckChanged" />
+          <TextBlock Text="VOL:" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="75" Width="95" VerticalAlignment="Center" ValueChanged="OnVolumeChanged" />
+          <TextBlock x:Name="VolumeLabel" Text="75%" Width="36" FontFamily="Consolas" FontWeight="Bold" VerticalAlignment="Center" TextAlignment="Right" Margin="4,0,12,0" />
+          <Button x:Name="SustainBtn" Content="Sustain OFF" Click="OnSustainToggle" Style="{StaticResource DarkButtonStyle}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Main 2-column layout: Left (Instruments + Piano + Samples + Waveform) | Right (Synced FX) -->
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="2.2*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="1*" />
+      </Grid.ColumnDefinitions>
+
+      <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+        <StackPanel Orientation="Vertical">
+          <!-- Caja de Sonidos (22 WAV reales + cargar WAV propio) -->
+          <Border Background="#111827" BorderBrush="#334155" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                  <TextBlock Text="CAJA DE SONIDOS (22 WAV REALES)" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,8,0" />
+                  <TextBlock x:Name="ActiveInstBadge" Text="Marimba" FontFamily="Consolas" FontWeight="Bold" Foreground="#FB923C" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                  <Button Content="Cargar WAV/MP3 propio…" Click="OnLoadCustomInstrumentClick" Style="{StaticResource DarkButtonStyle}" Background="#38BDF8" Foreground="#020617" BorderThickness="0" FontWeight="Bold" Margin="0,0,6,0" />
+                  <Button x:Name="ClearCustomInstBtn" Content="Quitar WAV" Click="OnClearCustomInstrumentClick" Style="{StaticResource DarkButtonStyle}" Visibility="Collapsed" />
+                </StackPanel>
+              </DockPanel>
+              <UniformGrid x:Name="InstrumentsGrid" Columns="6" />
+            </StackPanel>
+          </Border>
+
+          <!-- Piano Completo C1–C5 (49 teclas) -->
+          <Border Background="#111827" BorderBrush="#334155" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,8">
+                <TextBlock DockPanel.Dock="Left" Text="PIANO COMPLETO · C1 A C5 (49 TECLAS)" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                  <TextBlock Text="Teclado PC (Z–M / Q–I):" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+                  <Button Content="−" Click="OnOctaveDownClick" Style="{StaticResource DarkButtonStyle}" Padding="8,2" Margin="0,0,4,0" />
+                  <TextBlock x:Name="OctaveRangeLabel" Text="C3–C5" FontFamily="Consolas" FontWeight="Bold" VerticalAlignment="Center" Margin="4,0,4,0" />
+                  <Button Content="+" Click="OnOctaveUpClick" Style="{StaticResource DarkButtonStyle}" Padding="8,2" Margin="4,0,0,0" />
+                </StackPanel>
+              </DockPanel>
+
+              <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <Canvas x:Name="PianoCanvas" Height="152" Background="#080C14" />
+              </ScrollViewer>
+
+              <DockPanel Margin="0,8,0,0">
+                <TextBlock x:Name="LastNoteLabel" DockPanel.Dock="Left" Text="Toca con el ratón o las teclas Z–M (octava baja) y Q–I (octava alta)." FontSize="11" FontFamily="Consolas" Foreground="#94A3B8" />
+                <TextBlock x:Name="DeckStatusBadge" DockPanel.Dock="Right" Text="CH 6 · DECK 6 · PIANO" FontSize="11" FontFamily="Consolas" Foreground="#FB923C" />
+              </DockPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Caja de Samples (8 pads + Slicer + Editor de Onda) -->
+          <Border Background="#111827" BorderBrush="#334155" BorderThickness="1" CornerRadius="10" Padding="12">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,8">
+                <TextBlock DockPanel.Dock="Left" Text="CAJA DE SAMPLES (8 PADS + EDITOR DE ONDA)" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" />
+                <WrapPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                  <ComboBox x:Name="SliceModeCombo" Width="135" Margin="0,0,6,0">
+                    <ComboBoxItem Content="8 Cortes (MPC)" IsSelected="True" />
+                    <ComboBoxItem Content="8 Golpes (Picos)" />
+                  </ComboBox>
+                  <Button Content="✂ Cortar canción (8)" Click="OnSliceSongClick" Style="{StaticResource DarkButtonStyle}" Background="#38BDF8" Foreground="#020617" BorderThickness="0" FontWeight="Bold" Margin="0,0,6,0" />
+                  <Button Content="+ Cargar Pad" Click="OnLoadPadSampleClick" Style="{StaticResource DarkButtonStyle}" Margin="0,0,6,0" />
+                  <Button x:Name="ToggleWaveEditorBtn" Content="✂ Editor Onda" Click="OnToggleWaveEditorClick" Style="{StaticResource DarkButtonStyle}" BorderBrush="#38BDF8" Foreground="#38BDF8" />
+                </WrapPanel>
+              </DockPanel>
+
+              <UniformGrid x:Name="SamplesPadGrid" Columns="4" Margin="0,0,0,8" />
+
+              <!-- Editor visual de forma de onda -->
+              <Border x:Name="WaveEditorPanel" Background="#0B0F17" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="8" Padding="10">
+                <StackPanel>
+                  <DockPanel Margin="0,0,0,6">
+                    <TextBlock x:Name="WavePadTitle" DockPanel.Dock="Left" Text="Editor de Onda · Pad 1 (arrastra los marcadores IN / OUT)" FontSize="11" FontFamily="Consolas" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                    <Button Content="▶ Probar recorte" Click="OnPlaySelectedPadClick" Style="{StaticResource DarkButtonStyle}" Background="#10B981" Foreground="#020617" BorderThickness="0" FontWeight="Bold" DockPanel.Dock="Right" />
+                  </DockPanel>
+                  <ContentControl x:Name="WaveformHost" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Lateral derecho: Efectos Sincronizados -->
+      <ContentControl x:Name="FxSidebarHost" Grid.Column="2" />
+    </Grid>
+  </DockPanel>
+</Window>
