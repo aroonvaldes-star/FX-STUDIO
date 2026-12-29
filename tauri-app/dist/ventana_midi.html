@@ -6,6 +6,7 @@
   <title>FX Studio · Ventana de MIDI (Deck 5)</title>
   <script src="./tailwindcss.min.js"></script>
   <script src="./fx_sync.js"></script>
+  <script src="./instrument_sampler.js"></script>
   <style>
     .knob-dial {
       width: 34px;
@@ -427,6 +428,10 @@
                 activeInstIds.add(id);
               }
             }
+            if (window.FXInstrumentSampler) {
+              ensureAudio();
+              FXInstrumentSampler.preloadInstrument(audioCtx, id).catch(() => {});
+            }
             renderMultiInstBox();
           };
           box.appendChild(btn);
@@ -434,8 +439,22 @@
         const names = Array.from(activeInstIds).map((id) => INSTRUMENTS[id]?.name || id);
         const countEl = document.getElementById('activeInstCount');
         if (countEl) {
-          countEl.textContent = `${names.length} activo${names.length === 1 ? '' : 's'} (${names.slice(0, 3).join(' + ')}${names.length > 3 ? '…' : ''})`;
+          const hdTag = window.FXInstrumentSampler ? ' · HD Real' : '';
+          countEl.textContent = `${names.length} activo${names.length === 1 ? '' : 's'} (${names.slice(0, 3).join(' + ')}${names.length > 3 ? '…' : ''})${hdTag}`;
         }
+      }
+
+      if (window.FXInstrumentSampler) {
+        FXInstrumentSampler.loadManifest().then(async () => {
+          try {
+            ensureAudio();
+            for (const id of activeInstIds) {
+              await FXInstrumentSampler.preloadInstrument(audioCtx, id);
+            }
+            FXInstrumentSampler.preloadInstrument(audioCtx, 'piano').catch(() => {});
+            renderMultiInstBox();
+          } catch (_) {}
+        }).catch(() => {});
       }
 
       document.getElementById('combineInstChk').addEventListener('change', (e) => {
@@ -457,6 +476,16 @@
       function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
 
       function playSingleInst(midi, durSec, velocity, instId) {
+        // MODO MULTI-SAMPLE HD ACÚSTICO REAL (MuseScore General Full HQ · 24 instrumentos)
+        if (window.FXInstrumentSampler) {
+          if (FXInstrumentSampler.isReady(instId)) {
+            const played = FXInstrumentSampler.playNote(audioCtx, driveNode, instId, midi, { velocity, durSec });
+            if (played) return;
+          } else {
+            FXInstrumentSampler.preloadInstrument(audioCtx, instId).catch(() => {});
+          }
+        }
+
         const now = audioCtx.currentTime;
         const preset = INSTRUMENTS[instId] || INSTRUMENTS.marimba;
         const env = audioCtx.createGain();

@@ -94,7 +94,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <span class="bg-[var(--primary)] text-[var(--primary-foreground)] font-black px-2 py-0.5 rounded-md font-mono tracking-wider">FX STUDIO</span>
       <strong class="text-sm text-[var(--foreground)]">6 Decks · 4×4 FX</strong>
-      <button id="appVersionBadge" type="button" title="Clic para comprobar actualizaciones en GitHub" class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30 font-mono text-[10px] font-bold cursor-pointer">v3.1.0 · ↻</button>
+      <button id="appVersionBadge" type="button" title="Clic para comprobar actualizaciones en GitHub" class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30 font-mono text-[10px] font-bold cursor-pointer">v3.2.0 · ↻</button>
       <span id="demucsTopBadge" class="px-2 py-0.5 rounded bg-slate-800 border border-[var(--border)] font-mono text-[10px] text-[var(--muted-foreground)]">Demucs: verificando...</span>
     </div>
 
@@ -302,7 +302,7 @@
           { id: 3, letter: 'C', color: '#10b981', tint: 'rgba(16,185,129,0.16)', name: 'DECK C', bpm: 138.0, baseBpm: 138.0, song: 'Sin pista local (carga audio 📂 o conecta VirtualDJ)', playing: false, synced: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 75, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null },
           { id: 4, letter: 'D', color: '#f59e0b', tint: 'rgba(245,158,11,0.16)', name: 'DECK D', bpm: 124.0, baseBpm: 124.0, song: 'Sin pista local (carga audio 📂 o conecta VirtualDJ)', playing: false, synced: false, loopOpen: false, loopSize: 16, loopOn: false, fxVolume: 75, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null },
           { id: 5, letter: '5', color: '#a855f7', tint: 'rgba(168,85,247,0.16)', name: 'DECK 5 · MIDI', bpm: 124.0, baseBpm: 124.0, song: 'Canal MIDI dedicado (Secuenciador C1–C6 / CC)', playing: false, synced: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 85, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null },
-          { id: 6, letter: '6', color: '#fb923c', tint: 'rgba(251,146,60,0.16)', name: 'DECK 6 · PIANO', bpm: 124.0, baseBpm: 124.0, song: 'Canal Piano dedicado (22 WAV reales / Teclado C1–C5)', playing: false, synced: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 85, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null }
+          { id: 6, letter: '6', color: '#fb923c', tint: 'rgba(251,146,60,0.16)', name: 'DECK 6 · PIANO', bpm: 124.0, baseBpm: 124.0, song: 'Canal Piano dedicado (25 instrumentos HD reales / Teclado C1–C6)', playing: false, synced: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 85, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null }
         ];
       }
 
@@ -1690,7 +1690,7 @@
       // =====================================================================
       // AVISO AUTOMÁTICO DE ACTUALIZACIONES (GitHub Releases + actualización directa)
       // =====================================================================
-      const LOCAL_APP_VERSION = '3.1.0';
+      const LOCAL_APP_VERSION = '3.2.0';
       const DISMISSED_VER_KEY = 'fxstudio_dismissed_update_v1';
       let latestCheckedInfo = null;
 

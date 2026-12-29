@@ -6,23 +6,24 @@
   <title>FX Studio · Caja de Sonidos + Piano Completo + FX Lateral</title>
   <script src="./tailwindcss.min.js"></script>
   <script src="./fx_sync.js"></script>
+  <script src="./instrument_sampler.js"></script>
   <style>
     .piano-scroll {
-      overflow-x: auto;
+      overflow-x: hidden;
       overflow-y: hidden;
-      padding-bottom: 6px;
+      width: 100%;
     }
     .piano-bed {
       position: relative;
       display: flex;
+      width: 100%;
       user-select: none;
       touch-action: none;
-      height: 170px;
-      min-width: 980px;
+      height: 158px;
     }
     .key-white {
-      flex: 1;
-      min-width: 30px;
+      flex: 1 1 0%;
+      min-width: 0;
       height: 100%;
       border: 1px solid var(--border);
       border-bottom-left-radius: 5px;
@@ -33,9 +34,10 @@
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
-      padding-bottom: 6px;
+      padding-bottom: 5px;
       cursor: pointer;
-      font-size: 11px;
+      font-size: 10px;
+      line-height: 1.1;
       transition: transform 0.04s ease, background 0.06s ease;
     }
     .key-white:hover { background: #e2e8f0; }
@@ -48,8 +50,8 @@
       position: absolute;
       top: 0;
       height: 58%;
-      width: 2.1%;
-      min-width: 18px;
+      width: 1.72%;
+      min-width: 0;
       z-index: 10;
       border: 1px solid #020617;
       border-bottom-left-radius: 4px;
@@ -60,9 +62,10 @@
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
-      padding-bottom: 5px;
+      padding-bottom: 4px;
       cursor: pointer;
-      font-size: 10px;
+      font-size: 9px;
+      line-height: 1;
       transform: translateX(-50%);
       transition: background 0.06s ease;
     }
@@ -92,6 +95,24 @@
       border-radius: 2px;
       transform-origin: 50% 13px;
       margin-left: -1px;
+    }
+    .sample-pad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .sample-pad-btn {
+      min-height: 76px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--background);
+      transition: transform 0.05s ease, background 0.08s ease, border-color 0.08s ease, box-shadow 0.08s ease;
+    }
+    .sample-pad-btn:hover {
+      border-color: var(--primary);
+    }
+    .sample-pad-btn:active {
+      transform: scale(0.97);
     }
   </style>
 <style id="fxstudio-standalone-theme">
@@ -123,7 +144,7 @@
     <div class="flex items-center gap-2">
       <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-black">6</span>
       <div>
-        <h1 class="text-sm font-bold tracking-wide">Caja de Sonidos · Piano Completo (C1–C5)</h1>
+        <h1 class="text-sm font-bold tracking-wide">Caja de Sonidos · Piano Completo (C1–C6)</h1>
         <p class="text-[var(--muted-foreground)]">Efectos en el lateral sincronizados en vivo con perillas reales (%)</p>
       </div>
     </div>
@@ -153,10 +174,49 @@
     </div>
   </div>
 
-  <!-- Layout principal: Arriba (Caja de sonidos + Piano completo) | Lateral derecho (Efectos sincronizados con perillas) -->
+  <!-- Piano completo C1–C6 (61 teclas / 5 octavas) a ANCHO COMPLETO sin scroll horizontal -->
+  <section id="pianoSection" tabindex="-1" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 focus:outline-none">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Piano Completo · C1 a C6 (61 teclas · Vista Completa)</span>
+        <span id="pianoFocusBadge" class="px-1.5 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 font-mono text-[10px] font-bold">🎹 Piano en foco</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="flex items-center gap-1">
+          <span class="text-[var(--muted-foreground)]">Teclado:</span>
+          <select id="kbdLayoutSelect" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono">
+            <option value="daw" selected>DAW (Z–M / Q–I)</option>
+            <option value="home">Fila media (A–L)</option>
+            <option value="compact">2 octavas (Q–P / Z–M)</option>
+            <option value="custom">Personalizado</option>
+          </select>
+        </label>
+        <button id="mapKeysBtn" type="button" tabindex="-1" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold" title="Haz clic en una tecla del piano y luego pulsa la tecla de tu PC">
+          Mapear teclas
+        </button>
+        <button id="resetMapBtn" type="button" tabindex="-1" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hidden" title="Volver al mapa predeterminado">
+          Reset
+        </button>
+        <div class="flex items-center gap-1">
+          <button id="pcOctDown" type="button" tabindex="-1" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold">−</button>
+          <span id="pcOctLbl" class="font-mono font-bold">C3–C5</span>
+          <button id="pcOctUp" type="button" tabindex="-1" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold">+</button>
+        </div>
+      </div>
+    </div>
+    <div class="piano-scroll">
+      <div id="pianoBed" class="piano-bed"></div>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] font-mono">
+      <span id="lastNoteLbl">Toca con mouse o teclas Z–M / Q–I (agregar/mover FX nunca quita el foco del piano)</span>
+      <span id="fxDeckBadge">CH 6 · DECK 6 · PIANO</span>
+    </div>
+  </section>
+
+  <!-- Layout inferior: Izquierda (Caja de Sonidos + Pad 3x3) | Derecha (Catálogo completo de FX sincronizados) -->
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-    <!-- Columna principal: Caja de Sonidos + Piano completo -->
-    <div class="lg:col-span-8 space-y-3">
+    <!-- Columna izquierda: Caja de Sonidos + Pad 3x3 -->
+    <div class="lg:col-span-7 space-y-3">
       <!-- Caja de sonidos (24 instrumentos + cargar WAV real acústico) -->
       <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -165,11 +225,11 @@
             <span id="activeInstBadge" class="font-mono font-bold text-[var(--primary)]">Marimba</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <label class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer hover:opacity-90" title="Carga una grabación real (WAV/MP3/OGG de marimba, piano, sax, violín, etc.) y tócala en las 49 teclas">
+            <label class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer hover:opacity-90" title="Carga una grabación real (WAV/MP3/OGG de marimba, piano, sax, violín, etc.) y tócala en las 61 teclas">
               Cargar sonido real (WAV/MP3)
               <input id="realInstFileInput" type="file" accept="audio/*" class="hidden" />
             </label>
-            <button id="clearRealInstBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] font-semibold hidden" title="Volver a los instrumentos integrados">
+            <button id="clearRealInstBtn" type="button" tabindex="-1" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] font-semibold hidden" title="Volver a los instrumentos integrados">
               Quitar WAV real
             </button>
           </div>
@@ -177,48 +237,12 @@
         <div id="soundBoxGrid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5"></div>
       </section>
 
-      <!-- Piano completo C1–C5 (49 teclas / 4 octavas) -->
-      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Piano Completo · C1 a C5 (49 teclas)</span>
-          <div class="flex flex-wrap items-center gap-2">
-            <label class="flex items-center gap-1">
-              <span class="text-[var(--muted-foreground)]">Teclado:</span>
-              <select id="kbdLayoutSelect" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono">
-                <option value="daw" selected>DAW (Z–M / Q–I)</option>
-                <option value="home">Fila media (A–L)</option>
-                <option value="compact">2 octavas (Q–P / Z–M)</option>
-                <option value="custom">Personalizado</option>
-              </select>
-            </label>
-            <button id="mapKeysBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold" title="Haz clic en una tecla del piano y luego pulsa la tecla de tu PC">
-              Mapear teclas
-            </button>
-            <button id="resetMapBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hidden" title="Volver al mapa predeterminado">
-              Reset
-            </button>
-            <div class="flex items-center gap-1">
-              <button id="pcOctDown" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold">−</button>
-              <span id="pcOctLbl" class="font-mono font-bold">C3–C5</span>
-              <button id="pcOctUp" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold">+</button>
-            </div>
-          </div>
-        </div>
-        <div class="piano-scroll">
-          <div id="pianoBed" class="piano-bed"></div>
-        </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] font-mono">
-          <span id="lastNoteLbl">Toca con mouse o teclas Z–M / Q–I (mover FX con ratón nunca bloquea el piano)</span>
-          <span id="fxDeckBadge">CH 6 · DECK 6 · PIANO</span>
-        </div>
-      </section>
-
-      <!-- Caja de Samples (8 pads integrados + cargar WAV/MP3/OGG propio o arrastrar) -->
+      <!-- Caja de Samples (Pad 3x3 = 9 pads integrados + cargar WAV/MP3/OGG propio o arrastrar) -->
       <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Caja de Samples</span>
-            <span class="text-[var(--muted-foreground)] font-mono">Enlazada a FX</span>
+            <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Caja de Samples (Pad 3×3)</span>
+            <span class="text-[var(--muted-foreground)] font-mono">9 Pads · Enlazada a FX</span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <label class="flex items-center gap-1.5">
@@ -226,25 +250,25 @@
               <input id="sampleVolSlider" type="range" min="0" max="100" value="80" class="w-20 accent-[var(--primary)]" />
               <span id="sampleVolVal" class="font-mono font-bold w-8 text-right">80%</span>
             </label>
-            <button id="editSamplePadsBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold">
+            <button id="editSamplePadsBtn" type="button" tabindex="-1" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold">
               Editar pads
             </button>
-            <button id="resetSampleKeysBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] font-semibold" title="Restaurar teclas rápidas y nombres por defecto de los samples">
+            <button id="resetSampleKeysBtn" type="button" tabindex="-1" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] font-semibold" title="Restaurar teclas rápidas y nombres por defecto de los 9 pads">
               Reset teclas
             </button>
-            <select id="sliceModeSelect" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono" title="Modo de división en 8 pads">
-              <option value="equal" selected>8 Cortes (MPC)</option>
-              <option value="peaks">8 Golpes (Picos)</option>
+            <select id="sliceModeSelect" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono" title="Modo de división en 9 pads (3×3)">
+              <option value="equal" selected>9 Cortes (MPC 3×3)</option>
+              <option value="peaks">9 Golpes (Picos)</option>
             </select>
-            <label class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer hover:opacity-90" title="Carga una canción y la divide automáticamente en los 8 pads">
-              ✂ Cortar canción (8)
+            <label class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer hover:opacity-90" title="Carga una canción y la divide automáticamente en los 9 pads (3×3)">
+              ✂ Cortar canción (9)
               <input id="sliceSongInput" type="file" accept="audio/*" class="hidden" />
             </label>
             <label class="px-2.5 py-1 rounded border border-[var(--primary)] text-[var(--primary)] bg-[var(--background)] font-bold cursor-pointer hover:opacity-90" title="Selecciona varios WAV separados por Demucs (voz, inst, bass, kick, hat) para cargarlos en los pads">
               Stems Demucs
               <input id="demucsStemsInput" type="file" accept="audio/*" multiple class="hidden" />
             </label>
-            <button id="toggleSampleEditorBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--primary)] text-[var(--primary)] bg-[var(--background)] font-bold" title="Abrir editor visual de forma de onda para elegir Inicio y Fin">
+            <button id="toggleSampleEditorBtn" type="button" tabindex="-1" class="px-2.5 py-1 rounded border border-[var(--primary)] text-[var(--primary)] bg-[var(--background)] font-bold" title="Abrir editor visual de forma de onda para elegir Inicio y Fin">
               ✂ Editor onda
             </button>
             <label class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold cursor-pointer hover:border-[var(--primary)]" title="Agregar un sample individual como pad nuevo">
@@ -253,7 +277,7 @@
             </label>
           </div>
         </div>
-        <div id="samplesGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        <div id="samplesGrid" class="sample-pad-grid"></div>
 
         <!-- Editor visual de forma de onda (recortar partes exactas para cada pad) -->
         <div id="sampleEditorPanel" class="hidden p-3 rounded-lg border border-[var(--primary)] bg-[var(--background)] space-y-2.5">
@@ -285,13 +309,13 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <button id="edPreviewBtn" type="button" class="px-3 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">
+            <button id="edPreviewBtn" type="button" tabindex="-1" class="px-3 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">
               ▶ Probar selección
             </button>
-            <button id="edApplyBtn" type="button" class="px-3 py-1 rounded border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] font-bold">
+            <button id="edApplyBtn" type="button" tabindex="-1" class="px-3 py-1 rounded border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] font-bold">
               Aplicar recorte al pad
             </button>
-            <button id="edSaveNewBtn" type="button" class="px-3 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-semibold">
+            <button id="edSaveNewBtn" type="button" tabindex="-1" class="px-3 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-semibold">
               Guardar en pad nuevo
             </button>
             <span class="text-[11px] text-[var(--muted-foreground)] font-mono">Arrastra sobre la onda para marcar Inicio → Fin</span>
@@ -304,27 +328,37 @@
       </section>
     </div>
 
-    <!-- Lateral derecho: Efectos agregados sincronizados con perillas -->
-    <aside class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
+    <!-- Columna derecha: Catálogo completo de 37 FX sincronizados con perillas (nunca roba foco del piano) -->
+    <aside id="fxSidePanel" class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
-        <span class="font-bold uppercase tracking-wider">Efectos Sincronizados</span>
-        <div class="flex items-center gap-1">
-          <button id="toggleEditFxBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold">Editar</button>
-          <button id="resetFxBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hidden">Reset</button>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-bold uppercase tracking-wider">Efectos Sincronizados</span>
+          <span class="font-mono text-[10px] text-[var(--muted-foreground)]">(37 FX completos)</span>
         </div>
+        <div class="flex items-center gap-1">
+          <button id="toggleAddFxBtn" type="button" tabindex="-1" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold" title="Agregar efecto del catálogo o personalizado sin perder el foco del piano">+ FX</button>
+          <button id="toggleEditFxBtn" type="button" tabindex="-1" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold">Editar</button>
+          <button id="resetFxBtn" type="button" tabindex="-1" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hidden">Reset</button>
+        </div>
+      </div>
+
+      <!-- Chips 1-clic con el catálogo completo de FX Studio (sin quitar foco del piano) -->
+      <div id="quickFxWrap" class="space-y-1">
+        <div class="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">Agregar rápido (1 clic · sin perder el piano):</div>
+        <div id="quickFxChips" class="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1"></div>
       </div>
 
       <div id="addFxBar" class="hidden space-y-1.5 p-2 rounded border border-[var(--border)] bg-[var(--background)]">
         <select id="fxCatalogSelect" class="w-full px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono">
-          <option value="">Elegir efecto del catálogo…</option>
+          <option value="">Elegir de los 37 FX (se agrega al instante)…</option>
         </select>
         <div class="flex items-center gap-1.5">
-          <input id="customFxInput" type="text" maxlength="24" placeholder="O nombre personalizado…" class="flex-1 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono" />
-          <button id="addFxBtn" type="button" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">+ FX</button>
+          <input id="customFxInput" type="text" maxlength="24" placeholder="O nombre personalizado (Enter agrega)…" class="flex-1 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono" />
+          <button id="addFxBtn" type="button" tabindex="-1" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">+ FX</button>
         </div>
       </div>
 
-      <div id="fxSideList" class="space-y-2"></div>
+      <div id="fxSideList" class="space-y-2 max-h-[540px] overflow-y-auto pr-1"></div>
     </aside>
   </div>
 
@@ -335,6 +369,13 @@
       let masterGain = null;
       let filterNode = null;
       let driveNode = null;
+      let modDelayNode = null;
+      let modDelayWet = null;
+      let modLfo = null;
+      let modLfoGain = null;
+      let tremGainNode = null;
+      let tremLfo = null;
+      let tremLfoDepth = null;
       let delayNode = null;
       let delayFeedback = null;
       let delayWet = null;
@@ -387,6 +428,32 @@
         driveNode.curve = makeDistortionCurve(0);
         driveNode.oversample = '2x';
 
+        // Modulación (Chorus / Flanger / Phaser / Enigma Jet / Mobius)
+        modDelayNode = audioCtx.createDelay(0.1);
+        modDelayNode.delayTime.value = 0.012;
+        modDelayWet = audioCtx.createGain();
+        modDelayWet.gain.value = 0;
+        modLfo = audioCtx.createOscillator();
+        modLfo.type = 'sine';
+        modLfo.frequency.value = 1.2;
+        modLfoGain = audioCtx.createGain();
+        modLfoGain.gain.value = 0;
+        modLfo.connect(modLfoGain);
+        modLfoGain.connect(modDelayNode.delayTime);
+        modLfo.start();
+
+        // Modulación de amplitud (Tremolo / Choppa / Auto Gate / Trans / Slicer / Stutter / Ring Mod)
+        tremGainNode = audioCtx.createGain();
+        tremGainNode.gain.value = 1.0;
+        tremLfo = audioCtx.createOscillator();
+        tremLfo.type = 'sine';
+        tremLfo.frequency.value = 5.0;
+        tremLfoDepth = audioCtx.createGain();
+        tremLfoDepth.gain.value = 0;
+        tremLfo.connect(tremLfoDepth);
+        tremLfoDepth.connect(tremGainNode.gain);
+        tremLfo.start();
+
         delayNode = audioCtx.createDelay(1.5);
         delayNode.delayTime.value = 0.28;
         delayFeedback = audioCtx.createGain();
@@ -400,15 +467,20 @@
         reverbWet.gain.value = 0;
 
         driveNode.connect(filterNode);
-        filterNode.connect(masterGain);
+        filterNode.connect(tremGainNode);
+        tremGainNode.connect(masterGain);
 
-        filterNode.connect(delayNode);
+        filterNode.connect(modDelayNode);
+        modDelayNode.connect(modDelayWet);
+        modDelayWet.connect(masterGain);
+
+        tremGainNode.connect(delayNode);
         delayNode.connect(delayFeedback);
         delayFeedback.connect(delayNode);
         delayNode.connect(delayWet);
         delayWet.connect(masterGain);
 
-        filterNode.connect(reverbNode);
+        tremGainNode.connect(reverbNode);
         reverbNode.connect(reverbWet);
         reverbWet.connect(masterGain);
 
@@ -416,21 +488,46 @@
         syncAudioFxChain();
       }
 
-      // ======= EFECTOS LATERALES SINCRONIZADOS CON PERILLAS =======
+      // ======= CATÁLOGO COMPLETO DE 37 EFECTOS SINCRONIZADOS CON PERILLAS =======
       const FX_STORE_KEY = 'panelfx_piano_side_fx_v1';
       const FX_PARAMS_CATALOG = {
         'Low Cut Echo': { params: ['Strength', 'Length', 'Feedback'], defaults: [40, 38, 42] },
+        'Ducking Echo': { params: ['Feedback', 'Length', 'Color'], defaults: [45, 40, 50] },
         'Reverb':       { params: ['Strength', 'Decay', 'Room Size'], defaults: [35, 50, 55] },
-        'LFO Filter':   { params: ['Strength', 'Length', 'Resonance'], defaults: [65, 50, 28] },
-        'Distortion':   { params: ['Strength', 'Downsample', 'Bitdepth'], defaults: [45, 50, 50] },
         'Delay':        { params: ['Strength', 'Length', 'Swing'], defaults: [38, 32, 40] },
         'Flanger':      { params: ['Strength', 'Speed', 'Feedback'], defaults: [50, 40, 35] },
-        'Phaser':       { params: ['Strength', 'Speed', 'Feedback'], defaults: [50, 45, 35] },
+        'Enigma Jet':   { params: ['Strength', 'Speed'], defaults: [55, 45] },
         'Mobius':       { params: ['Strength', 'Length', 'Echo'], defaults: [50, 50, 35] },
-        'Choppa':       { params: ['Strength', 'Length', 'Invert'], defaults: [50, 50, 50] },
-        'Backspin':     { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Phaser':       { params: ['Strength', 'Speed', 'Feedback'], defaults: [50, 45, 35] },
+        'LFO Filter':   { params: ['Strength', 'Length', 'Resonance'], defaults: [65, 50, 28] },
+        'Noise':        { params: ['Position', 'Wet/Dry'], defaults: [50, 40] },
         'Wahwah':       { params: ['Strength', 'Speed', 'Frequency'], defaults: [50, 45, 55] },
-        'Noise':        { params: ['Position', 'Wet/Dry'], defaults: [50, 40] }
+        'Pitch':        { params: ['Strength', 'Pitch'], defaults: [50, 50] },
+        'Loop Roll':    { params: ['Strength', 'Length', 'Duty'], defaults: [50, 45, 50] },
+        'Cut':          { params: ['Strength', 'Length', 'Duty'], defaults: [55, 45, 50] },
+        'Choppa':       { params: ['Strength', 'Length', 'Invert'], defaults: [55, 50, 50] },
+        'Backspin':     { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Distortion':   { params: ['Strength', 'Drive', 'Tone'], defaults: [45, 50, 50] },
+        'Bitcrusher':   { params: ['Strength', 'Downsample', 'Bits'], defaults: [48, 50, 50] },
+        'Brake':        { params: ['Strength', 'Speed'], defaults: [50, 50] },
+        'Spinback':     { params: ['Strength', 'Speed'], defaults: [50, 50] },
+        'Spiral':       { params: ['Strength', 'Length', 'Feedback'], defaults: [50, 45, 55] },
+        'Trans':        { params: ['Strength', 'Length', 'Duty'], defaults: [55, 50, 50] },
+        'Beat Grid':    { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Auto Gate':    { params: ['Strength', 'Length', 'Depth'], defaults: [55, 50, 60] },
+        'Vinyl Brake':  { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Filter Roll':  { params: ['Strength', 'Length', 'Resonance'], defaults: [60, 45, 35] },
+        'High Pass':    { params: ['Strength', 'Resonance'], defaults: [45, 30] },
+        'Low Pass':     { params: ['Strength', 'Resonance'], defaults: [65, 30] },
+        'Slicer':       { params: ['Strength', 'Length', 'Pattern'], defaults: [55, 50, 50] },
+        'Stutter':      { params: ['Strength', 'Length'], defaults: [55, 45] },
+        'Chorus':       { params: ['Strength', 'Rate', 'Depth'], defaults: [48, 38, 45] },
+        'Tremolo':      { params: ['Strength', 'Speed', 'Depth'], defaults: [50, 45, 55] },
+        'Ring Mod':     { params: ['Strength', 'Freq', 'Mix'], defaults: [45, 40, 50] },
+        'Tape Echo':    { params: ['Strength', 'Length', 'Feedback'], defaults: [45, 42, 50] },
+        'Space Reverb': { params: ['Strength', 'Decay', 'Shimmer'], defaults: [50, 65, 60] },
+        'Dub Echo':     { params: ['Strength', 'Length', 'Feedback'], defaults: [48, 45, 60] },
+        'Sweep':        { params: ['Strength', 'Resonance'], defaults: [55, 40] }
       };
       const DEFAULT_SIDE_FX = ['Low Cut Echo', 'Reverb', 'LFO Filter', 'Distortion'].map((name, i) => ({
         name,
@@ -456,29 +553,66 @@
         if (!audioCtx) return;
         const find = (re) => sideFx.find((f) => f.active && re.test(f.name));
 
-        const echo = find(/echo|delay/i);
+        const echo = find(/echo|delay|spiral|loop roll/i);
         if (echo) {
           delayWet.gain.value = (echo.knobs[0] / 100) * 0.65;
           delayNode.delayTime.value = 0.08 + ((echo.knobs[1] ?? 40) / 100) * 0.72;
-          delayFeedback.gain.value = Math.min(0.82, ((echo.knobs[2] ?? 40) / 100) * 0.85);
+          delayFeedback.gain.value = Math.min(0.84, ((echo.knobs[2] ?? 45) / 100) * 0.85);
         } else {
           delayWet.gain.value = 0;
         }
 
         const rev = find(/reverb/i);
-        reverbWet.gain.value = rev ? (rev.knobs[0] / 100) * 0.7 : 0;
+        reverbWet.gain.value = rev ? (rev.knobs[0] / 100) * 0.72 : 0;
 
-        const filt = find(/filter|wah/i);
-        if (filt) {
-          filterNode.frequency.value = 260 + ((filt.knobs[0] ?? 65) / 100) * 11500;
-          filterNode.Q.value = 0.8 + ((filt.knobs[2] ?? 20) / 100) * 10;
+        const hp = find(/high pass/i);
+        const wah = find(/wah|sweep/i);
+        const lp = find(/filter|low pass/i);
+        if (hp) {
+          filterNode.type = 'highpass';
+          filterNode.frequency.value = 120 + ((hp.knobs[0] ?? 45) / 100) * 4200;
+          filterNode.Q.value = 0.8 + ((hp.knobs[1] ?? 30) / 100) * 8;
+        } else if (wah) {
+          filterNode.type = 'bandpass';
+          filterNode.frequency.value = 350 + ((wah.knobs[2] ?? wah.knobs[0] ?? 55) / 100) * 3200;
+          filterNode.Q.value = 1.6 + ((wah.knobs[0] ?? 50) / 100) * 7;
+        } else if (lp) {
+          filterNode.type = 'lowpass';
+          filterNode.frequency.value = 260 + ((lp.knobs[0] ?? 65) / 100) * 11500;
+          filterNode.Q.value = 0.8 + ((lp.knobs[2] ?? lp.knobs[1] ?? 25) / 100) * 10;
         } else {
-          filterNode.frequency.value = 14000;
-          filterNode.Q.value = 0.8;
+          filterNode.type = 'lowpass';
+          filterNode.frequency.value = 16000;
+          filterNode.Q.value = 0.7;
         }
 
         const dist = find(/distort|crush/i);
         driveNode.curve = makeDistortionCurve(dist ? dist.knobs[0] : 0);
+
+        const mod = find(/chorus|flanger|phaser|jet|mobius/i);
+        if (mod && modDelayWet && modLfo && modLfoGain) {
+          modDelayWet.gain.value = (mod.knobs[0] / 100) * 0.55;
+          modLfo.frequency.value = 0.3 + ((mod.knobs[1] ?? 40) / 100) * 6.5;
+          modLfoGain.gain.value = 0.001 + ((mod.knobs[2] ?? 45) / 100) * 0.008;
+        } else if (modDelayWet && modLfoGain) {
+          modDelayWet.gain.value = 0;
+          modLfoGain.gain.value = 0;
+        }
+
+        const trem = find(/tremolo|choppa|gate|trans|slicer|cut|stutter|ring mod/i);
+        if (trem && tremLfo && tremLfoDepth && tremGainNode) {
+          const isRing = /ring mod/i.test(trem.name);
+          tremLfo.type = /choppa|gate|trans|cut|stutter|slicer/i.test(trem.name) ? 'square' : 'sine';
+          tremLfo.frequency.value = isRing
+            ? 25 + ((trem.knobs[1] ?? 40) / 100) * 260
+            : 1.5 + ((trem.knobs[1] ?? 45) / 100) * 14;
+          const depth = Math.min(0.48, ((trem.knobs[0] ?? 50) / 100) * 0.48);
+          tremLfoDepth.gain.value = depth;
+          tremGainNode.gain.value = 1.0 - depth * 0.5;
+        } else if (tremLfoDepth && tremGainNode) {
+          tremLfoDepth.gain.value = 0;
+          tremGainNode.gain.value = 1.0;
+        }
       }
 
       function createKnob(val, label, onChange) {
@@ -539,6 +673,71 @@
         fxCatalogSelect.appendChild(opt);
       });
 
+      let emitPianoFx = () => {};
+
+      function updatePianoFocusBadge(isTyping) {
+        const badge = document.getElementById('pianoFocusBadge');
+        if (!badge) return;
+        if (isTyping) {
+          badge.textContent = '⌨ Escribiendo FX (Enter/Esc → Piano)';
+          badge.className = 'px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/15 text-amber-300 font-mono text-[10px] font-bold';
+        } else {
+          badge.textContent = '🎹 Piano en foco';
+          badge.className = 'px-1.5 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 font-mono text-[10px] font-bold';
+        }
+      }
+
+      function refocusPiano() {
+        const active = document.activeElement;
+        const pianoSec = document.getElementById('pianoSection');
+        if (active && active !== document.body && active !== pianoSec && typeof active.blur === 'function') {
+          active.blur();
+        }
+        if (pianoSec) pianoSec.focus({ preventScroll: true });
+        updatePianoFocusBadge(false);
+      }
+
+      function addSideFxByName(rawName) {
+        const name = String(rawName || '').trim().slice(0, 24);
+        if (!name) return false;
+        const existing = sideFx.find((f) => f.name.toLowerCase() === name.toLowerCase());
+        if (existing) {
+          existing.active = true;
+        } else {
+          const tpl = FX_PARAMS_CATALOG[name] || { params: ['Strength', 'Length', 'Feedback'], defaults: [50, 50, 50] };
+          sideFx.push({ name, active: true, params: tpl.params.slice(), knobs: tpl.defaults.slice() });
+        }
+        saveSideFx();
+        syncAudioFxChain();
+        renderSideFx();
+        emitPianoFx();
+        refocusPiano();
+        const noteLbl = document.getElementById('lastNoteLbl');
+        if (noteLbl) noteLbl.textContent = `FX agregado y activo: ${name} · Piano sigue en foco`;
+        return true;
+      }
+
+      function renderQuickFxChips() {
+        const chips = document.getElementById('quickFxChips');
+        const wrap = document.getElementById('quickFxWrap');
+        if (!chips || !wrap) return;
+        chips.innerHTML = '';
+        const existingNames = new Set(sideFx.map((f) => f.name.toLowerCase()));
+        const available = Object.keys(FX_PARAMS_CATALOG).filter((name) => !existingNames.has(name.toLowerCase()));
+        wrap.classList.toggle('hidden', available.length === 0);
+        available.forEach((name) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.tabIndex = -1;
+          chip.className = 'px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] hover:text-[var(--primary)] font-mono text-[11px] font-semibold transition-colors';
+          chip.textContent = `+ ${name}`;
+          chip.title = `Agregar ${name} al instante sin quitar el foco del piano`;
+          chip.addEventListener('mousedown', (e) => e.preventDefault());
+          chip.addEventListener('click', () => addSideFxByName(name));
+          chips.appendChild(chip);
+        });
+      }
+
       function renderSideFx() {
         const list = document.getElementById('fxSideList');
         list.innerHTML = '';
@@ -554,26 +753,34 @@
 
           const titleBtn = document.createElement('button');
           titleBtn.type = 'button';
+          titleBtn.tabIndex = -1;
           titleBtn.className = 'flex-1 text-left font-bold truncate';
           titleBtn.textContent = fx.active ? `● ${fx.name}` : fx.name;
+          titleBtn.addEventListener('mousedown', (e) => e.preventDefault());
           titleBtn.addEventListener('click', () => {
             fx.active = !fx.active;
             saveSideFx();
             syncAudioFxChain();
             renderSideFx();
+            emitPianoFx();
+            refocusPiano();
           });
           hdr.appendChild(titleBtn);
 
           if (editFxMode) {
             const del = document.createElement('button');
             del.type = 'button';
+            del.tabIndex = -1;
             del.className = 'px-1.5 py-0.5 rounded bg-[var(--error)] text-white font-bold';
             del.textContent = '×';
+            del.addEventListener('mousedown', (e) => e.preventDefault());
             del.addEventListener('click', () => {
               sideFx.splice(idx, 1);
               saveSideFx();
               syncAudioFxChain();
               renderSideFx();
+              emitPianoFx();
+              refocusPiano();
             });
             hdr.appendChild(del);
           }
@@ -589,6 +796,7 @@
                 fx.knobs[pIdx] = v;
                 saveSideFx();
                 syncAudioFxChain();
+                emitPianoFx();
               }));
             });
             card.appendChild(knobsRow);
@@ -596,6 +804,7 @@
 
           list.appendChild(card);
         });
+        renderQuickFxChips();
       }
 
       // ======= CAJA DE SONIDOS (12 INSTRUMENTOS) =======
@@ -626,6 +835,27 @@
         chip:    { name: 'Chiptune',      attack: 0.004, peak: 0.30, decay: 0.08, sustainLvl: 0.24, release: 0.08, oscs: [{ t: 'square', m: 1, g: 0.65 }, { t: 'square', m: 2, g: 0.18 }] }
       };
 
+      function updateInstBadgeWithQuality(id) {
+        const preset = INSTRUMENTS[id] || INSTRUMENTS.marimba;
+        const badge = document.getElementById('activeInstBadge');
+        if (!badge || realInstBuffer) return;
+        const info = window.FXInstrumentSampler ? FXInstrumentSampler.getInfo(id) : null;
+        if (info && info.readyCount > 0) {
+          badge.textContent = `${preset.name} · HD Real (${info.readyCount} zonas)`;
+        } else {
+          badge.textContent = preset.name;
+        }
+      }
+
+      async function preloadActivePianoSample(id) {
+        if (!window.FXInstrumentSampler) return;
+        try {
+          ensureAudio();
+          const ok = await FXInstrumentSampler.preloadInstrument(audioCtx, id);
+          if (ok && activeInst === id) updateInstBadgeWithQuality(id);
+        } catch (_) {}
+      }
+
       function renderSoundBox() {
         const grid = document.getElementById('soundBoxGrid');
         grid.innerHTML = '';
@@ -645,14 +875,27 @@
           }
           btn.addEventListener('click', () => {
             activeInst = id;
-            document.getElementById('activeInstBadge').textContent = preset.name;
-      renderSoundBox();
+            updateInstBadgeWithQuality(id);
+            preloadActivePianoSample(id);
+            renderSoundBox();
           });
           grid.appendChild(btn);
         });
       }
 
-      // ======= PIANO COMPLETO C1–C5 (49 TECLAS / 4 OCTAVAS) =======
+      // Cargar manifiesto HD de instrumentos y pre-decodificar Marimba + Piano al iniciar
+      if (window.FXInstrumentSampler) {
+        FXInstrumentSampler.loadManifest().then(async () => {
+          try {
+            ensureAudio();
+            await FXInstrumentSampler.preloadInstrument(audioCtx, activeInst);
+            updateInstBadgeWithQuality(activeInst);
+            FXInstrumentSampler.preloadInstrument(audioCtx, 'piano').catch(() => {});
+          } catch (_) {}
+        });
+      }
+
+      // ======= PIANO COMPLETO C1–C6 (61 TECLAS / 5 OCTAVAS) =======
       const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
       const whiteOffsets = [0, 2, 4, 5, 7, 9, 11];
       const blackMap = [
@@ -679,7 +922,7 @@
           realInstName = file.name.replace(/\.[^.]+$/, '').slice(0, 20);
           document.getElementById('activeInstBadge').textContent = `WAV Real: ${realInstName}`;
           document.getElementById('clearRealInstBtn').classList.remove('hidden');
-          document.getElementById('lastNoteLbl').textContent = `Sonido real cargado: "${file.name}" (afinado desde C4 en las 49 teclas)`;
+          document.getElementById('lastNoteLbl').textContent = `Sonido real cargado: "${file.name}" (afinado desde C4 en las 61 teclas)`;
         } catch (_) {
           document.getElementById('lastNoteLbl').textContent = `No se pudo cargar "${file.name}". Usa WAV, MP3 u OGG.`;
         }
@@ -691,7 +934,7 @@
         realInstBuffer = null;
         realInstName = '';
         document.getElementById('clearRealInstBtn').classList.add('hidden');
-        document.getElementById('activeInstBadge').textContent = (INSTRUMENTS[activeInst] || INSTRUMENTS.marimba).name;
+        updateInstBadgeWithQuality(activeInst);
       });
 
       function noteOn(midi, label, el) {
@@ -716,6 +959,23 @@
           const deck = document.getElementById('targetDeck').value;
           document.getElementById('lastNoteLbl').textContent = `Nota: ${label} · WAV Real (${realInstName}) → DECK ${deck}`;
           return;
+        }
+
+        // MODO MULTI-SAMPLE HD ACÚSTICO REAL (MuseScore General Full HQ · 24 instrumentos)
+        if (window.FXInstrumentSampler) {
+          if (!FXInstrumentSampler.isReady(activeInst)) {
+            preloadActivePianoSample(activeInst);
+          } else {
+            const voice = FXInstrumentSampler.playNote(audioCtx, driveNode, activeInst, midi, { velocity: 0.94 });
+            if (voice) {
+              activeVoices.set(midi, { oscs: [voice.src], env: voice.env, release: voice.release, el });
+              if (el) el.classList.add('is-down');
+              const deck = document.getElementById('targetDeck').value;
+              const preset = INSTRUMENTS[activeInst] || INSTRUMENTS.marimba;
+              document.getElementById('lastNoteLbl').textContent = `Nota: ${label} · ${preset.name} [HD Real] → DECK ${deck}`;
+              return;
+            }
+          }
         }
 
         const preset = INSTRUMENTS[activeInst] || INSTRUMENTS.marimba;
@@ -868,11 +1128,11 @@
         bed.innerHTML = '';
         const keyLabels = getReverseKeyLabels();
         const whites = [];
-        // 4 octavas completas: C1..C5 (49 teclas)
-        for (let o = 1; o <= 4; o++) {
+        // 5 octavas completas: C1..C6 (61 teclas)
+        for (let o = 1; o <= 5; o++) {
           whiteOffsets.forEach((semi) => whites.push((o + 1) * 12 + semi));
         }
-        whites.push(6 * 12); // C5 = MIDI 72
+        whites.push(7 * 12); // C6 = MIDI 84
 
         const totalWhites = whites.length;
         whites.forEach((midi) => {
@@ -895,7 +1155,7 @@
           bed.appendChild(btn);
         });
 
-        for (let o = 0; o < 4; o++) {
+        for (let o = 0; o < 5; o++) {
           blackMap.forEach(({ afterWhiteIdx, semitone }) => {
             const wIdx = o * 7 + afterWhiteIdx;
             const leftPct = ((wIdx + 1) / totalWhites) * 100;
@@ -922,21 +1182,35 @@
         }
       }
 
+      // ======= PROTECCIÓN DE FOCO DEL PIANO (agregar/ajustar FX nunca quita el foco al teclado) =======
+      document.addEventListener('mousedown', (e) => {
+        const el = e.target;
+        if (!el) return;
+        const tag = el.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION') return;
+        if (el.closest('button, .knob-dial')) {
+          e.preventDefault();
+          if (isTypingTarget(document.activeElement)) refocusPiano();
+        }
+      }, true);
+
       // ======= EVENTOS UI (sin bloquear el teclado del piano) =======
       document.getElementById('targetDeck').addEventListener('change', (e) => {
         document.getElementById('fxDeckBadge').textContent = `CH ${e.target.value === '6' ? '6' : e.target.value} · DECK ${e.target.value}`;
         e.target.blur();
+        refocusPiano();
       });
       document.getElementById('volSlider').addEventListener('input', (e) => {
         document.getElementById('volVal').textContent = `${e.target.value}%`;
         if (masterGain) masterGain.gain.value = (Number(e.target.value) / 100) * 0.45;
       });
-      document.getElementById('volSlider').addEventListener('pointerup', (e) => e.target.blur());
+      document.getElementById('volSlider').addEventListener('pointerup', (e) => { e.target.blur(); refocusPiano(); });
       document.getElementById('sustainBtn').addEventListener('click', (e) => {
         sustain = !sustain;
         e.target.textContent = sustain ? 'Sustain ON' : 'Sustain OFF';
         e.target.style.background = sustain ? 'var(--primary)' : 'var(--background)';
         e.target.style.color = sustain ? 'var(--primary-foreground)' : 'var(--foreground)';
+        refocusPiano();
       });
       document.getElementById('kbdLayoutSelect').addEventListener('change', (e) => {
         activeLayout = e.target.value || 'daw';
@@ -945,6 +1219,7 @@
         }
         e.target.blur();
         renderFullKeyboard();
+        refocusPiano();
         document.getElementById('lastNoteLbl').textContent = activeLayout === 'custom'
           ? 'Distribución: Personalizado (usa "Mapear teclas" para editar)'
           : `Distribución: ${(KEY_LAYOUTS[activeLayout] || KEY_LAYOUTS.daw).label}`;
@@ -965,22 +1240,31 @@
           ? 'Modo edición: haz clic en una tecla del piano y luego pulsa la tecla de tu PC'
           : 'Mapeo personalizado guardado.';
         renderFullKeyboard();
+        refocusPiano();
       });
       document.getElementById('resetMapBtn').addEventListener('click', () => {
         seedCustomFromPreset('daw');
         pendingBindMidi = null;
         document.getElementById('lastNoteLbl').textContent = 'Mapa personalizado restaurado a DAW (Z–M / Q–I).';
         renderFullKeyboard();
+        refocusPiano();
       });
       document.getElementById('pcOctDown').addEventListener('click', () => {
         pcBaseOctave = Math.max(1, pcBaseOctave - 1);
         document.getElementById('pcOctLbl').textContent = `C${pcBaseOctave}–C${pcBaseOctave + 2}`;
         renderFullKeyboard();
+        refocusPiano();
       });
       document.getElementById('pcOctUp').addEventListener('click', () => {
-        pcBaseOctave = Math.min(3, pcBaseOctave + 1);
+        pcBaseOctave = Math.min(4, pcBaseOctave + 1);
         document.getElementById('pcOctLbl').textContent = `C${pcBaseOctave}–C${pcBaseOctave + 2}`;
         renderFullKeyboard();
+        refocusPiano();
+      });
+      document.getElementById('toggleAddFxBtn').addEventListener('click', () => {
+        const bar = document.getElementById('addFxBar');
+        bar.classList.toggle('hidden');
+        refocusPiano();
       });
       document.getElementById('toggleEditFxBtn').addEventListener('click', (e) => {
         editFxMode = !editFxMode;
@@ -990,25 +1274,46 @@
         document.getElementById('addFxBar').classList.toggle('hidden', !editFxMode);
         document.getElementById('resetFxBtn').classList.toggle('hidden', !editFxMode);
         renderSideFx();
+        refocusPiano();
       });
       document.getElementById('resetFxBtn').addEventListener('click', () => {
         sideFx = JSON.parse(JSON.stringify(DEFAULT_SIDE_FX));
         saveSideFx();
         syncAudioFxChain();
         renderSideFx();
+        emitPianoFx();
+        refocusPiano();
       });
-      document.getElementById('addFxBtn').addEventListener('click', () => {
-        const inp = document.getElementById('customFxInput');
-        const name = (inp.value.trim() || fxCatalogSelect.value || '').slice(0, 24);
-        if (!name) return;
-        const tpl = FX_PARAMS_CATALOG[name] || { params: ['Strength', 'Length', 'Feedback'], defaults: [50, 50, 50] };
-        sideFx.push({ name, active: true, params: tpl.params.slice(), knobs: tpl.defaults.slice() });
-        inp.value = '';
+      const customFxInput = document.getElementById('customFxInput');
+      function submitAddFxBar() {
+        const name = (customFxInput.value.trim() || fxCatalogSelect.value || '').slice(0, 24);
+        if (!name) { refocusPiano(); return; }
+        customFxInput.value = '';
         fxCatalogSelect.value = '';
-        saveSideFx();
-        syncAudioFxChain();
-        renderSideFx();
+        addSideFxByName(name);
+      }
+      fxCatalogSelect.addEventListener('change', () => {
+        if (fxCatalogSelect.value) {
+          const picked = fxCatalogSelect.value;
+          fxCatalogSelect.value = '';
+          addSideFxByName(picked);
+        } else {
+          refocusPiano();
+        }
       });
+      customFxInput.addEventListener('focus', () => updatePianoFocusBadge(true));
+      customFxInput.addEventListener('blur', () => updatePianoFocusBadge(false));
+      customFxInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitAddFxBar();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          customFxInput.value = '';
+          refocusPiano();
+        }
+      });
+      document.getElementById('addFxBtn').addEventListener('click', submitAddFxBar);
 
       function isTypingTarget(el) {
         if (!el) return false;
@@ -1110,19 +1415,20 @@
         Array.from(activeVoices.keys()).forEach((m) => noteOff(m));
       });
 
-      // ======= CAJA DE SAMPLES (8 PADS SINTETIZADOS + CARGA WAV/MP3/OGG) =======
+      // ======= CAJA DE SAMPLES (PAD 3x3 = 9 PADS SINTETIZADOS + CARGA WAV/MP3/OGG) =======
       const SAMPLE_META_KEY = 'panelfx_sample_pads_cfg_v1';
       let editSamplePadsMode = false;
       let pendingSampleBindIdx = null;
       const samplePads = [
-        { id: 'kick',  label: 'KICK',  sub: 'Bombo',   key: '1', buffer: null },
-        { id: 'snare', label: 'SNARE', sub: 'Caja',    key: '4', buffer: null },
-        { id: 'hat',   label: 'HAT',   sub: 'Hi-Hat',  key: '8', buffer: null },
-        { id: 'clap',  label: 'CLAP',  sub: 'Palma',   key: '9', buffer: null },
-        { id: 'crash', label: 'CRASH', sub: 'Plato',   key: '0', buffer: null },
-        { id: 'tom',   label: 'TOM',   sub: 'Tom Low', key: '',  buffer: null },
-        { id: 'riser', label: 'RISER', sub: 'Subida',  key: '',  buffer: null },
-        { id: 'horn',  label: 'HORN',  sub: 'Airhorn', key: '',  buffer: null }
+        { id: 'kick',    label: 'KICK',     sub: 'Bombo',      key: '1', buffer: null },
+        { id: 'snare',   label: 'SNARE',    sub: 'Caja',       key: '4', buffer: null },
+        { id: 'hat',     label: 'HAT',      sub: 'Hi-Hat',     key: '8', buffer: null },
+        { id: 'clap',    label: 'CLAP',     sub: 'Palma',      key: '9', buffer: null },
+        { id: 'crash',   label: 'CRASH',    sub: 'Plato',      key: '0', buffer: null },
+        { id: 'tom',     label: 'TOM',      sub: 'Tom Low',    key: '',  buffer: null },
+        { id: 'riser',   label: 'RISER',    sub: 'Subida',     key: '',  buffer: null },
+        { id: 'horn',    label: 'HORN',     sub: 'Airhorn',    key: '',  buffer: null },
+        { id: 'subdrop', label: '808 DROP', sub: 'Sub Impact', key: '',  buffer: null }
       ];
       try {
         const savedMeta = JSON.parse(localStorage.getItem(SAMPLE_META_KEY) || 'null');
@@ -1280,6 +1586,27 @@
               });
               break;
             }
+            case 'subdrop': {
+              const osc = audioCtx.createOscillator();
+              const g = audioCtx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(118, now);
+              osc.frequency.exponentialRampToValueAtTime(34, now + 0.65);
+              g.gain.setValueAtTime(1.0, now);
+              g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+              osc.connect(g); g.connect(out);
+              osc.start(now); osc.stop(now + 0.88);
+              const punch = audioCtx.createOscillator();
+              const pg = audioCtx.createGain();
+              punch.type = 'triangle';
+              punch.frequency.setValueAtTime(220, now);
+              punch.frequency.exponentialRampToValueAtTime(52, now + 0.09);
+              pg.gain.setValueAtTime(0.42, now);
+              pg.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+              punch.connect(pg); pg.connect(out);
+              punch.start(now); punch.stop(now + 0.12);
+              break;
+            }
           }
         }
 
@@ -1287,10 +1614,12 @@
           btn.style.background = 'var(--primary)';
           btn.style.color = 'var(--primary-foreground)';
           btn.style.borderColor = 'var(--primary)';
+          btn.style.boxShadow = '0 0 18px rgba(56, 189, 248, 0.45)';
           setTimeout(() => {
             btn.style.background = 'var(--background)';
             btn.style.color = 'var(--foreground)';
-            btn.style.borderColor = 'var(--border)';
+            btn.style.borderColor = editSamplePadsMode ? 'var(--primary)' : 'var(--border)';
+            btn.style.boxShadow = 'none';
           }, 120);
         }
         document.getElementById('sampleStatusLbl').textContent = `Disparado: ${pad.label} (${pad.sub}) → enlazado a FX`;
@@ -1316,7 +1645,7 @@
         return out;
       }
 
-      function detectTopOnsets(srcBuf, count = 8) {
+      function detectTopOnsets(srcBuf, count = 9) {
         const data = srcBuf.getChannelData(0);
         const sr = srcBuf.sampleRate;
         const win = Math.max(256, Math.floor(sr * 0.05)); // bloques de 50 ms
@@ -1358,33 +1687,34 @@
         return picked.map((b) => (b * win) / sr);
       }
 
-      async function sliceSongInto8Pads(file) {
+      async function sliceSongInto9Pads(file) {
         if (!file) return;
         ensureAudio();
+        const PAD_COUNT = 9;
         const mode = document.getElementById('sliceModeSelect').value || 'equal';
-        document.getElementById('sampleStatusLbl').textContent = `Analizando y dividiendo "${file.name}" en 8 pads…`;
+        document.getElementById('sampleStatusLbl').textContent = `Analizando y dividiendo "${file.name}" en 9 pads (3×3)…`;
         try {
           const buf = await file.arrayBuffer();
           const decoded = await audioCtx.decodeAudioData(buf);
           const totalDur = decoded.duration;
           const shortTitle = file.name.replace(/\.[^.]+$/, '').slice(0, 8).toUpperCase();
-          const defaultKeys = ['1', '4', '8', '9', '0', '', '', ''];
+          const defaultKeys = ['1', '4', '8', '9', '0', '', '', '', ''];
 
           let starts = [];
-          let sliceDur = totalDur / 8;
+          let sliceDur = totalDur / PAD_COUNT;
           if (mode === 'peaks') {
-            starts = detectTopOnsets(decoded, 8);
-            sliceDur = Math.min(3.5, Math.max(0.6, totalDur / 8));
+            starts = detectTopOnsets(decoded, PAD_COUNT);
+            sliceDur = Math.min(3.5, Math.max(0.6, totalDur / PAD_COUNT));
           } else {
-            starts = Array.from({ length: 8 }, (_, i) => i * sliceDur);
+            starts = Array.from({ length: PAD_COUNT }, (_, i) => i * sliceDur);
           }
 
           const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-          for (let i = 0; i < 8; i++) {
+          for (let i = 0; i < PAD_COUNT; i++) {
             const st = starts[i] ?? 0;
             const dur = mode === 'peaks'
               ? Math.min(sliceDur, totalDur - st)
-              : Math.min(totalDur / 8, totalDur - st);
+              : Math.min(totalDur / PAD_COUNT, totalDur - st);
             const sliceBuf = createBufferSlice(decoded, st, dur);
             if (!samplePads[i]) {
               samplePads[i] = { id: `pad_${i}`, label: `${shortTitle} ${i + 1}`, sub: fmt(st), key: defaultKeys[i], buffer: sliceBuf };
@@ -1396,7 +1726,7 @@
           }
           renderSamplesGrid();
           document.getElementById('sampleStatusLbl').textContent =
-            `Listo: "${file.name}" dividida en 8 pads (${mode === 'peaks' ? '8 golpes/picos' : '8 cortes iguales'}, fade anti-clic).`;
+            `Listo: "${file.name}" dividida en 9 pads 3×3 (${mode === 'peaks' ? '9 golpes/picos' : '9 cortes iguales'}, fade anti-clic).`;
         } catch (_) {
           document.getElementById('sampleStatusLbl').textContent = `No se pudo decodificar "${file.name}". Usa WAV, MP3 u OGG.`;
         }
@@ -1404,7 +1734,7 @@
 
       document.getElementById('sliceSongInput').addEventListener('change', (e) => {
         const file = e.target.files?.[0];
-        if (file) sliceSongInto8Pads(file);
+        if (file) sliceSongInto9Pads(file);
         e.target.value = '';
         e.target.blur();
       });
@@ -1426,7 +1756,7 @@
         const files = Array.from(fileList || []).sort((a, b) => a.name.localeCompare(b.name));
         if (!files.length) return;
         ensureAudio();
-        const defaultKeys = ['1', '4', '8', '9', '0', '', '', ''];
+        const defaultKeys = ['1', '4', '8', '9', '0', '', '', '', ''];
         let loaded = 0;
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
@@ -1496,14 +1826,15 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.dataset.sampleIdx = String(idx);
-          btn.className = 'w-full py-3 px-2 rounded-lg border bg-[var(--background)] flex flex-col items-center justify-center gap-0.5 transition-colors';
+          btn.className = 'sample-pad-btn w-full py-3.5 px-2.5 flex flex-col items-center justify-center gap-1';
           const isPending = editSamplePadsMode && pendingSampleBindIdx === idx;
           btn.style.borderColor = isPending ? 'var(--primary)' : (editSamplePadsMode ? 'var(--primary)' : 'var(--border)');
           if (isPending) btn.style.background = 'var(--secondary)';
           const keyBadge = pad.key
-            ? `<span class="absolute top-1 left-1.5 px-1 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[10px] font-bold">${pad.key.toUpperCase()}</span>`
-            : (editSamplePadsMode ? '<span class="absolute top-1 left-1.5 px-1 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[10px] opacity-60">?</span>' : '');
-          btn.innerHTML = `${keyBadge}<span class="font-mono font-black text-xs">${pad.label}</span><span class="text-[11px] text-[var(--muted-foreground)]">${editSamplePadsMode ? (isPending ? 'Pulsa tecla…' : 'Clic: tecla') : pad.sub}</span>`;
+            ? `<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[10px] font-bold">${pad.key.toUpperCase()}</span>`
+            : (editSamplePadsMode ? '<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[10px] opacity-60">?</span>' : '');
+          const padNumBadge = `<span class="absolute bottom-1 right-1.5 font-mono text-[9px] font-bold opacity-45">P${idx + 1}</span>`;
+          btn.innerHTML = `${keyBadge}<span class="font-mono font-black text-xs tracking-wide">${pad.label}</span><span class="text-[11px] text-[var(--muted-foreground)]">${editSamplePadsMode ? (isPending ? 'Pulsa tecla…' : 'Clic: tecla') : pad.sub}</span>${padNumBadge}`;
 
           btn.addEventListener('pointerdown', (e) => {
             e.preventDefault();
@@ -1579,14 +1910,15 @@
 
       document.getElementById('resetSampleKeysBtn').addEventListener('click', () => {
         const defaults = {
-          kick:  { label: 'KICK',  key: '1' },
-          snare: { label: 'SNARE', key: '4' },
-          hat:   { label: 'HAT',   key: '8' },
-          clap:  { label: 'CLAP',  key: '9' },
-          crash: { label: 'CRASH', key: '0' },
-          tom:   { label: 'TOM',   key: '' },
-          riser: { label: 'RISER', key: '' },
-          horn:  { label: 'HORN',  key: '' }
+          kick:    { label: 'KICK',     key: '1' },
+          snare:   { label: 'SNARE',    key: '4' },
+          hat:     { label: 'HAT',      key: '8' },
+          clap:    { label: 'CLAP',     key: '9' },
+          crash:   { label: 'CRASH',    key: '0' },
+          tom:     { label: 'TOM',      key: '' },
+          riser:   { label: 'RISER',    key: '' },
+          horn:    { label: 'HORN',     key: '' },
+          subdrop: { label: '808 DROP', key: '' }
         };
         samplePads.forEach((p) => {
           if (defaults[p.id]) {
@@ -1598,7 +1930,7 @@
         });
         pendingSampleBindIdx = null;
         try { localStorage.removeItem(SAMPLE_META_KEY); } catch (_) {}
-        document.getElementById('sampleStatusLbl').textContent = 'Teclas de samples restauradas (KICK=1, SNARE=4, HAT=8, CLAP=9, CRASH=0).';
+        document.getElementById('sampleStatusLbl').textContent = 'Teclas de los 9 pads (3×3) restauradas (KICK=1, SNARE=4, HAT=8, CLAP=9, CRASH=0).';
         renderSamplesGrid();
       });
 
@@ -1833,9 +2165,10 @@
       renderFullKeyboard();
       renderSamplesGrid();
       renderSideFx();
+      refocusPiano();
 
       if (window.FXSync) {
-        const emitPianoFx = () => {
+        emitPianoFx = () => {
           FXSync.emit('piano:fx-sync', {
             deck: document.getElementById('targetDeck')?.value || '6',
             activeFx: sideFx.filter((f) => f.active).map((f) => ({ name: f.name, knobs: f.knobs }))

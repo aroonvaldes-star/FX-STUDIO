@@ -1,11 +1,11 @@
 {
   "app": "FX STUDIO 6 DECKS",
-  "version": "3.1.0",
-  "updatedAt": "2026-12-29T04:52:44Z",
+  "version": "3.2.0",
+  "updatedAt": "2026-12-29T07:59:17Z",
   "files": {
     "panel_efectos_dj.html": "258da5d08b411b0b4bd5941ae1f364fa6adcfda18d0e220adb5fe8d1c23db4c0",
     "panel_fx.css": "868e8647826b27f48c8a030423d37cb4b315851480526634685e8bf05bc5711e",
-    "iniciar_panel_vdj.py": "ebe31f50fe6a5fab3b7726252908d44a00a15f5894f217d050231cda0641b1f3",
+    "iniciar_panel_vdj.py": "2ffa21ffde28a59bfd22ae001d47fd7ae551d009d6ef5d65501447e55f1f75c1",
     "fx_studio_desktop.py": "173ab33840348c3ba7f56951d3d36ac06962b001b743b2ef48467300187068d7",
     "fx_studio_upgrade.py": "7af59245acfddd45cd70648417a0e757d6ebc92f2a6069be87627eb97cb56163",
     "actualizar_fx_studio.py": "39677a6bca7d6f71cdd39d637fde6bd617ccef1c442c5f917c03cd9ed4dc0e4e",
@@ -28,15 +28,16 @@
     "mixxx/FX_MASTER_Mixxx.midi.xml": "3c42610de4a37ebede687c14ea8b25368cd1dbe2e59ef870bf3d2cb5d1640d4c",
     "mixxx/instalar_en_mixxx_linux.sh": "bf2e8e49b0555d15dbd76ca50467342a60028481e8549ed66243c170d1377831",
     "mixxx/instalar_en_mixxx_windows.bat": "2162ddfe1009ea53f58edcb928938f6a59d49ad265e62c9d8d53692e134e3213",
-    "panel_fx_studio.html": "0c605346db1f13f936a30c794aec159a3daffea519089f63d2c228ed08adf5c2",
+    "panel_fx_studio.html": "57467955e3146fa44080119b38fbbb77988e65f77a86dc4dac580ad1ed74642e",
     "fx_sync.js": "e25e658847829a3912b18bfd5bb17b58eab4d02c77a983e746a4780be98d7f17",
-    "ventana_piano.html": "9f8988707a0cef8bfb66628bbac0a7892fb302d66ad5edeb74ef52cec00e6640",
-    "ventana_midi.html": "4ede197e926c254a96fb832c71dea6fd3e5b94372a287c44b5a60af26a0a9aa6",
+    "ventana_piano.html": "33fcf7ed93199dbc6431dca128e33e6ec65d0e2edf3fe42ec2906fd6354bd24c",
+    "ventana_midi.html": "fe146b769b1a10a41f5882f48312a3028524e816798a81f8c7df12027a8f76e2",
     "ventana_microfono.html": "acbff4b1cd6f8d4e8f580fd9a33edaaa11f63efefbdccc088eff0ceb42e3021d",
     "ventana_demucs.html": "01138048b3ae5523792c021060e33a400aec6cddbc00846d21e0ab480436b869",
     "ventana_conectar.html": "514e758823f25b0b5b7609773d141e3879c1ac1d9d81efbf2238c1835dc712c0",
     "ventana_barra.html": "e07d1acd178e16657d6ec7ef2d0a97a4234466be54135e6c197c873fbcfde073",
-    "ventana_config.html": "919ea0a4da96c2fb6dad8d2e4247743c7f197b14390991b743249665f044ae8e",
-    "ventana_stream.html": "12e733cc587c29dda7395dea300b1d1d95e4517ac34566516a57490efacfe871"
+    "ventana_config.html": "3992b2f5e2a7aba9f40a45f309f1f344bf67b720e2792df294f365580946dad9",
+    "ventana_stream.html": "12e733cc587c29dda7395dea300b1d1d95e4517ac34566516a57490efacfe871",
+    "instrument_sampler.js": "9926491f406514f12d7e6b449b45eb349df5aceb16d8f41e745e3362deedd269"
   }
 }

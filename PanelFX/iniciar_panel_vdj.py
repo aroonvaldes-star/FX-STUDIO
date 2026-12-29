@@ -2452,7 +2452,7 @@ RESTREAM_MGR = RestreamBroadcastManager()
 # VERIFICADOR DE ACTUALIZACIONES AUTOMÁTICO (GitHub Releases + version.json)
 # =============================================================================
 GITHUB_REPO = "aroonvaldes-star/FX-STUDIO"
-DEFAULT_APP_VERSION = "3.1.0"
+DEFAULT_APP_VERSION = "3.2.0"
 
 
 def _local_app_version() -> str:
@@ -2611,10 +2611,12 @@ class PanelHandler(BaseHTTPRequestHandler):
 
         if parsed.path.startswith("/samples/"):
             rel_name = urllib.parse.unquote(parsed.path[len("/samples/"):]).lstrip("/")
-            if rel_name and ".." not in rel_name and "/" not in rel_name and "\\" not in rel_name:
+            if rel_name and ".." not in rel_name and "\\" not in rel_name:
                 for sdir in SAMPLES_SEARCH_DIRS:
-                    cand = sdir / rel_name
-                    if cand.is_file():
+                    if not sdir.is_dir():
+                        continue
+                    cand = _resolve_safe_path(sdir, rel_name)
+                    if cand and cand.is_file():
                         ctype = "application/json; charset=utf-8" if cand.suffix.lower() == ".json" else guess_audio_mime(cand.name)
                         self._send_bytes(200, cand.read_bytes(), ctype, "public, max-age=86400")
                         return
@@ -2643,7 +2645,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self.end_headers()
             return
 
-        if parsed.path in ("/panel_fx.css", "/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg", "/fx_sync.js"):
+        if parsed.path in ("/panel_fx.css", "/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg", "/fx_sync.js", "/instrument_sampler.js"):
             asset_file = SCRIPT_DIR / parsed.path.lstrip("/")
             if asset_file.is_file():
                 mime_map = {
