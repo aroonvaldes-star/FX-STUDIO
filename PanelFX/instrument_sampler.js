@@ -81,12 +81,45 @@
     return zone.promise;
   }
 
+  const MAX_CACHED_INSTRUMENTS = 3;
+  const cachedOrder = []; // LRU list of unique entry objects
+
+  function touchCacheEntry(entry) {
+    if (!entry) return;
+    const idx = cachedOrder.indexOf(entry);
+    if (idx >= 0) cachedOrder.splice(idx, 1);
+    cachedOrder.push(entry);
+    while (cachedOrder.length > MAX_CACHED_INSTRUMENTS) {
+      const oldest = cachedOrder.shift();
+      if (oldest && oldest !== entry) {
+        oldest.zones.forEach((z) => {
+          z.buffer = null;
+          z.promise = null;
+        });
+      }
+    }
+  }
+
+  function clearCache() {
+    while (cachedOrder.length) {
+      const entry = cachedOrder.pop();
+      if (entry && Array.isArray(entry.zones)) {
+        entry.zones.forEach((z) => {
+          z.buffer = null;
+          z.promise = null;
+        });
+      }
+    }
+  }
+
   async function preloadInstrument(audioCtx, instId) {
     await loadManifest();
     const entry = manifestState.instruments.get(instId);
     if (!entry || !entry.zones.length) return false;
     await Promise.all(entry.zones.map((z) => decodeZone(audioCtx, z)));
-    return entry.zones.some((z) => Boolean(z.buffer));
+    const ok = entry.zones.some((z) => Boolean(z.buffer));
+    if (ok) touchCacheEntry(entry);
+    return ok;
   }
 
   function isReady(instId) {
@@ -129,6 +162,7 @@
       preloadInstrument(audioCtx, instId).catch(() => {});
       return null;
     }
+    touchCacheEntry(entry);
 
     const o = opts || {};
     const now = audioCtx.currentTime;
@@ -185,6 +219,7 @@
     preloadInstrument,
     isReady,
     getInfo,
-    playNote
+    playNote,
+    clearCache
   };
 })(window);

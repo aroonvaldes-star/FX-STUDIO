@@ -883,17 +883,20 @@
         });
       }
 
-      // Cargar manifiesto HD de instrumentos y pre-decodificar Marimba + Piano al iniciar
+      // Cargar manifiesto HD de instrumentos y pre-decodificar solo el instrumento activo (baja RAM)
       if (window.FXInstrumentSampler) {
         FXInstrumentSampler.loadManifest().then(async () => {
           try {
             ensureAudio();
             await FXInstrumentSampler.preloadInstrument(audioCtx, activeInst);
             updateInstBadgeWithQuality(activeInst);
-            FXInstrumentSampler.preloadInstrument(audioCtx, 'piano').catch(() => {});
           } catch (_) {}
         });
       }
+      window.addEventListener('pagehide', () => {
+        try { if (window.FXInstrumentSampler) FXInstrumentSampler.clearCache(); } catch (_) {}
+        try { if (audioCtx) audioCtx.close(); } catch (_) {}
+      });
 
       // ======= PIANO COMPLETO C1–C6 (61 TECLAS / 5 OCTAVAS) =======
       const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];

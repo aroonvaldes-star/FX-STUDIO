@@ -36,7 +36,9 @@ public partial class MainWindow : Window
             "FXStudio6Decks",
             "WebView2");
         Directory.CreateDirectory(userDataDir);
-        _webViewEnv = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+        var envOptions = new CoreWebView2EnvironmentOptions(
+            "--renderer-process-limit=2 --js-flags=--max-old-space-size=256 --disable-gpu-shader-disk-cache --disable-background-networking --disable-component-update");
+        _webViewEnv = await CoreWebView2Environment.CreateAsync(null, userDataDir, envOptions);
         await StudioWebView.EnsureCoreWebView2Async(_webViewEnv);
 
         ConfigureCoreWebView(StudioWebView.CoreWebView2);
@@ -59,7 +61,7 @@ public partial class MainWindow : Window
 
     private void ConfigureCoreWebView(CoreWebView2 core)
     {
-        core.Settings.AreDevToolsEnabled = true;
+        core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
 
         if (Directory.Exists(_distFolder))
@@ -81,7 +83,7 @@ public partial class MainWindow : Window
             }
         };
 
-        // Abrir pestañas internas como ventanas WPF nativas y enlaces externos (descargas GitHub, Restream.io) en el navegador del sistema
+        // Abrir pestañas internas como ventanas WPF nativas y enlaces externos (descargas GitHub) en el navegador del sistema
         core.NewWindowRequested += async (_, args) =>
         {
             var deferral = args.GetDeferral();
@@ -114,7 +116,16 @@ public partial class MainWindow : Window
                     Content = wv
                 };
                 _childWindows.Add(win);
-                win.Closed += (_, _) => _childWindows.Remove(win);
+                win.Closed += (_, _) =>
+                {
+                    _childWindows.Remove(win);
+                    try
+                    {
+                        win.Content = null;
+                        wv.Dispose();
+                    }
+                    catch { }
+                };
                 win.Show();
 
                 await wv.EnsureCoreWebView2Async(_webViewEnv);
@@ -139,7 +150,6 @@ public partial class MainWindow : Window
         if (low.Contains("midi")) return ("FX Studio — MIDI C1–C6 (Deck 5)", 1320, 860);
         if (low.Contains("microfono") || low.Contains("/mic")) return ("FX Studio — Micrófono FX en Vivo", 920, 680);
         if (low.Contains("demucs")) return ("FX Studio — Demucs IA (5 Stems)", 1280, 860);
-        if (low.Contains("stream") || low.Contains("restream")) return ("FX Studio — Restream.io LIVE (Transmisión de Video)", 1360, 880);
         if (low.Contains("conectar")) return ("FX Studio — Conectar VirtualDJ / Mixxx / Android", 980, 720);
         if (low.Contains("barra")) return ("FX Studio — Barra Superior / Master", 960, 640);
         if (low.Contains("config")) return ("FX Studio — Configuración (6 Decks)", 980, 740);
@@ -178,7 +188,9 @@ public partial class MainWindow : Window
         {
             try
             {
-                var argLine = py == "py" ? $"-3 \"{script}\" --port {Port} --no-browser" : $"\"{script}\" --port {Port} --no-browser";
+                var argLine = py == "py"
+                    ? $"-3 \"{script}\" --port {Port} --no-browser --no-auto-stems"
+                    : $"\"{script}\" --port {Port} --no-browser --no-auto-stems";
                 _bridgeProcess = Process.Start(new ProcessStartInfo(py, argLine)
                 {
                     UseShellExecute = false,
@@ -204,6 +216,7 @@ public partial class MainWindow : Window
         {
             try { child.Close(); } catch { }
         }
+        try { StudioWebView.Dispose(); } catch { }
         try
         {
             if (_bridgeProcess is { HasExited: false })

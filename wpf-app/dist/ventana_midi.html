@@ -451,11 +451,14 @@
             for (const id of activeInstIds) {
               await FXInstrumentSampler.preloadInstrument(audioCtx, id);
             }
-            FXInstrumentSampler.preloadInstrument(audioCtx, 'piano').catch(() => {});
             renderMultiInstBox();
           } catch (_) {}
         }).catch(() => {});
       }
+      window.addEventListener('pagehide', () => {
+        try { if (window.FXInstrumentSampler) FXInstrumentSampler.clearCache(); } catch (_) {}
+        try { if (audioCtx) audioCtx.close(); } catch (_) {}
+      });
 
       document.getElementById('combineInstChk').addEventListener('change', (e) => {
         if (!e.target.checked && activeInstIds.size > 1) {
