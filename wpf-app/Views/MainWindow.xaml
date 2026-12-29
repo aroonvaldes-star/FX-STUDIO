@@ -1,0 +1,99 @@
+<Window x:Class="FXStudioWpf.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FX Studio v1.0.0 — 6 Decks · 4×4 FX (WPF .NET 10)"
+        Width="1440" Height="920"
+        MinWidth="1024" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="#0B0F17"
+        Foreground="#F8FAFC">
+  <DockPanel LastChildFill="True">
+    <!-- Barra superior principal -->
+    <Border DockPanel.Dock="Top" Background="#111827" BorderBrush="#334155" BorderThickness="0,0,0,1" Padding="14,10">
+      <DockPanel LastChildFill="False">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+          <Border x:Name="BrandBadge" Background="#38BDF8" CornerRadius="6" Padding="8,3" Margin="0,0,10,0">
+            <TextBlock Text="FX STUDIO" FontFamily="Consolas" FontWeight="Black" FontSize="12" Foreground="#020617" />
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Panel Principal (6 Decks · 4×4 FX · Nativo WPF)" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" />
+            <TextBlock x:Name="SubtitleStatus" Text="22 WAV FluidR3_GM · Puente VirtualDJ 127.0.0.1:8088 · C# .NET 10" FontSize="11" Foreground="#94A3B8" />
+          </StackPanel>
+        </StackPanel>
+
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
+          <Button Content="Piano + Samples ↗" Click="OnOpenPianoClick" Style="{StaticResource DarkButtonStyle}" Background="#F59E0B" Foreground="#020617" BorderThickness="0" FontWeight="Bold" Margin="0,0,6,0" />
+          <Button Content="MIDI C1–C6 ↗" Click="OnOpenMidiClick" Style="{StaticResource DarkButtonStyle}" Background="#38BDF8" Foreground="#020617" BorderThickness="0" FontWeight="Bold" Margin="0,0,6,0" />
+          <Button Content="Micrófono FX ↗" Click="OnOpenMicClick" Style="{StaticResource DarkButtonStyle}" Background="#EC4899" Foreground="#020617" BorderThickness="0" FontWeight="Bold" Margin="0,0,6,0" />
+          <Button Content="Conectar VDJ ↗" Click="OnOpenConnectClick" Style="{StaticResource DarkButtonStyle}" Background="#1E293B" Margin="0,0,6,0" />
+          <Button Content="Demucs ↗" Click="OnOpenDemucsGlobalClick" Style="{StaticResource DarkButtonStyle}" Background="#1E293B" Margin="0,0,6,0" />
+          <Button Content="FX OFF Global" Click="OnKillAllFxClick" Style="{StaticResource DarkButtonStyle}" BorderBrush="#EF4444" Foreground="#EF4444" Margin="0,0,6,0" />
+          <Button Content="Config ⚙" Click="OnOpenConfigClick" Style="{StaticResource DarkButtonStyle}" Background="#1E293B" />
+        </WrapPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Barra de controles globales (Modo FX, Decks visibles 1-6, Acento, Caja MIDI) -->
+    <Border DockPanel.Dock="Top" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="0,0,0,1" Padding="14,8">
+      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <!-- Modo FX -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+          <TextBlock Text="MODO FX:" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <StackPanel x:Name="FxModePanel" Orientation="Horizontal" />
+        </StackPanel>
+
+        <!-- Decks visibles -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+          <TextBlock Text="DECKS VISIBLES:" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <StackPanel x:Name="VisibleDecksPanel" Orientation="Horizontal" />
+        </StackPanel>
+
+        <!-- Acento de color -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+          <TextBlock Text="ACENTO:" FontSize="11" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <StackPanel x:Name="AccentDotsPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Toggle Caja MIDI -->
+        <CheckBox x:Name="MidiBoxToggle" Content="Caja MIDI de Melodías" IsChecked="True" FontSize="12" FontWeight="SemiBold" Foreground="#CBD5E1" Checked="OnMidiBoxToggleChanged" Unchecked="OnMidiBoxToggleChanged" VerticalAlignment="Center" Margin="0,0,14,0" />
+
+        <!-- Estado VDJ rápido -->
+        <Border x:Name="VdjStatusPill" Background="#111827" BorderBrush="#334155" BorderThickness="1" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+          <TextBlock x:Name="VdjStatusText" Text="VDJ: Offline (clic en Conectar VDJ)" FontSize="11" FontFamily="Consolas" Foreground="#94A3B8" />
+        </Border>
+      </WrapPanel>
+    </Border>
+
+    <!-- Barra inferior de estado -->
+    <Border DockPanel.Dock="Bottom" Background="#111827" BorderBrush="#334155" BorderThickness="0,1,0,0" Padding="14,6">
+      <DockPanel>
+        <TextBlock x:Name="FooterStatus" DockPanel.Dock="Left" Text="Listo · Arrastra los encabezados (⋮⋮) o usa ◀ ▶ para reordenar los 6 Decks." FontSize="11" FontFamily="Consolas" Foreground="#94A3B8" VerticalAlignment="Center" />
+        <TextBlock DockPanel.Dock="Right" Text="FX Studio v1.0.0 · C# .NET 10 WPF Nativo · NAudio" FontSize="11" FontFamily="Consolas" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+    <!-- Contenido principal desplazable: Grilla de 6 Decks + Caja MIDI de Melodías -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="14">
+      <StackPanel Orientation="Vertical">
+        <UniformGrid x:Name="DecksGrid" Columns="2" />
+
+        <!-- Caja MIDI de Melodías (4 pistas rápidas reproducibles en vivo) -->
+        <Border x:Name="MidiBoxPanel" Background="#111827" BorderBrush="#334155" BorderThickness="1" CornerRadius="10" Padding="12" Margin="4,12,4,4">
+          <StackPanel Orientation="Vertical">
+            <DockPanel Margin="0,0,0,8">
+              <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                <TextBlock Text="CAJA MIDI DE MELODÍAS" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,0,10,0" />
+                <TextBlock x:Name="MidiBoxInfo" Text="124 BPM · 4 pistas · Controlable ON/OFF desde la barra superior" FontSize="11" FontFamily="Consolas" Foreground="#94A3B8" VerticalAlignment="Center" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <Button x:Name="MidiBoxPlayBtn" Content="▶ Reproducir Loop" Click="OnMidiBoxPlayClick" Style="{StaticResource DarkButtonStyle}" Background="#38BDF8" Foreground="#020617" BorderThickness="0" FontWeight="Bold" Margin="0,0,6,0" />
+                <Button Content="Abrir Piano Roll C1–C6 ↗" Click="OnOpenMidiClick" Style="{StaticResource DarkButtonStyle}" />
+              </StackPanel>
+            </DockPanel>
+            <Grid x:Name="MidiBoxTracksGrid" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

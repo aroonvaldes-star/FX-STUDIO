@@ -8,3 +8,6 @@ __pycache__/
 *.pyc
 *.user
 .DS_Store
+publish-win-x64/
+.avalonia-build-tasks/
+FX-STUDIO-WPF-Windows-x64.zip
