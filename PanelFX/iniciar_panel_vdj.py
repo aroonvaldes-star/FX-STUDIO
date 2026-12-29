@@ -113,6 +113,9 @@ STUDIO_PAGE_ROUTES = {
     "/ventana_barra.html": "ventana_barra.html",
     "/config": "ventana_config.html",
     "/ventana_config.html": "ventana_config.html",
+    "/stream": "ventana_stream.html",
+    "/restream": "ventana_stream.html",
+    "/ventana_stream.html": "ventana_stream.html",
     "/studio_tools.html": "studio_tools.html",
     "/phone": "phone_live.html",
     "/phone.html": "phone_live.html",
@@ -2141,18 +2144,430 @@ class AIStemManager:
 AI_STEMS = AIStemManager()
 
 
+# =============================================================================
+# MOTOR DE TRANSMISIÓN EN VIVO RTMP/RTMPS PARA RESTREAM.IO (WebM -> FFmpeg -> FLV)
+# =============================================================================
+RESTREAM_INGESTS = [
+    {"id": "auto",    "label": "Restream.io Global (Auto)",    "url": "rtmp://live.restream.io/live"},
+    {"id": "us-east", "label": "Restream.io US East",          "url": "rtmp://us-east.restream.io/live"},
+    {"id": "us-west", "label": "Restream.io US West",          "url": "rtmp://us-west.restream.io/live"},
+    {"id": "latam",   "label": "Restream.io LATAM (São Paulo)","url": "rtmp://sa-east.restream.io/live"},
+    {"id": "eu",      "label": "Restream.io Europa Central",   "url": "rtmp://eu-central.restream.io/live"},
+]
+
+
+def _detect_video_encoders(ffmpeg_bin: str | None) -> list[str]:
+    if not ffmpeg_bin:
+        return []
+    found = ["libx264"]
+    try:
+        out = subprocess.check_output([ffmpeg_bin, "-hide_banner", "-encoders"], text=True, stderr=subprocess.DEVNULL, timeout=4)
+        for enc in ("h264_nvenc", "h264_qsv", "h264_amf", "h264_vaapi"):
+            if re.search(rf"\b{enc}\b", out):
+                found.append(enc)
+    except Exception:
+        pass
+    return found
+
+
+class RestreamBroadcastManager:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.ffmpeg_bin = shutil.which("ffmpeg")
+        self.encoders = _detect_video_encoders(self.ffmpeg_bin)
+        self.proc: subprocess.Popen | None = None
+        self.stream_id: str = ""
+        self.state: str = "idle"  # idle | connecting | live | error | stopped
+        self.started_at: float = 0.0
+        self.bytes_sent: int = 0
+        self.chunks_received: int = 0
+        self.fps: float = 0.0
+        self.bitrate_kbps: float = 0.0
+        self.frames: int = 0
+        self.speed: str = ""
+        self.encoder_used: str = "libx264"
+        self.ingest_label: str = ""
+        self.last_error: str = ""
+        self._secret_key: str = ""
+
+    def _redact(self, text: str) -> str:
+        s = str(text or "")
+        if self._secret_key and len(self._secret_key) >= 4:
+            s = s.replace(self._secret_key, "****")
+        return s
+
+    def _build_full_rtmp_url(self, rtmp_url: str, stream_key: str) -> str:
+        base = (rtmp_url or "rtmp://live.restream.io/live").strip().rstrip("/")
+        key = (stream_key or "").strip().lstrip("/")
+        if not base.startswith(("rtmp://", "rtmps://")):
+            raise ValueError("La URL RTMP debe empezar por rtmp:// o rtmps://")
+        if not key:
+            raise ValueError("Ingresa tu Stream Key de Restream.io")
+        return f"{base}/{key}"
+
+    def start(self, cfg: dict) -> dict:
+        if not self.ffmpeg_bin:
+            return {
+                "ok": False,
+                "error": "FFmpeg no está instalado en este equipo. Instala FFmpeg para emitir RTMP en vivo a Restream.io.",
+            }
+        self.stop()
+
+        rtmp_url = str(cfg.get("rtmpUrl") or "rtmp://live.restream.io/live").strip()
+        stream_key = str(cfg.get("streamKey") or "").strip()
+        test_local = bool(cfg.get("testLocal", False))
+        fps = max(15, min(60, int(cfg.get("fps") or 30)))
+        video_kbps = max(800, min(12000, int(cfg.get("videoBitrate") or 3500)))
+        audio_kbps = max(96, min(320, int(cfg.get("audioBitrate") or 192)))
+        req_enc = str(cfg.get("encoder") or "auto").strip()
+
+        if req_enc == "auto":
+            enc = "h264_nvenc" if "h264_nvenc" in self.encoders else "libx264"
+        elif req_enc in self.encoders:
+            enc = req_enc
+        else:
+            enc = "libx264"
+
+        if test_local:
+            dest_target = "-"
+            out_fmt_args = ["-f", "null", os.devnull]
+            ingest_lbl = "Prueba Local (Sin emitir a Internet)"
+        else:
+            try:
+                dest_target = self._build_full_rtmp_url(rtmp_url, stream_key)
+            except ValueError as exc:
+                return {"ok": False, "error": str(exc)}
+            out_fmt_args = ["-f", "flv", "-flvflags", "no_duration_filesize", dest_target]
+            ingest_lbl = rtmp_url
+
+        v_args: list[str]
+        if enc == "h264_nvenc":
+            v_args = [
+                "-c:v", "h264_nvenc",
+                "-preset", "p3",
+                "-tune", "ll",
+                "-rc", "cbr",
+                "-b:v", f"{video_kbps}k",
+                "-maxrate", f"{video_kbps}k",
+                "-bufsize", f"{video_kbps * 2}k",
+            ]
+        else:
+            v_args = [
+                "-c:v", "libx264",
+                "-preset", "veryfast",
+                "-tune", "zerolatency",
+                "-b:v", f"{video_kbps}k",
+                "-maxrate", f"{video_kbps}k",
+                "-bufsize", f"{video_kbps * 2}k",
+            ]
+
+        cmd = [
+            self.ffmpeg_bin,
+            "-hide_banner",
+            "-loglevel", "warning",
+            "-stats",
+            "-fflags", "+genpts+discardcorrupt",
+            "-i", "pipe:0",
+            *v_args,
+            "-pix_fmt", "yuv420p",
+            "-r", str(fps),
+            "-g", str(fps * 2),
+            "-c:a", "aac",
+            "-b:a", f"{audio_kbps}k",
+            "-ar", "44100",
+            "-ac", "2",
+            *out_fmt_args,
+        ]
+
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                bufsize=0,
+                creationflags=creationflags,
+            )
+        except Exception as exc:
+            return {"ok": False, "error": f"No se pudo iniciar FFmpeg: {exc}"}
+
+        sid = hashlib.sha1(f"{time.time()}_{os.getpid()}".encode("utf-8")).hexdigest()[:12]
+        with self._lock:
+            self.proc = proc
+            self.stream_id = sid
+            self.state = "connecting"
+            self.started_at = time.time()
+            self.bytes_sent = 0
+            self.chunks_received = 0
+            self.fps = 0.0
+            self.bitrate_kbps = 0.0
+            self.frames = 0
+            self.speed = ""
+            self.encoder_used = enc
+            self.ingest_label = ingest_lbl
+            self.last_error = ""
+            self._secret_key = stream_key
+
+        threading.Thread(target=self._read_stderr_loop, args=(proc, sid), daemon=True, name="restream-ffmpeg-stderr").start()
+        return {
+            "ok": True,
+            "streamId": sid,
+            "state": "connecting",
+            "encoder": enc,
+            "ingest": ingest_lbl,
+        }
+
+    def _read_stderr_loop(self, proc: subprocess.Popen, sid: str) -> None:
+        buf = ""
+        try:
+            assert proc.stderr is not None
+            while True:
+                ch = proc.stderr.read(1)
+                if not ch:
+                    break
+                c = ch.decode("utf-8", errors="replace")
+                if c in ("\r", "\n"):
+                    line = buf.strip()
+                    buf = ""
+                    if not line:
+                        continue
+                    safe_line = self._redact(line)
+                    m_frame = re.search(r"frame=\s*(\d+)", safe_line)
+                    m_fps = re.search(r"fps=\s*([\d.]+)", safe_line)
+                    m_br = re.search(r"bitrate=\s*([\d.]+)\s*kbits/s", safe_line)
+                    m_sp = re.search(r"speed=\s*([^\s]+)", safe_line)
+                    with self._lock:
+                        if self.stream_id != sid:
+                            return
+                        if m_frame or m_fps or m_br:
+                            if m_frame:
+                                self.frames = int(m_frame.group(1))
+                            if m_fps:
+                                self.fps = float(m_fps.group(1))
+                            if m_br:
+                                self.bitrate_kbps = float(m_br.group(1))
+                            if m_sp:
+                                self.speed = m_sp.group(1)
+                            if self.frames > 0 and self.state == "connecting":
+                                self.state = "live"
+                        elif any(k in safe_line.lower() for k in ("error", "failed", "refused", "invalid", "broken pipe", "timed out")):
+                            self.last_error = safe_line[:220]
+                else:
+                    buf += c
+        except Exception:
+            pass
+        finally:
+            rc = proc.poll()
+            with self._lock:
+                if self.stream_id == sid:
+                    if self.state in ("connecting", "live"):
+                        if rc not in (0, None):
+                            self.state = "error"
+                            if not self.last_error:
+                                self.last_error = f"FFmpeg finalizó (código {rc}). Revisa tu Stream Key de Restream.io y conexión."
+                        else:
+                            self.state = "stopped"
+                    self.proc = None
+
+    def push_chunk(self, stream_id: str, chunk: bytes) -> dict:
+        with self._lock:
+            proc = self.proc
+            cur_id = self.stream_id
+            last_err = self.last_error
+        if not proc or proc.poll() is not None or (stream_id and stream_id != cur_id):
+            return {"ok": False, "active": False, "error": last_err or "Transmisión detenida"}
+        if not chunk:
+            return {"ok": True, "active": True}
+        try:
+            assert proc.stdin is not None
+            proc.stdin.write(chunk)
+            proc.stdin.flush()
+            with self._lock:
+                self.bytes_sent += len(chunk)
+                self.chunks_received += 1
+                if self.state == "connecting" and self.chunks_received >= 2:
+                    self.state = "live"
+            return {"ok": True, "active": True, "bytesSent": self.bytes_sent}
+        except Exception as exc:
+            with self._lock:
+                self.state = "error"
+                self.last_error = self._redact(f"Error enviando video a FFmpeg: {exc}")[:200]
+            self.stop()
+            return {"ok": False, "active": False, "error": self.last_error}
+
+    def stop(self) -> dict:
+        with self._lock:
+            proc = self.proc
+            self.proc = None
+            if self.state in ("connecting", "live"):
+                self.state = "stopped"
+        if proc:
+            try:
+                if proc.stdin:
+                    proc.stdin.close()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=2.5)
+            except Exception:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=1.5)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+        return {"ok": True, "state": self.state}
+
+    def status(self) -> dict:
+        with self._lock:
+            running = self.proc is not None and self.proc.poll() is None
+            elapsed = round(max(0.0, time.time() - self.started_at), 1) if running else 0.0
+            return {
+                "ok": True,
+                "ffmpegAvailable": bool(self.ffmpeg_bin),
+                "encoders": list(self.encoders),
+                "ingests": RESTREAM_INGESTS,
+                "active": running,
+                "streamId": self.stream_id if running else "",
+                "state": self.state if running or self.state == "error" else "idle",
+                "elapsedSec": elapsed,
+                "bytesSent": self.bytes_sent,
+                "chunksReceived": self.chunks_received,
+                "fps": self.fps,
+                "bitrateKbps": self.bitrate_kbps,
+                "frames": self.frames,
+                "speed": self.speed,
+                "encoder": self.encoder_used,
+                "ingest": self.ingest_label,
+                "error": self.last_error,
+            }
+
+
+RESTREAM_MGR = RestreamBroadcastManager()
+
+# =============================================================================
+# VERIFICADOR DE ACTUALIZACIONES AUTOMÁTICO (GitHub Releases + version.json)
+# =============================================================================
+GITHUB_REPO = "aroonvaldes-star/FX-STUDIO"
+DEFAULT_APP_VERSION = "3.1.0"
+
+
+def _local_app_version() -> str:
+    vfile = SCRIPT_DIR / "version.json"
+    if vfile.is_file():
+        try:
+            v = str(json.loads(vfile.read_text(encoding="utf-8")).get("version") or "").strip().lstrip("vV")
+            if v:
+                return v
+        except Exception:
+            pass
+    return DEFAULT_APP_VERSION
+
+
+def _parse_semver(ver: str) -> tuple[int, ...]:
+    nums = [int(x) for x in re.findall(r"\d+", str(ver or "0"))]
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums[:3])
+
+
+def _check_github_update() -> dict:
+    cur_ver = _local_app_version()
+    latest_ver = cur_ver
+    release_url = f"https://github.com/{GITHUB_REPO}/releases"
+    download_url = f"https://github.com/{GITHUB_REPO}/releases/latest"
+    release_name = f"FX Studio v{cur_ver}"
+    notes = ""
+
+    # 1. Consultar GitHub Releases API (último tag con paquete compilado Windows/Tauri)
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+            headers={"User-Agent": f"FX-Studio/{cur_ver}", "Accept": "application/vnd.github+json"},
+        )
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            rel = json.loads(resp.read().decode("utf-8"))
+        tag = str(rel.get("tag_name") or "").strip().lstrip("vV")
+        if tag:
+            latest_ver = tag
+            release_url = str(rel.get("html_url") or release_url)
+            release_name = str(rel.get("name") or f"FX Studio v{tag}")
+            notes = str(rel.get("body") or "")[:400]
+            for asset in rel.get("assets") or []:
+                aname = str(asset.get("name") or "").lower()
+                if "wpf" in aname and aname.endswith(".zip"):
+                    download_url = str(asset.get("browser_download_url") or download_url)
+                    break
+    except Exception:
+        # 2. Respaldo con PanelFX/version.json en main
+        try:
+            req = urllib.request.Request(
+                f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/PanelFX/version.json",
+                headers={"User-Agent": f"FX-Studio/{cur_ver}"},
+            )
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                man = json.loads(resp.read().decode("utf-8"))
+            v = str(man.get("version") or "").strip().lstrip("vV")
+            if v:
+                latest_ver = v
+        except Exception as exc:
+            return {
+                "ok": False,
+                "currentVersion": cur_ver,
+                "latestVersion": cur_ver,
+                "updateAvailable": False,
+                "error": f"Sin conexión a GitHub ({exc})",
+            }
+
+    update_avail = _parse_semver(latest_ver) > _parse_semver(cur_ver)
+    return {
+        "ok": True,
+        "currentVersion": cur_ver,
+        "latestVersion": latest_ver,
+        "updateAvailable": update_avail,
+        "releaseUrl": release_url,
+        "downloadUrl": download_url,
+        "releaseName": release_name,
+        "notes": notes,
+    }
+
+
+def _apply_github_update() -> dict:
+    updater = SCRIPT_DIR / "actualizar_fx_studio.py"
+    if not updater.is_file():
+        return {"ok": False, "error": "No se encontró actualizar_fx_studio.py. Descarga el ZIP desde GitHub Releases."}
+    try:
+        res = subprocess.run(
+            [sys.executable, str(updater)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        out = (res.stdout or res.stderr or "").strip()
+        return {
+            "ok": res.returncode == 0,
+            "output": out[-500:],
+            "newVersion": _local_app_version(),
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)[:200]}
+
+
 class PanelHandler(BaseHTTPRequestHandler):
     vdj_dir: Path = Path(DEFAULT_VDJ_DIR)
 
     def log_message(self, fmt: str, *args) -> None:
-        if self.path.startswith(("/api/vdj", "/api/sample-audio")):
+        if self.path.startswith(("/api/vdj", "/api/sample-audio", "/api/stream/chunk", "/api/stream/status")):
             return
         sys.stderr.write("[PADMASTER VDJ] " + (fmt % args) + "\n")
 
     def _send_cors_headers(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Filename, X-Model, X-Mode, X-Deck")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Filename, X-Model, X-Mode, X-Deck, X-Stream-Id")
 
     def do_OPTIONS(self) -> None:
         self.send_response(204)
@@ -2463,6 +2878,14 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_json(200, MASTER_REC.status())
             return
 
+        if parsed.path == "/api/stream/status":
+            self._send_json(200, RESTREAM_MGR.status())
+            return
+
+        if parsed.path == "/api/update/check":
+            self._send_json(200, _check_github_update())
+            return
+
         if parsed.path == "/api/padmaster":
             pm_path = get_padmaster_preset_path(self.vdj_dir)
             if pm_path.is_file():
@@ -2483,6 +2906,11 @@ class PanelHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length) if length > 0 else b"{}"
 
+        if parsed.path == "/api/stream/chunk":
+            sid = self.headers.get("X-Stream-Id", "").strip()
+            self._send_json(200, RESTREAM_MGR.push_chunk(sid, body))
+            return
+
         if parsed.path == "/api/separate-stems":
             fname = urllib.parse.unquote(self.headers.get("X-Filename", "track.mp3"))
             model_name = self.headers.get("X-Model", "").strip() or None
@@ -2495,6 +2923,29 @@ class PanelHandler(BaseHTTPRequestHandler):
             data = json.loads(body.decode("utf-8"))
         except Exception as exc:
             self._send_json(400, {"ok": False, "error": f"JSON inválido: {exc}"})
+            return
+
+        if parsed.path == "/api/update/apply":
+            try:
+                res = _apply_github_update()
+                self._send_json(200 if res.get("ok") else 400, res)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
+        if parsed.path == "/api/stream/start":
+            try:
+                res = RESTREAM_MGR.start(data if isinstance(data, dict) else {})
+                self._send_json(200 if res.get("ok") else 400, res)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
+        if parsed.path == "/api/stream/stop":
+            try:
+                self._send_json(200, RESTREAM_MGR.stop())
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
             return
 
         if parsed.path == "/api/demucs/separate-deck":

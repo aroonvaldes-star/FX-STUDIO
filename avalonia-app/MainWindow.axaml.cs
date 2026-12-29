@@ -62,6 +62,7 @@ public partial class MainWindow : Window
     private void OnOpenMidi(object? sender, RoutedEventArgs e) => OpenUrl("/midi");
     private void OnOpenMic(object? sender, RoutedEventArgs e) => OpenUrl("/mic");
     private void OnOpenDemucs(object? sender, RoutedEventArgs e) => OpenUrl("/demucs");
+    private void OnOpenStream(object? sender, RoutedEventArgs e) => OpenUrl("/stream");
     private void OnOpenConnect(object? sender, RoutedEventArgs e) => OpenUrl("/conectar");
     private void OnOpenBarra(object? sender, RoutedEventArgs e) => OpenUrl("/barra");
     private void OnOpenConfig(object? sender, RoutedEventArgs e) => OpenUrl("/config");

@@ -81,7 +81,7 @@ public partial class MainWindow : Window
             }
         };
 
-        // Abrir todas las pestañas independientes en ventanas WPF nativas compartiendo entorno/BroadcastChannel
+        // Abrir pestañas internas como ventanas WPF nativas y enlaces externos (descargas GitHub, Restream.io) en el navegador del sistema
         core.NewWindowRequested += async (_, args) =>
         {
             var deferral = args.GetDeferral();
@@ -89,6 +89,17 @@ public partial class MainWindow : Window
             {
                 args.Handled = true;
                 var targetUri = args.Uri ?? "";
+                var isLocal =
+                    targetUri.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                    targetUri.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase) ||
+                    targetUri.StartsWith($"https://{VirtualHost}", StringComparison.OrdinalIgnoreCase);
+
+                if (!isLocal && (targetUri.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || targetUri.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
+                {
+                    Process.Start(new ProcessStartInfo(targetUri) { UseShellExecute = true });
+                    return;
+                }
+
                 var (childTitle, w, h) = ResolveChildWindowMeta(targetUri);
 
                 var wv = new WebView2();
@@ -128,6 +139,7 @@ public partial class MainWindow : Window
         if (low.Contains("midi")) return ("FX Studio — MIDI C1–C6 (Deck 5)", 1320, 860);
         if (low.Contains("microfono") || low.Contains("/mic")) return ("FX Studio — Micrófono FX en Vivo", 920, 680);
         if (low.Contains("demucs")) return ("FX Studio — Demucs IA (5 Stems)", 1280, 860);
+        if (low.Contains("stream") || low.Contains("restream")) return ("FX Studio — Restream.io LIVE (Transmisión de Video)", 1360, 880);
         if (low.Contains("conectar")) return ("FX Studio — Conectar VirtualDJ / Mixxx / Android", 980, 720);
         if (low.Contains("barra")) return ("FX Studio — Barra Superior / Master", 960, 640);
         if (low.Contains("config")) return ("FX Studio — Configuración (6 Decks)", 980, 740);

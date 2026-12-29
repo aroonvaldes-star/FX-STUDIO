@@ -122,6 +122,7 @@
         ⬆ Importar Preset (.json)
         <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
       </label>
+      <button id="checkUpdateCfgBtn" type="button" class="px-3 py-2 rounded-lg border border-amber-400/70 bg-amber-500/15 text-amber-200 font-bold">↻ Buscar Actualización (v3.1.0)</button>
       <button id="resetFactoryBtn" type="button" class="px-3 py-2 rounded-lg border border-rose-500/70 text-rose-300 font-bold ml-auto">Restaurar Fábrica</button>
     </div>
   </section>
@@ -278,6 +279,24 @@
           setStatus(`Error al importar JSON: ${err.message}`);
         }
         e.target.value = '';
+      });
+
+      document.getElementById('checkUpdateCfgBtn').addEventListener('click', async () => {
+        setStatus('Comprobando última versión en GitHub Releases...');
+        try {
+          const resp = await FXSync.apiFetch('/api/update/check');
+          const data = await resp.json();
+          if (data.ok && data.updateAvailable) {
+            setStatus(`⬆ Nueva versión disponible: v${data.latestVersion} (tienes v${data.currentVersion}). Abriendo descarga...`);
+            window.open(data.downloadUrl || data.releaseUrl, '_blank', 'noopener');
+          } else if (data.ok) {
+            setStatus(`✓ Ya tienes la última versión instalada (v${data.currentVersion}).`);
+          } else {
+            setStatus(data.error || 'No se pudo comprobar actualizaciones.');
+          }
+        } catch (err) {
+          setStatus(`Error al comprobar actualizaciones: ${err.message}`);
+        }
       });
 
       document.getElementById('resetFactoryBtn').addEventListener('click', () => {

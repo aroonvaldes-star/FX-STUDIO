@@ -94,7 +94,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <span class="bg-[var(--primary)] text-[var(--primary-foreground)] font-black px-2 py-0.5 rounded-md font-mono tracking-wider">FX STUDIO</span>
       <strong class="text-sm text-[var(--foreground)]">6 Decks · 4×4 FX</strong>
-      <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] font-bold">v3.0 FINAL</span>
+      <button id="appVersionBadge" type="button" title="Clic para comprobar actualizaciones en GitHub" class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30 font-mono text-[10px] font-bold cursor-pointer">v3.1.0 · ↻</button>
       <span id="demucsTopBadge" class="px-2 py-0.5 rounded bg-slate-800 border border-[var(--border)] font-mono text-[10px] text-[var(--muted-foreground)]">Demucs: verificando...</span>
     </div>
 
@@ -103,6 +103,7 @@
       <button id="btnPopMidi" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer bg-violet-400 hover:bg-violet-300 text-slate-950">MIDI C1–C6 ↗</button>
       <button id="btnPopMic" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer bg-pink-400 hover:bg-pink-300 text-slate-950">Micrófono FX ↗</button>
       <button id="btnPopDemucs" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer bg-emerald-400 hover:bg-emerald-300 text-slate-950">Demucs IA ↗</button>
+      <button id="btnPopStream" type="button" class="px-2.5 py-1.5 rounded-md font-extrabold cursor-pointer bg-rose-600 hover:bg-rose-500 text-white">● Restream LIVE ↗</button>
       <button id="btnPopConnect" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer bg-sky-400 hover:bg-sky-300 text-slate-950 flex items-center gap-1.5">
         <span id="connDot" class="w-2 h-2 rounded-full bg-slate-900/70 inline-block"></span>
         <span>Conectar ↗</span>
@@ -112,6 +113,20 @@
       <button id="btnPopClassic" type="button" class="px-2.5 py-1.5 rounded-md font-semibold cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600">Clásico VDJ ↗</button>
     </div>
   </header>
+
+  <!-- Aviso automático de nueva versión disponible (GitHub Releases) -->
+  <div id="updateBanner" class="hidden rounded-xl border border-emerald-400/70 bg-emerald-500/15 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 font-mono font-black text-[10px]">NUEVA VERSIÓN</span>
+      <span id="updateBannerText" class="font-bold text-emerald-100">Hay una nueva actualización disponible de FX Studio.</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <a id="updateDownloadLink" href="https://github.com/aroonvaldes-star/FX-STUDIO/releases/latest" target="_blank" rel="noopener" class="px-3 py-1 rounded-md bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold no-underline">⬇ Descargar Windows (.zip)</a>
+      <button id="updateApplyBtn" type="button" class="px-3 py-1 rounded-md border border-emerald-300 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/35 font-bold cursor-pointer">⚡ Actualizar ahora</button>
+      <a id="updateReleaseLink" href="https://github.com/aroonvaldes-star/FX-STUDIO/releases" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold no-underline">Ver Release ↗</a>
+      <button id="updateDismissBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] font-bold cursor-pointer">✕</button>
+    </div>
+  </div>
 
   <!-- Controles rápidos de consola -->
   <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
@@ -1435,10 +1450,23 @@
       document.getElementById('btnPopMidi').addEventListener('click', () => FXSync.openSeparateWindow('ventana_midi.html', 'fx_midi', { width: 1320, height: 860, title: 'MIDI C1–C6' }));
       document.getElementById('btnPopMic').addEventListener('click', () => FXSync.openSeparateWindow('ventana_microfono.html', 'fx_mic', { width: 920, height: 680, title: 'Micrófono FX' }));
       document.getElementById('btnPopDemucs').addEventListener('click', () => FXSync.openSeparateWindow('ventana_demucs.html', 'fx_demucs', { width: 1280, height: 860, title: 'Demucs IA 5-Stems' }));
+      document.getElementById('btnPopStream').addEventListener('click', () => FXSync.openSeparateWindow('ventana_stream.html', 'fx_stream', { width: 1360, height: 880, title: 'Restream.io LIVE' }));
       document.getElementById('btnPopConnect').addEventListener('click', () => FXSync.openSeparateWindow('ventana_conectar.html', 'fx_connect', { width: 980, height: 700, title: 'Conectar VDJ / Mixxx' }));
       document.getElementById('btnPopBarra').addEventListener('click', () => FXSync.openSeparateWindow('ventana_barra.html', 'fx_barra', { width: 960, height: 640, title: 'Barra Master' }));
       document.getElementById('btnPopConfig').addEventListener('click', () => FXSync.openSeparateWindow('ventana_config.html', 'fx_config', { width: 980, height: 740, title: 'Configuración' }));
       document.getElementById('btnPopClassic').addEventListener('click', () => FXSync.openSeparateWindow('panel_efectos_dj.html', 'fx_vdj', { width: 1380, height: 880, title: 'Clásico VirtualDJ' }));
+
+      function broadcastNowPlayingToStream() {
+        const active = decks.find((d) => d.playing) || decks[0];
+        if (!active) return;
+        FXSync.emit('deck:now-playing', {
+          deck: active.name,
+          song: active.song,
+          bpm: active.bpm,
+          color: active.color
+        });
+      }
+      setInterval(broadcastNowPlayingToStream, 2000);
 
       document.querySelectorAll('.fxmode-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1526,6 +1554,10 @@
         } else if (msg.type === 'demucs:stems-ready' && msg.payload) {
           const target = decks.find((d) => d.letter === String(msg.payload.deck).toUpperCase()) || decks[0];
           bindDemucsStemsToDeck(target, msg.payload);
+        } else if (msg.type === 'stream:state' && msg.payload) {
+          const sBtn = document.getElementById('btnPopStream');
+          if (sBtn) sBtn.textContent = msg.payload.live ? '🔴 EN VIVO (Restream) ↗' : '● Restream LIVE ↗';
+          setInspector(msg.payload.live ? `🔴 Transmitiendo EN VIVO a ${msg.payload.ingest || 'Restream.io'}` : 'Transmisión Restream.io detenida.');
         } else if (msg.type === 'midi:state' && msg.payload) {
           midiBoxPlaying = Boolean(msg.payload.playing);
           const d5 = decks.find((d) => d.id === 5);
@@ -1655,10 +1687,126 @@
         });
       }, 250);
 
+      // =====================================================================
+      // AVISO AUTOMÁTICO DE ACTUALIZACIONES (GitHub Releases + actualización directa)
+      // =====================================================================
+      const LOCAL_APP_VERSION = '3.1.0';
+      const DISMISSED_VER_KEY = 'fxstudio_dismissed_update_v1';
+      let latestCheckedInfo = null;
+
+      function cmpSemver(a, b) {
+        const pa = String(a || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+        const pb = String(b || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+        for (let i = 0; i < 3; i++) {
+          if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+        }
+        return 0;
+      }
+
+      async function checkAppUpdates(manual = false) {
+        const badge = document.getElementById('appVersionBadge');
+        if (manual && badge) badge.textContent = `v${LOCAL_APP_VERSION} · buscando...`;
+        let info = null;
+        try {
+          const resp = await FXSync.apiFetch('/api/update/check');
+          if (resp.ok) info = await resp.json();
+        } catch (_) {}
+
+        // Respaldo directo contra GitHub Releases API si el puente local no responde
+        if (!info || !info.ok) {
+          try {
+            const gr = await fetch('https://api.github.com/repos/aroonvaldes-star/FX-STUDIO/releases/latest', {
+              headers: { Accept: 'application/vnd.github+json' }
+            });
+            if (gr.ok) {
+              const rel = await gr.json();
+              const latest = String(rel.tag_name || '').replace(/^v/i, '');
+              let dl = rel.html_url || 'https://github.com/aroonvaldes-star/FX-STUDIO/releases/latest';
+              for (const a of (rel.assets || [])) {
+                if (/wpf.*\.zip$/i.test(a.name || '')) { dl = a.browser_download_url || dl; break; }
+              }
+              info = {
+                ok: true,
+                currentVersion: LOCAL_APP_VERSION,
+                latestVersion: latest || LOCAL_APP_VERSION,
+                updateAvailable: cmpSemver(latest, LOCAL_APP_VERSION) > 0,
+                releaseUrl: rel.html_url || 'https://github.com/aroonvaldes-star/FX-STUDIO/releases',
+                downloadUrl: dl,
+                releaseName: rel.name || `FX Studio v${latest}`
+              };
+            }
+          } catch (_) {}
+        }
+
+        if (!info || !info.ok) {
+          if (badge) badge.textContent = `v${LOCAL_APP_VERSION} · ↻`;
+          if (manual) setInspector('No se pudo consultar GitHub Releases (sin conexión a Internet).');
+          return;
+        }
+
+        latestCheckedInfo = info;
+        if (info.updateAvailable) {
+          const dismissed = localStorage.getItem(DISMISSED_VER_KEY) || '';
+          if (badge) {
+            badge.className = 'px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[10px] font-black cursor-pointer';
+            badge.textContent = `⬆ v${info.latestVersion} disponible`;
+          }
+          if (manual || dismissed !== info.latestVersion) {
+            document.getElementById('updateBannerText').textContent =
+              `Nueva versión disponible: v${info.latestVersion} (tienes v${info.currentVersion}). Descarga el nuevo paquete o actualiza en 1 clic.`;
+            document.getElementById('updateDownloadLink').href = info.downloadUrl || info.releaseUrl;
+            document.getElementById('updateReleaseLink').href = info.releaseUrl;
+            document.getElementById('updateBanner').classList.remove('hidden');
+          }
+          setInspector(`⬆ Nueva versión disponible en GitHub: FX Studio v${info.latestVersion}`);
+        } else {
+          if (badge) {
+            badge.className = 'px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30 font-mono text-[10px] font-bold cursor-pointer';
+            badge.textContent = `v${info.currentVersion || LOCAL_APP_VERSION} · ✓`;
+          }
+          if (manual) setInspector(`✓ FX Studio ya está actualizado en la última versión (v${info.currentVersion || LOCAL_APP_VERSION}).`);
+        }
+      }
+
+      document.getElementById('appVersionBadge')?.addEventListener('click', () => checkAppUpdates(true));
+      document.getElementById('updateDismissBtn')?.addEventListener('click', () => {
+        document.getElementById('updateBanner').classList.add('hidden');
+        if (latestCheckedInfo && latestCheckedInfo.latestVersion) {
+          try { localStorage.setItem(DISMISSED_VER_KEY, latestCheckedInfo.latestVersion); } catch (_) {}
+        }
+      });
+      document.getElementById('updateApplyBtn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Actualizando...';
+        try {
+          const resp = await FXSync.apiFetch('/api/update/apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}'
+          });
+          const data = await resp.json();
+          if (data.ok) {
+            setInspector(`✓ Actualizado a v${data.newVersion || ''}. Recargando FX Studio...`);
+            setTimeout(() => location.reload(), 1200);
+          } else {
+            setInspector(data.error || 'Descarga el paquete actualizado desde el botón Descargar Windows (.zip).');
+            btn.disabled = false;
+            btn.textContent = '⚡ Actualizar ahora';
+          }
+        } catch (_) {
+          setInspector('Usa "Descargar Windows (.zip)" para bajar la versión compilada más reciente.');
+          btn.disabled = false;
+          btn.textContent = '⚡ Actualizar ahora';
+        }
+      });
+
       syncToolbarUI();
       updateMidiBarUI();
       renderDecks();
       probeBridgeAndDemucs();
+      setTimeout(() => checkAppUpdates(false), 2500);
+      setInterval(() => checkAppUpdates(false), 30 * 60 * 1000);
       setInterval(probeBridgeAndDemucs, 8000);
       setInterval(pollVdjOnce, 300);
     })();
