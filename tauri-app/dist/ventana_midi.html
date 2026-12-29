@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FX Studio · Ventana de MIDI (Deck 5)</title>
   <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
   <style>
     .knob-dial {
       width: 34px;
@@ -1237,6 +1238,43 @@
       // Centrar scroll vertical alrededor de C4 (octava media)
       const wrap = document.getElementById('seqScrollWrap');
       if (wrap) wrap.scrollTop = Math.max(0, (midiToRow(74) * 20) - 80);
+
+      if (window.FXSync) {
+        const playBtn = document.getElementById('playStopBtn');
+        const bpmEl = document.getElementById('bpmInput');
+        const emitMidiState = () => {
+          const playingNow = playBtn ? /STOP|❚❚/i.test(playBtn.textContent || '') : false;
+          FXSync.emit('midi:state', {
+            deck: document.getElementById('targetDeck')?.value || '5',
+            playing: playingNow,
+            bpm: Number(bpmEl?.value || 124)
+          });
+        };
+        playBtn?.addEventListener('click', () => setTimeout(emitMidiState, 40));
+        bpmEl?.addEventListener('change', emitMidiState);
+        FXSync.on((msg) => {
+          const myDeck = String(document.getElementById('targetDeck')?.value || '5');
+          if (msg.type === 'fx:kill-all') {
+            sideFx.forEach((f) => { f.active = false; });
+            saveSideFx(); syncAudioFxChain(); renderSideFx();
+          } else if (msg.type === 'deck:transport' && String(msg.payload?.deck) === myDeck) {
+            const playingNow = playBtn ? /STOP|❚❚/i.test(playBtn.textContent || '') : false;
+            if (msg.payload.action === 'play' && !playingNow) playBtn?.click();
+            else if (msg.payload.action === 'pause' && playingNow) playBtn?.click();
+            else if (msg.payload.action === 'stop' && playingNow) playBtn?.click();
+            else if (msg.payload.action === 'toggle') playBtn?.click();
+          } else if (msg.type === 'deck:bpm' && (String(msg.payload?.deck) === myDeck || msg.payload?.syncAll)) {
+            if (bpmEl && msg.payload.bpm) {
+              bpmEl.value = String(Math.round(Number(msg.payload.bpm)));
+              bpmEl.dispatchEvent(new Event('change'));
+            }
+          } else if (msg.type === 'deck:volume' && String(msg.payload?.deck) === myDeck) {
+            const sl = document.getElementById('volSlider');
+            if (sl) { sl.value = String(msg.payload.value); sl.dispatchEvent(new Event('input')); }
+          }
+        });
+        emitMidiState();
+      }
     })();
   </script>
 </body>

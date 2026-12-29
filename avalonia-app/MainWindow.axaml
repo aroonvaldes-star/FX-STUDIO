@@ -61,9 +61,13 @@
           <TextBlock Text="VENTANAS CONECTADAS EN VIVO" FontSize="13" FontWeight="Bold" Foreground="#CBD5E1" />
           <WrapPanel>
             <Button Content="Panel Principal (6 Decks)" Click="OnOpenStudio" Margin="0,0,10,8" Background="#38BDF8" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
+            <Button Content="Demucs IA (5 Stems)" Click="OnOpenDemucs" Margin="0,0,10,8" Background="#10B981" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
             <Button Content="Piano + Samples + Editor" Click="OnOpenPiano" Margin="0,0,10,8" Background="#F59E0B" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
             <Button Content="MIDI C1–C6" Click="OnOpenMidi" Margin="0,0,10,8" Background="#A855F7" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
             <Button Content="Micrófono FX (Daft Punk)" Click="OnOpenMic" Margin="0,0,10,8" Background="#EC4899" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
+            <Button Content="Conectar VDJ / Mixxx" Click="OnOpenConnect" Margin="0,0,10,8" Background="#0EA5E9" Foreground="#020617" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
+            <Button Content="Barra Master" Click="OnOpenBarra" Margin="0,0,10,8" Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#475569" BorderThickness="1" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
+            <Button Content="Configuración" Click="OnOpenConfig" Margin="0,0,10,8" Background="#1E293B" Foreground="#38BDF8" BorderBrush="#38BDF8" BorderThickness="1" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
             <Button Content="Clásico VirtualDJ" Click="OnOpenClassic" Margin="0,0,10,8" Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#475569" BorderThickness="1" FontWeight="Bold" Padding="14,9" CornerRadius="8" />
           </WrapPanel>
         </StackPanel>

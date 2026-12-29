@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX Studio · Ventana de MIDI (Deck 5)</title>
+  <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
+  <style>
+    .knob-dial {
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      border: 2px solid var(--border);
+      background: var(--background);
+      position: relative;
+      cursor: ns-resize;
+      user-select: none;
+    }
+    .knob-dial:hover { border-color: var(--primary); }
+    .knob-needle {
+      position: absolute;
+      left: 50%;
+      top: 4px;
+      width: 2px;
+      height: 12px;
+      background: var(--primary);
+      border-radius: 2px;
+      transform-origin: 50% 13px;
+      margin-left: -1px;
+    }
+    .seq-cell {
+      height: 24px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      cursor: pointer;
+      transition: background 0.05s ease, border-color 0.05s ease;
+    }
+    .seq-cell.is-beat {
+      border-color: var(--card-border);
+      opacity: 0.96;
+    }
+    .seq-cell.is-bar-even {
+      background: #2b3441;
+      border-color: #475569;
+    }
+    .seq-cell.is-bar-odd {
+      background: #1c2430;
+      border-color: #334155;
+    }
+    .seq-cell.is-sharp.is-bar-even {
+      background: #1f2733;
+      border-color: #334155;
+    }
+    .seq-cell.is-sharp.is-bar-odd {
+      background: #131922;
+      border-color: #263140;
+    }
+    .seq-cell.is-on {
+      border-color: rgba(255, 255, 255, 0.75) !important;
+    }
+    .seq-cell.is-selected {
+      outline: 2px solid #facc15;
+      outline-offset: -2px;
+      box-shadow: inset 0 0 0 1px #0f172a;
+    }
+    .seq-cell.is-playhead {
+      outline: 2px solid var(--warning);
+      outline-offset: -1px;
+    }
+  </style>
+<style id="fxstudio-standalone-theme">
+  :root {
+    --background: #0b0f17;
+    --content: #0f172a;
+    --card: #111827;
+    --sidebar: #0f172a;
+    --card-border: #1e293b;
+    --border: #334155;
+    --foreground: #f8fafc;
+    --muted-foreground: #cbd5e1;
+    --placeholder: #94a3b8;
+    --primary: #38bdf8;
+    --primary-foreground: #020617;
+    --secondary: #1e293b;
+    --secondary-foreground: #f8fafc;
+    --accent: #38bdf8;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --error: #ef4444;
+  }
+  html, body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+</style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 space-y-3">
+  <!-- Layout principal: Izquierda (MIDI IN/OUT + Piano Roll C1-C6 + 4 pistas extra) | Lateral derecho (FX sincronizados con perillas) -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+    <div class="lg:col-span-8 space-y-3">
+      <!-- Secuenciador / Piano Roll completo C1–C6 con TODOS los controles justo arriba -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
+        <!-- Controles principales justo arriba del MIDI -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-black">5</span>
+            <button id="playStopBtn" type="button" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">
+              ▶ PLAY
+            </button>
+            <label class="flex items-center gap-1">
+              <span class="font-bold text-[var(--muted-foreground)]">BPM:</span>
+              <input id="bpmInput" type="number" min="60" max="200" value="124" class="w-16 px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono text-center" />
+            </label>
+            <label class="flex items-center gap-1">
+              <span class="font-bold text-[var(--muted-foreground)]">Deck:</span>
+              <select id="targetDeck" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono">
+                <option value="A">DECK A</option>
+                <option value="B">DECK B</option>
+                <option value="C">DECK C</option>
+                <option value="D">DECK D</option>
+                <option value="5" selected>DECK 5 · MIDI</option>
+                <option value="6">DECK 6 · PIANO</option>
+              </select>
+            </label>
+            <label class="flex items-center gap-1">
+              <span class="font-bold text-[var(--muted-foreground)]">Vol:</span>
+              <input id="volSlider" type="range" min="0" max="100" value="75" class="w-20 accent-[var(--primary)]" />
+              <span id="volVal" class="font-mono font-bold w-8 text-right">75%</span>
+            </label>
+          </div>
+          <span id="seqTitleLbl" class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Piano Roll C1–C6 · 32 pasos</span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-[var(--muted-foreground)] uppercase">Pasos:</span>
+            <div class="flex items-center gap-1">
+              <button id="toggleSharpsBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] font-mono font-bold" title="Alternar entre solo notas naturales (C1, D, E, F, G, A, B, C2…) y cromática con #">
+                Vista: C–B
+              </button>
+              <button id="add16Btn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold" title="Agregar 16 pasos más a la derecha">+16</button>
+              <button id="add64Btn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold" title="Agregar 64 pasos más a la derecha">+64</button>
+              <button id="trim16Btn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] font-bold" title="Reducir 16 pasos (mín. 16)">−16</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-preset="marimba" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-semibold">Marimba</button>
+            <button type="button" data-preset="arp" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-semibold">Arpegio</button>
+            <button type="button" data-preset="bass" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-semibold">Bajo</button>
+            <button id="clearSeqBtn" type="button" class="px-2 py-1 rounded border border-[var(--error)] text-[var(--error)] font-bold">Limpiar</button>
+          </div>
+        </div>
+
+        <!-- Recuadro de selección de instrumentos (1 a la vez, o múltiple si activas "Combinar") -->
+        <div class="p-2 rounded-lg border border-[var(--border)] bg-[var(--background)] space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div class="flex items-center gap-2.5">
+              <span class="font-bold uppercase text-[var(--muted-foreground)]">Instrumentos</span>
+              <label class="flex items-center gap-1 cursor-pointer font-semibold text-[var(--foreground)]" title="Activa esta casilla para combinar varios instrumentos en un mismo cuadro; desactivada selecciona solo 1 a la vez">
+                <input id="combineInstChk" type="checkbox" class="accent-[var(--primary)]" />
+                <span>Combinar</span>
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="activeInstCount" class="font-mono font-bold text-[var(--primary)]">1 activo (Marimba)</span>
+              <button id="clearInstSelBtn" type="button" class="px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] font-semibold">Solo Marimba</button>
+            </div>
+          </div>
+          <div id="multiInstBox" class="grid grid-cols-3 sm:grid-cols-6 gap-1"></div>
+        </div>
+
+        <!-- Barra de acciones rápidas y generador de escala completa C–B -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[11px]">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-bold text-[var(--muted-foreground)] uppercase">Escala:</span>
+            <select id="scaleModeSelect" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono">
+              <option value="major" selected>Mayor</option>
+              <option value="minor">Menor</option>
+            </select>
+            <select id="scaleOctSelect" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono">
+              <option value="1">Oct 1</option>
+              <option value="2">Oct 2</option>
+              <option value="3">Oct 3</option>
+              <option value="4" selected>Oct 4</option>
+              <option value="5">Oct 5</option>
+            </select>
+            <div class="flex items-center gap-1">
+              <button type="button" data-scale="C" class="scale-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-bold hover:border-[var(--primary)]">C</button>
+              <button type="button" data-scale="D" class="scale-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-bold hover:border-[var(--primary)]">D</button>
+              <button type="button" data-scale="E" class="scale-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-bold hover:border-[var(--primary)]">E</button>
+              <button type="button" data-scale="F" class="scale-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-bold hover:border-[var(--primary)]">F</button>
+              <button type="button" data-scale="G" class="scale-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-bold hover:border-[var(--primary)]">G</button>
+              <button type="button" data-scale="A" class="scale-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-bold hover:border-[var(--primary)]">A</button>
+              <button type="button" data-scale="B" class="scale-btn px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-mono font-bold hover:border-[var(--primary)]">B</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="selCountBadge" class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono font-bold">0 sel</span>
+            <button id="actCopyBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-semibold" title="Copiar notas seleccionadas (Ctrl+C)">Copiar</button>
+            <button id="actPasteBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-semibold" title="Pegar al final o en el compás siguiente (Ctrl+V)">Pegar +4</button>
+            <button id="actUpBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-semibold" title="Subir 1 semitono">↑ +1</button>
+            <button id="actDownBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] font-semibold" title="Bajar 1 semitono">↓ −1</button>
+            <button id="actDelBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--error)] text-[var(--error)] font-semibold" title="Borrar selección (Supr)">Borrar</button>
+            <button id="actClearSelBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] font-semibold" title="Deseleccionar (Esc)">Deselec</button>
+          </div>
+        </div>
+
+        <div id="seqScrollWrap" class="overflow-auto rounded border border-[var(--border)] bg-[var(--background)]" style="max-height: 440px;">
+          <div id="seqGrid" class="p-1"></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--muted-foreground)]">
+          <span>Rango completo: C1 (MIDI 24) a C6 (MIDI 84) · 61 teclas</span>
+          <span>Barras horizontales y verticales cada 4</span>
+        </div>
+      </section>
+
+      <!-- Puertos Web MIDI API (IN/OUT) -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Puertos MIDI</span>
+            <button id="midiScanBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold">
+              Detectar MIDI
+            </button>
+            <select id="midiInSelect" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono">
+              <option value="">Entrada MIDI: (sin conectar)</option>
+            </select>
+            <select id="midiOutSelect" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono">
+              <option value="">Salida MIDI: (sin conectar)</option>
+            </select>
+          </div>
+          <span id="midiStatusBadge" class="font-mono text-[var(--muted-foreground)]">CH 1–4 FX · CH 5 MIDI · CH 6 Piano</span>
+        </div>
+        <div id="midiLogLine" class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] font-mono text-[var(--muted-foreground)]">
+          Monitor MIDI listo. Conecta un teclado/controlador USB o usa el secuenciador arriba.
+        </div>
+      </section>
+    </div>
+
+    <!-- Lateral derecho: Efectos Sincronizados con perillas -->
+    <aside class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+        <span class="font-bold uppercase tracking-wider">Efectos Sincronizados</span>
+        <div class="flex items-center gap-1">
+          <button id="toggleEditFxBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold">Editar</button>
+          <button id="resetFxBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hidden">Reset</button>
+        </div>
+      </div>
+
+      <div id="addFxBar" class="hidden space-y-1.5 p-2 rounded border border-[var(--border)] bg-[var(--background)]">
+        <select id="fxCatalogSelect" class="w-full px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono">
+          <option value="">Elegir efecto del catálogo…</option>
+        </select>
+        <div class="flex items-center gap-1.5">
+          <input id="customFxInput" type="text" maxlength="24" placeholder="O nombre personalizado…" class="flex-1 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono" />
+          <button id="addFxBtn" type="button" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">+ FX</button>
+        </div>
+      </div>
+
+      <div id="fxSideList" class="space-y-2"></div>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      // ======= AUDIO ENGINE CON FX EN VIVO =======
+      let audioCtx = null;
+      let masterGain = null;
+      let driveNode = null;
+      let filterNode = null;
+      let delayNode = null;
+      let delayFeedback = null;
+      let delayWet = null;
+      let reverbNode = null;
+      let reverbWet = null;
+
+      function makeDistortionCurve(amount) {
+        const k = Math.max(0, amount) * 1.4;
+        const n = 256;
+        const curve = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const x = (i * 2) / n - 1;
+          curve[i] = k === 0 ? x : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+        }
+        return curve;
+      }
+
+      function makeReverbImpulse(ctx, seconds = 2.0, decay = 2.4) {
+        const len = Math.floor(ctx.sampleRate * seconds);
+        const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = buf.getChannelData(ch);
+          for (let i = 0; i < len; i++) {
+            d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+          }
+        }
+        return buf;
+      }
+
+      function ensureAudio() {
+        if (audioCtx) {
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          return;
+        }
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = (Number(document.getElementById('volSlider').value) / 100) * 0.45;
+        driveNode = audioCtx.createWaveShaper();
+        driveNode.curve = makeDistortionCurve(0);
+        filterNode = audioCtx.createBiquadFilter();
+        filterNode.type = 'lowpass';
+        filterNode.frequency.value = 12000;
+        delayNode = audioCtx.createDelay(1.5);
+        delayNode.delayTime.value = 0.24;
+        delayFeedback = audioCtx.createGain();
+        delayFeedback.gain.value = 0.38;
+        delayWet = audioCtx.createGain();
+        delayWet.gain.value = 0;
+        reverbNode = audioCtx.createConvolver();
+        reverbNode.buffer = makeReverbImpulse(audioCtx);
+        reverbWet = audioCtx.createGain();
+        reverbWet.gain.value = 0;
+
+        // Cadena de EQ acústica maestra + compresor para armonizar y quitar brillo metálico
+        const eqSubCut = audioCtx.createBiquadFilter();
+        eqSubCut.type = 'highpass'; eqSubCut.frequency.value = 32; eqSubCut.Q.value = 0.7;
+        const eqWarm = audioCtx.createBiquadFilter();
+        eqWarm.type = 'lowshelf'; eqWarm.frequency.value = 110; eqWarm.gain.value = 2.2;
+        const eqTame = audioCtx.createBiquadFilter();
+        eqTame.type = 'peaking'; eqTame.frequency.value = 3200; eqTame.Q.value = 1.2; eqTame.gain.value = -2.8;
+        const eqAir = audioCtx.createBiquadFilter();
+        eqAir.type = 'highshelf'; eqAir.frequency.value = 7200; eqAir.gain.value = -3.2;
+        const glueComp = audioCtx.createDynamicsCompressor();
+        glueComp.threshold.value = -16;
+        glueComp.knee.value = 18;
+        glueComp.ratio.value = 3.2;
+        glueComp.attack.value = 0.012;
+        glueComp.release.value = 0.16;
+
+        driveNode.connect(filterNode);
+        filterNode.connect(eqSubCut);
+        eqSubCut.connect(eqWarm);
+        eqWarm.connect(eqTame);
+        eqTame.connect(eqAir);
+        eqAir.connect(glueComp);
+        glueComp.connect(masterGain);
+
+        filterNode.connect(delayNode);
+        delayNode.connect(delayFeedback);
+        delayFeedback.connect(delayNode);
+        delayNode.connect(delayWet);
+        delayWet.connect(glueComp);
+        filterNode.connect(reverbNode);
+        reverbNode.connect(reverbWet);
+        reverbWet.connect(glueComp);
+        masterGain.connect(audioCtx.destination);
+        syncAudioFxChain();
+      }
+
+      const INSTRUMENTS = {
+        marimba: { name: 'Marimba',       color: '#f59e0b', attack: 0.002, peak: 0.56, decay: 0.36, release: 0.18, oscs: [{ t: 'sine', m: 1, g: 0.82 }, { t: 'sine', m: 3.98, g: 0.28 }, { t: 'triangle', m: 2, g: 0.12 }, { t: 'sine', m: 9.8, g: 0.07 }] },
+        piano:   { name: 'Piano Clásico', color: '#e2e8f0', attack: 0.01,  peak: 0.42, decay: 0.85, release: 0.25, oscs: [{ t: 'triangle', m: 1, g: 0.7 }, { t: 'sine', m: 2, g: 0.25 }, { t: 'sine', m: 3, g: 0.08 }] },
+        epiano:  { name: 'Piano EP',      color: '#cbd5e1', attack: 0.008, peak: 0.40, decay: 0.65, release: 0.30, oscs: [{ t: 'sine', m: 1, g: 0.75 }, { t: 'triangle', m: 2, g: 0.22 }, { t: 'sine', m: 4, g: 0.08 }] },
+        pad:     { name: 'Synth Pad',     color: '#8b5cf6', attack: 0.20,  peak: 0.32, decay: 0.40, release: 0.55, oscs: [{ t: 'sawtooth', m: 1, g: 0.28, d: -7 }, { t: 'triangle', m: 1, g: 0.5, d: 7 }, { t: 'sine', m: 0.5, g: 0.25 }] },
+        lead:    { name: 'Lead Saw',      color: '#ec4899', attack: 0.015, peak: 0.34, decay: 0.22, release: 0.18, oscs: [{ t: 'sawtooth', m: 1, g: 0.5, d: -8 }, { t: 'sawtooth', m: 1, g: 0.5, d: 8 }] },
+        pluck:   { name: 'Pluck EDM',     color: '#06b6d4', attack: 0.004, peak: 0.44, decay: 0.22, release: 0.14, oscs: [{ t: 'sawtooth', m: 1, g: 0.65 }, { t: 'triangle', m: 2, g: 0.35 }] },
+        sub:     { name: 'Sub Bass',      color: '#3b82f6', attack: 0.015, peak: 0.54, decay: 0.24, release: 0.18, oscs: [{ t: 'sine', m: 0.5, g: 0.85 }, { t: 'triangle', m: 1, g: 0.25 }] },
+        acid:    { name: 'Acid 303',      color: '#84cc16', attack: 0.006, peak: 0.42, decay: 0.26, release: 0.14, oscs: [{ t: 'sawtooth', m: 1, g: 0.9 }] },
+        organ:   { name: 'Órgano',        color: '#a855f7', attack: 0.012, peak: 0.34, decay: 0.15, release: 0.10, oscs: [{ t: 'sine', m: 1, g: 0.5 }, { t: 'sine', m: 2, g: 0.3 }, { t: 'sine', m: 3, g: 0.18 }] },
+        bell:    { name: 'Campana',       color: '#38bdf8', attack: 0.003, peak: 0.38, decay: 0.85, release: 0.45, oscs: [{ t: 'sine', m: 1, g: 0.6 }, { t: 'sine', m: 2.76, g: 0.28 }, { t: 'sine', m: 5.4, g: 0.12 }] },
+        strings: { name: 'Strings',       color: '#c084fc', attack: 0.20,  peak: 0.30, decay: 0.30, release: 0.45, oscs: [{ t: 'sawtooth', m: 1, g: 0.32, d: -10 }, { t: 'sawtooth', m: 1, g: 0.32, d: 10 }, { t: 'triangle', m: 2, g: 0.22 }] },
+        brass:   { name: 'Brass',         color: '#f97316', attack: 0.05,  peak: 0.38, decay: 0.20, release: 0.18, oscs: [{ t: 'sawtooth', m: 1, g: 0.45, d: -6 }, { t: 'sawtooth', m: 1, g: 0.45, d: 6 }, { t: 'square', m: 0.5, g: 0.2 }] },
+        sax:     { name: 'Saxofón',       color: '#fbbf24', attack: 0.055, peak: 0.40, decay: 0.22, release: 0.18, oscs: [{ t: 'sawtooth', m: 1, g: 0.55, d: -3 }, { t: 'square', m: 1, g: 0.22, d: 3 }, { t: 'sine', m: 2, g: 0.18 }] },
+        trumpet: { name: 'Trompeta',      color: '#eab308', attack: 0.04,  peak: 0.40, decay: 0.18, release: 0.14, oscs: [{ t: 'sawtooth', m: 1, g: 0.65 }, { t: 'square', m: 2, g: 0.18 }] },
+        flute:   { name: 'Flauta',        color: '#2dd4bf', attack: 0.07,  peak: 0.38, decay: 0.20, release: 0.22, oscs: [{ t: 'sine', m: 1, g: 0.78 }, { t: 'triangle', m: 2, g: 0.16 }, { t: 'sine', m: 3, g: 0.06 }] },
+        violin:  { name: 'Violín',        color: '#fb7185', attack: 0.14,  peak: 0.34, decay: 0.24, release: 0.28, oscs: [{ t: 'sawtooth', m: 1, g: 0.42, d: -6 }, { t: 'sawtooth', m: 1, g: 0.42, d: 6 }, { t: 'sine', m: 2, g: 0.16 }] },
+        cello:   { name: 'Violonchelo',   color: '#dc2626', attack: 0.16,  peak: 0.40, decay: 0.26, release: 0.34, oscs: [{ t: 'sawtooth', m: 0.5, g: 0.52, d: -5 }, { t: 'triangle', m: 0.5, g: 0.38, d: 5 }, { t: 'sawtooth', m: 1, g: 0.18 }] },
+        acoustic:{ name: 'Guitarra Acúst',color: '#d97706', attack: 0.004, peak: 0.44, decay: 0.55, release: 0.24, oscs: [{ t: 'triangle', m: 1, g: 0.65 }, { t: 'sawtooth', m: 1, g: 0.22 }, { t: 'sine', m: 2, g: 0.18 }] },
+        eguitar: { name: 'Guitarra Eléc', color: '#ef4444', attack: 0.006, peak: 0.36, decay: 0.45, release: 0.22, oscs: [{ t: 'sawtooth', m: 1, g: 0.52, d: -4 }, { t: 'square', m: 1, g: 0.34, d: 4 }] },
+        harp:    { name: 'Arpa',          color: '#67e8f9', attack: 0.004, peak: 0.40, decay: 0.85, release: 0.38, oscs: [{ t: 'triangle', m: 1, g: 0.72 }, { t: 'sine', m: 2, g: 0.22 }, { t: 'sine', m: 3, g: 0.09 }] },
+        accord:  { name: 'Acordeón',      color: '#10b981', attack: 0.04,  peak: 0.32, decay: 0.16, release: 0.12, oscs: [{ t: 'sawtooth', m: 1, g: 0.34, d: -11 }, { t: 'sawtooth', m: 1, g: 0.34, d: 11 }, { t: 'square', m: 1, g: 0.16 }] },
+        xylo:    { name: 'Xilófono',      color: '#facc15', attack: 0.002, peak: 0.46, decay: 0.18, release: 0.10, oscs: [{ t: 'sine', m: 1, g: 0.72 }, { t: 'sine', m: 3.0, g: 0.30 }, { t: 'sine', m: 6.0, g: 0.14 }] },
+        kalimba: { name: 'Kalimba',       color: '#14b8a6', attack: 0.002, peak: 0.46, decay: 0.58, release: 0.28, oscs: [{ t: 'sine', m: 1, g: 0.78 }, { t: 'sine', m: 2.95, g: 0.20 }, { t: 'triangle', m: 5.9, g: 0.06 }] },
+        chip:    { name: 'Chiptune',      color: '#22c55e', attack: 0.004, peak: 0.30, decay: 0.12, release: 0.08, oscs: [{ t: 'square', m: 1, g: 0.65 }, { t: 'square', m: 2, g: 0.18 }] }
+      };
+
+      const activeInstIds = new Set(['marimba']);
+
+      function renderMultiInstBox() {
+        const box = document.getElementById('multiInstBox');
+        if (!box) return;
+        box.innerHTML = '';
+        Object.entries(INSTRUMENTS).forEach(([id, preset]) => {
+          const on = activeInstIds.has(id);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'px-1.5 py-1 rounded border text-[11px] font-semibold truncate text-center transition-colors flex items-center justify-center gap-1';
+          btn.title = on ? `${preset.name} (ON — clic para quitar)` : `Clic para sumar ${preset.name}`;
+          const dot = document.createElement('span');
+          dot.style.cssText = `width:8px;height:8px;border-radius:9999px;flex-shrink:0;background:${on ? '#020617' : preset.color};`;
+          const txt = document.createElement('span');
+          txt.className = 'truncate';
+          txt.textContent = preset.name;
+          btn.appendChild(dot);
+          btn.appendChild(txt);
+          if (on) {
+            btn.style.background = preset.color;
+            btn.style.color = '#020617';
+            btn.style.borderColor = preset.color;
+          } else {
+            btn.style.background = 'var(--card)';
+            btn.style.color = 'var(--foreground)';
+            btn.style.borderColor = preset.color;
+          }
+          btn.onclick = () => {
+            const combineOn = Boolean(document.getElementById('combineInstChk')?.checked);
+            if (!combineOn) {
+              // Modo individual: solo 1 instrumento a la vez
+              activeInstIds.clear();
+              activeInstIds.add(id);
+            } else {
+              // Modo combinar: agregar/quitar varios instrumentos en capa
+              if (activeInstIds.has(id)) {
+                if (activeInstIds.size > 1) activeInstIds.delete(id);
+              } else {
+                activeInstIds.add(id);
+              }
+            }
+            renderMultiInstBox();
+          };
+          box.appendChild(btn);
+        });
+        const names = Array.from(activeInstIds).map((id) => INSTRUMENTS[id]?.name || id);
+        const countEl = document.getElementById('activeInstCount');
+        if (countEl) {
+          countEl.textContent = `${names.length} activo${names.length === 1 ? '' : 's'} (${names.slice(0, 3).join(' + ')}${names.length > 3 ? '…' : ''})`;
+        }
+      }
+
+      document.getElementById('combineInstChk').addEventListener('change', (e) => {
+        if (!e.target.checked && activeInstIds.size > 1) {
+          const first = activeInstIds.values().next().value;
+          activeInstIds.clear();
+          activeInstIds.add(first);
+          renderMultiInstBox();
+        }
+      });
+
+      document.getElementById('clearInstSelBtn').onclick = () => {
+        activeInstIds.clear();
+        activeInstIds.add('marimba');
+        renderMultiInstBox();
+      };
+      renderMultiInstBox();
+
+      function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+      function playSingleInst(midi, durSec, velocity, instId) {
+        const now = audioCtx.currentTime;
+        const preset = INSTRUMENTS[instId] || INSTRUMENTS.marimba;
+        const env = audioCtx.createGain();
+        const peak = Math.max(0.05, preset.peak * velocity);
+        const atk = Math.min(preset.attack, durSec * 0.45);
+        const dec = Math.min(preset.decay, Math.max(0.04, durSec * 0.4));
+        const isPerc = ['marimba', 'xylo', 'kalimba', 'bell', 'harp', 'pluck', 'acoustic'].includes(instId);
+        const susRatio = isPerc ? 0.22 : 0.72;
+        const susLvl = Math.max(0.002, peak * susRatio);
+        const holdEnd = now + Math.max(atk + dec + 0.02, durSec);
+        const rel = Math.max(0.08, preset.release);
+
+        // Envolvente ADSR real: ataque -> decay -> meseta de sostenido estable -> release suave
+        env.gain.setValueAtTime(0.0008, now);
+        env.gain.linearRampToValueAtTime(peak, now + atk);
+        env.gain.exponentialRampToValueAtTime(susLvl, now + atk + dec);
+        env.gain.setValueAtTime(susLvl, holdEnd);
+        env.gain.exponentialRampToValueAtTime(0.0008, holdEnd + rel);
+
+        // Filtro cálido individual para armonizar cada nota
+        const vLp = audioCtx.createBiquadFilter();
+        vLp.type = 'lowpass';
+        vLp.Q.value = 0.7;
+        vLp.frequency.setValueAtTime(isPerc ? 4200 : 3200, now);
+        vLp.connect(env);
+        env.connect(driveNode);
+
+        const f = midiToFreq(midi);
+        preset.oscs.forEach((cfg) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = cfg.t;
+          osc.frequency.setValueAtTime(f * cfg.m, now);
+          const human = (Math.random() - 0.5) * 3;
+          osc.detune.setValueAtTime((cfg.d || 0) + human, now);
+          g.gain.value = cfg.g;
+          osc.connect(g);
+          g.connect(vLp);
+          osc.start(now);
+          osc.stop(holdEnd + rel + 0.04);
+        });
+      }
+
+      function playMidiNote(midi, durSec = 0.22, velocity = 0.9, forcedInst = null) {
+        ensureAudio();
+        const list = forcedInst
+          ? (Array.isArray(forcedInst) ? forcedInst : [forcedInst])
+          : Array.from(activeInstIds);
+        const scale = list.length > 1 ? 1 / Math.sqrt(list.length) : 1;
+        list.forEach((instId) => playSingleInst(midi, durSec, velocity * scale, instId));
+        sendMidiOut(midi, velocity, durSec);
+      }
+
+      // ======= WEB MIDI API =======
+      let midiAccess = null;
+      let midiOutPort = null;
+
+      function sendMidiOut(midi, velocity = 0.9, durSec = 0.2) {
+        if (!midiOutPort) return;
+        const velByte = Math.max(1, Math.min(127, Math.round(velocity * 127)));
+        try {
+          midiOutPort.send([0x94, midi & 0x7f, velByte]); // CH 5 Note ON
+          setTimeout(() => {
+            try { midiOutPort.send([0x84, midi & 0x7f, 0]); } catch (_) {}
+          }, Math.max(80, Math.round(durSec * 1000)));
+        } catch (_) {}
+      }
+
+      async function detectMidiDevices() {
+        const log = document.getElementById('midiLogLine');
+        if (!navigator.requestMIDIAccess) {
+          log.textContent = 'Web MIDI API no está disponible en este navegador. Usa el secuenciador integrado.';
+          return;
+        }
+        try {
+          midiAccess = await navigator.requestMIDIAccess();
+          const inSel = document.getElementById('midiInSelect');
+          const outSel = document.getElementById('midiOutSelect');
+          inSel.innerHTML = '<option value="">Entrada MIDI: (sin conectar)</option>';
+          outSel.innerHTML = '<option value="">Salida MIDI: (sin conectar)</option>';
+          midiAccess.inputs.forEach((inp) => {
+            const opt = document.createElement('option');
+            opt.value = inp.id;
+            opt.textContent = inp.name || inp.id;
+            inSel.appendChild(opt);
+            inp.onmidimessage = (ev) => {
+              const [st, d1, d2] = ev.data;
+              const cmd = st & 0xf0;
+              const ch = (st & 0x0f) + 1;
+              if (cmd === 0x90 && d2 > 0) {
+                playMidiNote(d1, 0.28, d2 / 127);
+                log.textContent = `MIDI IN CH ${ch} · Note ON ${d1} (vel ${d2})`;
+              } else if (cmd === 0xb0) {
+                log.textContent = `MIDI IN CH ${ch} · CC ${d1} = ${d2}`;
+              }
+            };
+          });
+          midiAccess.outputs.forEach((out) => {
+            const opt = document.createElement('option');
+            opt.value = out.id;
+            opt.textContent = out.name || out.id;
+            outSel.appendChild(opt);
+          });
+          outSel.onchange = () => {
+            midiOutPort = midiAccess.outputs.get(outSel.value) || null;
+            log.textContent = midiOutPort ? `Salida MIDI activa: ${midiOutPort.name}` : 'Salida MIDI desconectada.';
+          };
+          log.textContent = `MIDI listo: ${midiAccess.inputs.size} entrada(s), ${midiAccess.outputs.size} salida(s).`;
+        } catch (_) {
+          log.textContent = 'Permiso MIDI denegado o sin dispositivos conectados.';
+        }
+      }
+
+      // ======= SECUENCIADOR COMPLETO C1–C6 (61 NOTAS) x EXTENSIBLE =======
+      const noteNamesChrom = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const MIDI_MIN = 24; // C1
+      const MIDI_MAX = 84; // C6
+      const TOTAL_ROWS = MIDI_MAX - MIDI_MIN + 1; // 61
+      const MAX_STEPS = 512;
+      let totalSteps = 32;
+      let isPlaying = false;
+      let currentStep = 0;
+      let prevPlayheadStep = -1;
+      let stepTimer = null;
+
+      // pattern[row][col] donde row 0 = C6 (MIDI 84), row 60 = C1 (MIDI 24)
+      const pattern = Array.from({ length: TOTAL_ROWS }, () => Array(totalSteps).fill(false));
+
+      function rowToMidi(r) { return MIDI_MAX - r; }
+      function midiToRow(m) { return MIDI_MAX - m; }
+      function midiLabel(m) { return `${noteNamesChrom[m % 12]}${Math.floor(m / 12) - 1}`; }
+
+      function resizeSteps(newSteps) {
+        const clamped = Math.max(16, Math.min(MAX_STEPS, newSteps));
+        if (clamped === totalSteps) return;
+        for (let r = 0; r < TOTAL_ROWS; r++) {
+          if (clamped > totalSteps) {
+            for (let c = totalSteps; c < clamped; c++) pattern[r].push(false);
+          } else {
+            pattern[r].length = clamped;
+          }
+        }
+        totalSteps = clamped;
+        if (currentStep >= totalSteps) currentStep = 0;
+        document.getElementById('seqTitleLbl').textContent = `Piano Roll C1–C6 · ${totalSteps} pasos`;
+        renderSeq();
+      }
+
+      function loadPreset(kind) {
+        for (let r = 0; r < TOTAL_ROWS; r++) pattern[r].fill(false);
+        if (kind === 'marimba') {
+          const seq = [[60, 0], [64, 2], [67, 4], [72, 6], [67, 8], [64, 10], [60, 12], [67, 14]];
+          for (let bar = 0; bar < totalSteps; bar += 16) {
+            seq.forEach(([m, c]) => { if (bar + c < totalSteps) pattern[midiToRow(m)][bar + c] = true; });
+          }
+        } else if (kind === 'arp') {
+          const notes = [60, 63, 67, 70, 72, 70, 67, 63];
+          for (let c = 0; c < totalSteps; c += 2) {
+            pattern[midiToRow(notes[(c / 2) % notes.length])][c] = true;
+          }
+        } else if (kind === 'bass') {
+          const seq = [[36, 0], [36, 3], [36, 6], [39, 8], [39, 11], [43, 14]];
+          for (let bar = 0; bar < totalSteps; bar += 16) {
+            seq.forEach(([m, c]) => { if (bar + c < totalSteps) pattern[midiToRow(m)][bar + c] = true; });
+          }
+        }
+        renderSeq();
+      }
+
+      const selectedKeys = new Set(); // "r:c"
+      let clipboardNotes = []; // [{ dr, dc }]
+      let isSelectingBox = false;
+      let selStart = null;
+      let isPainting = false;
+      let paintValue = true;
+
+      function updateSelectionUI() {
+        document.getElementById('selCountBadge').textContent = `${selectedKeys.size} sel`;
+        document.querySelectorAll('#seqGrid .seq-cell.is-selected').forEach((el) => el.classList.remove('is-selected'));
+        selectedKeys.forEach((key) => {
+          const [r, c] = key.split(':');
+          const el = document.querySelector(`#seqGrid .seq-cell[data-r="${r}"][data-c="${c}"]`);
+          if (el) el.classList.add('is-selected');
+        });
+      }
+
+      function applyBoxSelection(r1, c1, r2, c2) {
+        const rMin = Math.min(r1, r2), rMax = Math.max(r1, r2);
+        const cMin = Math.min(c1, c2), cMax = Math.max(c1, c2);
+        selectedKeys.clear();
+        for (let r = rMin; r <= rMax; r++) {
+          for (let c = cMin; c <= cMax; c++) {
+            selectedKeys.add(`${r}:${c}`);
+          }
+        }
+        updateSelectionUI();
+      }
+
+      function copySelection() {
+        const active = [];
+        selectedKeys.forEach((k) => {
+          const [r, c] = k.split(':').map(Number);
+          if (pattern[r]?.[c]) active.push({ r, c });
+        });
+        if (!active.length) {
+          document.getElementById('midiLogLine').textContent = 'No hay notas activas dentro de la selección para copiar.';
+          return;
+        }
+        const minR = Math.min(...active.map((n) => n.r));
+        const minC = Math.min(...active.map((n) => n.c));
+        clipboardNotes = active.map((n) => ({ dr: n.r - minR, dc: n.c - minC, val: pattern[n.r][n.c] }));
+        document.getElementById('midiLogLine').textContent = `Copiadas ${clipboardNotes.length} nota(s). Pulsa "Pegar +4" o Ctrl+V.`;
+      }
+
+      function pasteSelection() {
+        if (!clipboardNotes.length) return;
+        let baseR = midiToRow(60);
+        let baseC = 0;
+        if (selectedKeys.size > 0) {
+          const coords = Array.from(selectedKeys).map((k) => k.split(':').map(Number));
+          baseR = Math.min(...coords.map((x) => x[0]));
+          baseC = Math.min(...coords.map((x) => x[1])) + 4;
+        }
+        const maxNeeded = baseC + Math.max(...clipboardNotes.map((n) => n.dc)) + 1;
+        if (maxNeeded > totalSteps) resizeSteps(Math.min(MAX_STEPS, Math.ceil(maxNeeded / 16) * 16));
+        selectedKeys.clear();
+        clipboardNotes.forEach(({ dr, dc, val }) => {
+          const nr = baseR + dr;
+          const nc = baseC + dc;
+          if (nr >= 0 && nr < TOTAL_ROWS && nc >= 0 && nc < totalSteps) {
+            pattern[nr][nc] = Array.isArray(val) ? val.slice() : val;
+            selectedKeys.add(`${nr}:${nc}`);
+          }
+        });
+        renderSeq();
+        updateSelectionUI();
+        document.getElementById('midiLogLine').textContent = `Pegadas ${clipboardNotes.length} nota(s) (+4 pasos).`;
+      }
+
+      function deleteSelection() {
+        if (!selectedKeys.size) return;
+        selectedKeys.forEach((k) => {
+          const [r, c] = k.split(':').map(Number);
+          if (pattern[r]) pattern[r][c] = false;
+        });
+        renderSeq();
+        updateSelectionUI();
+      }
+
+      function transposeSelection(deltaSemitones) {
+        if (!selectedKeys.size) return;
+        const moving = [];
+        selectedKeys.forEach((k) => {
+          const [r, c] = k.split(':').map(Number);
+          if (pattern[r]?.[c]) {
+            moving.push({ r, c, val: pattern[r][c] });
+            pattern[r][c] = false;
+          }
+        });
+        const nextSel = new Set();
+        moving.forEach(({ r, c, val }) => {
+          const nr = r - deltaSemitones; // row 0 es C6 (agudo), subir = restar fila
+          if (nr >= 0 && nr < TOTAL_ROWS) {
+            pattern[nr][c] = val;
+            nextSel.add(`${nr}:${c}`);
+          }
+        });
+        selectedKeys.clear();
+        nextSel.forEach((k) => selectedKeys.add(k));
+        renderSeq();
+        updateSelectionUI();
+      }
+
+      window.addEventListener('pointerup', () => {
+        isSelectingBox = false;
+        isPainting = false;
+        isLongNoteDragging = false;
+        longNoteState = null;
+      });
+
+      let isLongNoteDragging = false;
+      let longNoteState = null; // { r, startC, endC, insts }
+
+      function cellStyleForValue(cell, val, r, c) {
+        if (!val) {
+          cell.classList.remove('is-on');
+          cell.style.background = '';
+          cell.style.borderColor = '';
+          cell.style.borderRadius = '';
+          cell.style.opacity = '';
+          cell.title = '';
+          return;
+        }
+        cell.classList.add('is-on');
+        const isCont = Boolean(val && typeof val === 'object' && !Array.isArray(val) && val.contOf !== undefined);
+        const rootVal = isCont && typeof r === 'number' ? pattern[r]?.[val.contOf] : val;
+        const insts = Array.isArray(val)
+          ? val
+          : (rootVal && Array.isArray(rootVal.insts)
+            ? rootVal.insts
+            : (Array.isArray(rootVal) ? rootVal : ['marimba']));
+        const colors = insts.map((id) => (INSTRUMENTS[id] && INSTRUMENTS[id].color) || '#f59e0b');
+        cell.style.background = colors.length === 1
+          ? colors[0]
+          : `linear-gradient(135deg, ${colors.join(', ')})`;
+        cell.style.borderColor = colors[0];
+        if (val && typeof val === 'object' && !Array.isArray(val) && val.span > 1) {
+          cell.style.borderTopRightRadius = '0';
+          cell.style.borderBottomRightRadius = '0';
+          cell.style.borderRight = 'none';
+          cell.title = `${insts.map((id) => INSTRUMENTS[id]?.name || id).join(' + ')} (${val.span} pasos)`;
+        } else if (isCont) {
+          cell.style.borderTopLeftRadius = '0';
+          cell.style.borderBottomLeftRadius = '0';
+          cell.style.borderLeft = 'none';
+          cell.style.opacity = '0.92';
+          const isEnd = c !== undefined && (!pattern[r]?.[c + 1] || pattern[r][c + 1].contOf !== val.contOf);
+          if (!isEnd) {
+            cell.style.borderTopRightRadius = '0';
+            cell.style.borderBottomRightRadius = '0';
+            cell.style.borderRight = 'none';
+          }
+          cell.title = 'Continuación de nota larga';
+        } else {
+          cell.style.borderRadius = '';
+          cell.style.opacity = '';
+          cell.title = insts.map((id) => (INSTRUMENTS[id] && INSTRUMENTS[id].name) || id).join(' + ');
+        }
+      }
+
+      function clearNoteAt(r, c) {
+        const val = pattern[r]?.[c];
+        if (!val) return;
+        const startC = (val && typeof val === 'object' && !Array.isArray(val) && val.contOf !== undefined) ? val.contOf : c;
+        const root = pattern[r]?.[startC];
+        const span = (root && typeof root === 'object' && !Array.isArray(root) && root.span) ? root.span : 1;
+        for (let k = startC; k < Math.min(totalSteps, startC + span); k++) {
+          pattern[r][k] = false;
+        }
+      }
+
+      function applyLongNoteSpan(r, startC, endC, insts) {
+        const cMin = Math.min(startC, endC);
+        const cMax = Math.max(startC, endC);
+        const span = cMax - cMin + 1;
+        for (let k = cMin; k <= cMax; k++) {
+          clearNoteAt(r, k);
+        }
+        pattern[r][cMin] = { insts: insts.slice(), span };
+        for (let k = cMin + 1; k <= cMax; k++) {
+          pattern[r][k] = { contOf: cMin };
+        }
+        for (let k = cMin; k <= cMax; k++) {
+          const el = document.querySelector(`#seqGrid .seq-cell[data-r="${r}"][data-c="${k}"]`);
+          if (el) cellStyleForValue(el, pattern[r][k], r, k);
+        }
+      }
+
+      function paintCellVal() {
+        return Array.from(activeInstIds);
+      }
+
+      let showSharps = false; // false = C1, D, E, F, G, A, B, C2... | true = incluye #
+
+      function renderSeq() {
+        const grid = document.getElementById('seqGrid');
+        grid.innerHTML = '';
+        const colW = 36;
+        const gridCols = `58px repeat(${totalSteps}, ${colW}px)`;
+        grid.style.width = `${58 + totalSteps * (colW + 3)}px`;
+
+        // Regla superior de compases cada 4 pasos
+        const ruler = document.createElement('div');
+        ruler.className = 'grid items-center mb-1 sticky top-0 z-20 bg-[var(--background)] border-b-2 border-[var(--border)] pb-1';
+        ruler.style.gridTemplateColumns = gridCols;
+        ruler.style.gap = '3px';
+        const corner = document.createElement('span');
+        corner.className = 'sticky left-0 z-30 bg-[var(--background)] font-mono text-[11px] font-bold text-[var(--muted-foreground)] text-right pr-1.5';
+        corner.textContent = 'NOTA';
+        ruler.appendChild(corner);
+        for (let c = 0; c < totalSteps; c++) {
+          const tick = document.createElement('span');
+          tick.className = `font-mono text-[11px] text-center ${c % 4 === 0 ? 'font-bold text-[var(--foreground)] border-l-2 border-[var(--primary)]' : 'text-[var(--muted-foreground)] opacity-65'}`;
+          tick.textContent = c % 4 === 0 ? String(c + 1) : '·';
+          ruler.appendChild(tick);
+        }
+        grid.appendChild(ruler);
+
+        let visIdx = 0;
+        for (let r = 0; r < TOTAL_ROWS; r++) {
+          const midi = rowToMidi(r);
+          const lblText = midiLabel(midi);
+          const isBlack = lblText.includes('#');
+          if (!showSharps && isBlack) continue;
+          const isC = midi % 12 === 0;
+          const isHBar = (visIdx + 1) % 4 === 0; // barra horizontal cada 4 filas visibles
+          visIdx++;
+
+          const row = document.createElement('div');
+          row.className = 'grid items-center';
+          row.style.gridTemplateColumns = gridCols;
+          row.style.gap = '3px';
+          if (isC) {
+            row.style.borderBottom = '3px solid var(--primary)';
+            row.style.paddingBottom = '3px';
+            row.style.marginBottom = '3px';
+          } else if (isHBar) {
+            row.style.borderBottom = '2px solid #64748b';
+            row.style.paddingBottom = '3px';
+            row.style.marginBottom = '3px';
+          } else {
+            row.style.marginBottom = '2px';
+          }
+
+          const lbl = document.createElement('span');
+          lbl.className = `sticky left-0 z-10 font-mono text-[11px] text-right pr-2 leading-7 rounded-l ${isC ? 'font-black text-[var(--primary)] bg-[var(--card)]' : (isBlack ? 'text-slate-400 bg-slate-900' : 'font-semibold text-slate-100 bg-slate-800')}`;
+          lbl.textContent = (!showSharps && !isC) ? noteNamesChrom[midi % 12] : lblText;
+          row.appendChild(lbl);
+
+          for (let c = 0; c < totalSteps; c++) {
+            const barEven = Math.floor(c / 4) % 2 === 0;
+            const cell = document.createElement('button');
+            cell.type = 'button';
+            cell.dataset.r = String(r);
+            cell.dataset.c = String(c);
+            cell.className = `seq-cell ${barEven ? 'is-bar-even' : 'is-bar-odd'} ${isBlack ? 'is-sharp' : ''} ${selectedKeys.has(`${r}:${c}`) ? 'is-selected' : ''}`;
+            cell.style.height = '28px';
+            if (c % 4 === 0) {
+              cell.style.borderLeft = '2px solid #94a3b8';
+            }
+            cellStyleForValue(cell, pattern[r][c], r, c);
+            cell.addEventListener('pointerdown', (e) => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              if (e.shiftKey) {
+                isSelectingBox = true;
+                selStart = { r, c };
+                applyBoxSelection(r, c, r, c);
+                return;
+              }
+              if (e.ctrlKey || e.metaKey) {
+                // Ctrl + clic izquierdo + arrastre = UNA sola nota larga sostenida
+                isLongNoteDragging = true;
+                const insts = paintCellVal();
+                longNoteState = { r, startC: c, endC: c, insts };
+                applyLongNoteSpan(r, c, c, insts);
+                playMidiNote(midi, 0.35, 0.85, insts);
+                document.getElementById('midiLogLine').textContent = `Nota larga ${midiLabel(midi)}: arrastra horizontalmente para alargarla.`;
+                return;
+              }
+              isPainting = true;
+              const hadVal = Boolean(pattern[r][c]);
+              paintValue = !hadVal;
+              if (paintValue) {
+                pattern[r][c] = paintCellVal();
+                cellStyleForValue(cell, pattern[r][c], r, c);
+                playMidiNote(midi, 0.2, 0.85, pattern[r][c]);
+              } else {
+                clearNoteAt(r, c);
+                renderSeq();
+              }
+            });
+            cell.addEventListener('pointerenter', (e) => {
+              if (isLongNoteDragging && longNoteState && (e.buttons & 1)) {
+                const nr = longNoteState.r;
+                if (c !== longNoteState.endC) {
+                  // Limpiar el rango anterior antes de re-aplicar
+                  const oldMin = Math.min(longNoteState.startC, longNoteState.endC);
+                  const oldMax = Math.max(longNoteState.startC, longNoteState.endC);
+                  for (let k = oldMin; k <= oldMax; k++) {
+                    pattern[nr][k] = false;
+                    const el = document.querySelector(`#seqGrid .seq-cell[data-r="${nr}"][data-c="${k}"]`);
+                    if (el) cellStyleForValue(el, false, nr, k);
+                  }
+                  longNoteState.endC = c;
+                  applyLongNoteSpan(nr, longNoteState.startC, c, longNoteState.insts);
+                  const spanLen = Math.abs(c - longNoteState.startC) + 1;
+                  document.getElementById('midiLogLine').textContent = `Nota larga ${midiLabel(rowToMidi(nr))}: ${spanLen} paso(s) continuo(s).`;
+                }
+              } else if (isSelectingBox && selStart) {
+                applyBoxSelection(selStart.r, selStart.c, r, c);
+              } else if (isPainting && (e.buttons & 1)) {
+                const isOnNow = Boolean(pattern[r][c]);
+                if (isOnNow !== paintValue) {
+                  pattern[r][c] = paintValue ? paintCellVal() : false;
+                  cellStyleForValue(cell, pattern[r][c], r, c);
+                  if (paintValue) playMidiNote(midi, 0.14, 0.78, pattern[r][c]);
+                }
+              }
+            });
+            row.appendChild(cell);
+          }
+          grid.appendChild(row);
+        }
+        prevPlayheadStep = -1;
+      }
+
+      function updatePlayheadDOM(step) {
+        if (prevPlayheadStep >= 0) {
+          document.querySelectorAll(`#seqGrid [data-c="${prevPlayheadStep}"].is-playhead`).forEach((el) => {
+            el.classList.remove('is-playhead');
+          });
+        }
+        document.querySelectorAll(`#seqGrid [data-c="${step}"]`).forEach((el) => {
+          el.classList.add('is-playhead');
+        });
+        prevPlayheadStep = step;
+      }
+
+      function getEffectiveLoopLength() {
+        let lastCol = -1;
+        for (let c = totalSteps - 1; c >= 0; c--) {
+          for (let r = 0; r < TOTAL_ROWS; r++) {
+            if (pattern[r][c]) {
+              lastCol = c;
+              break;
+            }
+          }
+          if (lastCol >= 0) break;
+        }
+        if (lastCol < 0) return Math.min(16, totalSteps);
+        // Ajustar al final del bloque de 4 pasos que contiene la última nota
+        return Math.min(totalSteps, Math.ceil((lastCol + 1) / 4) * 4);
+      }
+
+      function tickSeq() {
+        if (!isPlaying) return;
+        const loopLen = getEffectiveLoopLength();
+        if (currentStep >= loopLen) currentStep = 0;
+        const bpm = Math.max(60, Math.min(200, Number(document.getElementById('bpmInput').value) || 124));
+        const stepMs = (60000 / bpm) / 4;
+        for (let r = 0; r < TOTAL_ROWS; r++) {
+          const cellVal = pattern[r][currentStep];
+          if (!cellVal) continue;
+          // No re-disparar si es continuación de una nota larga
+          if (typeof cellVal === 'object' && !Array.isArray(cellVal) && cellVal.contOf !== undefined) continue;
+          const isObj = typeof cellVal === 'object' && !Array.isArray(cellVal);
+          const insts = Array.isArray(cellVal)
+            ? cellVal
+            : (isObj && Array.isArray(cellVal.insts) ? cellVal.insts : ['marimba']);
+          const span = isObj && cellVal.span ? cellVal.span : 1;
+          playMidiNote(rowToMidi(r), (stepMs / 1000) * span * 1.02, 0.9, insts);
+        }
+        updatePlayheadDOM(currentStep);
+        const titleEl = document.getElementById('seqTitleLbl');
+        if (titleEl) {
+          titleEl.textContent = `Piano Roll C1–C6 · Loop 1–${loopLen} (de ${totalSteps})`;
+        }
+        currentStep = (currentStep + 1) % loopLen;
+        stepTimer = setTimeout(tickSeq, stepMs);
+      }
+
+      // ======= EFECTOS LATERALES SINCRONIZADOS =======
+      const FX_STORE_KEY = 'panelfx_midi_side_fx_v1';
+      const FX_PARAMS_CATALOG = {
+        'Low Cut Echo': { params: ['Strength', 'Length', 'Feedback'], defaults: [35, 34, 40] },
+        'Reverb':       { params: ['Strength', 'Decay', 'Room Size'], defaults: [32, 50, 55] },
+        'LFO Filter':   { params: ['Strength', 'Length', 'Resonance'], defaults: [70, 50, 22] },
+        'Distortion':   { params: ['Strength', 'Downsample', 'Bitdepth'], defaults: [40, 50, 50] },
+        'Delay':        { params: ['Strength', 'Length', 'Swing'], defaults: [38, 32, 40] },
+        'Flanger':      { params: ['Strength', 'Speed', 'Feedback'], defaults: [50, 40, 35] },
+        'Phaser':       { params: ['Strength', 'Speed', 'Feedback'], defaults: [50, 45, 35] },
+        'Mobius':       { params: ['Strength', 'Length', 'Echo'], defaults: [50, 50, 35] },
+        'Choppa':       { params: ['Strength', 'Length', 'Invert'], defaults: [50, 50, 50] }
+      };
+      const DEFAULT_SIDE_FX = ['Low Cut Echo', 'Reverb', 'LFO Filter', 'Distortion'].map((name, i) => ({
+        name,
+        active: i === 0 || i === 1,
+        params: FX_PARAMS_CATALOG[name].params.slice(),
+        knobs: FX_PARAMS_CATALOG[name].defaults.slice()
+      }));
+      let sideFx = (() => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(FX_STORE_KEY) || 'null');
+          if (Array.isArray(saved) && saved.length > 0) return saved;
+        } catch (_) {}
+        return JSON.parse(JSON.stringify(DEFAULT_SIDE_FX));
+      })();
+      let editFxMode = false;
+
+      function saveSideFx() {
+        try { localStorage.setItem(FX_STORE_KEY, JSON.stringify(sideFx)); } catch (_) {}
+      }
+
+      function syncAudioFxChain() {
+        if (!audioCtx) return;
+        const find = (re) => sideFx.find((f) => f.active && re.test(f.name));
+        const echo = find(/echo|delay/i);
+        if (echo) {
+          delayWet.gain.value = (echo.knobs[0] / 100) * 0.65;
+          delayNode.delayTime.value = 0.08 + ((echo.knobs[1] ?? 40) / 100) * 0.72;
+          delayFeedback.gain.value = Math.min(0.82, ((echo.knobs[2] ?? 40) / 100) * 0.85);
+        } else {
+          delayWet.gain.value = 0;
+        }
+        const rev = find(/reverb/i);
+        reverbWet.gain.value = rev ? (rev.knobs[0] / 100) * 0.7 : 0;
+        const filt = find(/filter|wah/i);
+        filterNode.frequency.value = filt ? 260 + ((filt.knobs[0] ?? 70) / 100) * 11500 : 14000;
+        filterNode.Q.value = filt ? 0.8 + ((filt.knobs[2] ?? 20) / 100) * 10 : 0.8;
+        const dist = find(/distort|crush/i);
+        driveNode.curve = makeDistortionCurve(dist ? dist.knobs[0] : 0);
+      }
+
+      function createKnob(val, label, onChange) {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col items-center gap-0.5';
+        const dial = document.createElement('div');
+        dial.className = 'knob-dial';
+        const needle = document.createElement('div');
+        needle.className = 'knob-needle';
+        const pct = document.createElement('span');
+        pct.className = 'font-mono tabular-nums text-[11px] text-[var(--muted-foreground)]';
+        let current = Math.round(val);
+        const update = (v) => {
+          current = Math.max(0, Math.min(100, Math.round(v)));
+          needle.style.transform = `rotate(${-135 + (current / 100) * 270}deg)`;
+          pct.textContent = `${current}%`;
+        };
+        update(current);
+        let startY = 0; let startVal = current;
+        dial.addEventListener('pointerdown', (e) => {
+          e.preventDefault(); startY = e.clientY; startVal = current;
+          const move = (ev) => { update(startVal + (startY - ev.clientY) * 0.6); onChange(current); };
+          const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+          window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+        });
+        dial.addEventListener('dblclick', () => { update(50); onChange(50); });
+        dial.appendChild(needle);
+        const lbl = document.createElement('span');
+        lbl.className = 'text-[11px] font-semibold text-center leading-tight';
+        lbl.textContent = label;
+        wrap.appendChild(dial); wrap.appendChild(lbl); wrap.appendChild(pct);
+        return wrap;
+      }
+
+      const fxCatalogSelect = document.getElementById('fxCatalogSelect');
+      Object.keys(FX_PARAMS_CATALOG).forEach((name) => {
+        const opt = document.createElement('option'); opt.value = name; opt.textContent = name;
+        fxCatalogSelect.appendChild(opt);
+      });
+
+      function renderSideFx() {
+        const list = document.getElementById('fxSideList');
+        list.innerHTML = '';
+        sideFx.forEach((fx, idx) => {
+          const card = document.createElement('div');
+          card.className = 'rounded-lg border overflow-hidden';
+          card.style.borderColor = fx.active ? 'var(--primary)' : 'var(--border)';
+          const hdr = document.createElement('div');
+          hdr.className = 'flex items-center justify-between gap-1 px-2.5 py-2';
+          hdr.style.background = fx.active ? 'var(--primary)' : 'var(--background)';
+          hdr.style.color = fx.active ? 'var(--primary-foreground)' : 'var(--foreground)';
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'flex-1 text-left font-bold truncate';
+          btn.textContent = fx.active ? `● ${fx.name}` : fx.name;
+          btn.onclick = () => { fx.active = !fx.active; saveSideFx(); syncAudioFxChain(); renderSideFx(); };
+          hdr.appendChild(btn);
+          if (editFxMode) {
+            const del = document.createElement('button');
+            del.type = 'button'; del.className = 'px-1.5 py-0.5 rounded bg-[var(--error)] text-white font-bold';
+            del.textContent = '×';
+            del.onclick = () => { sideFx.splice(idx, 1); saveSideFx(); syncAudioFxChain(); renderSideFx(); };
+            hdr.appendChild(del);
+          }
+          card.appendChild(hdr);
+          if (fx.active) {
+            const row = document.createElement('div');
+            row.className = `p-2 grid ${fx.params.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 justify-items-center bg-[var(--background)] border-t border-[var(--card-border)]`;
+            fx.params.forEach((pName, pIdx) => {
+              row.appendChild(createKnob(fx.knobs[pIdx] ?? 50, pName, (v) => { fx.knobs[pIdx] = v; saveSideFx(); syncAudioFxChain(); }));
+            });
+            card.appendChild(row);
+          }
+          list.appendChild(card);
+        });
+      }
+
+      document.getElementById('playStopBtn').onclick = (e) => {
+        ensureAudio();
+        isPlaying = !isPlaying;
+        e.target.textContent = isPlaying ? '■ STOP' : '▶ PLAY';
+        if (isPlaying) { currentStep = 0; tickSeq(); }
+        else if (stepTimer) {
+          clearTimeout(stepTimer);
+          stepTimer = null;
+          document.querySelectorAll('#seqGrid .is-playhead, #extraTracksList .is-playhead').forEach((el) => el.classList.remove('is-playhead'));
+          prevPlayheadStep = -1;
+        }
+      };
+      document.getElementById('midiScanBtn').onclick = detectMidiDevices;
+      document.getElementById('volSlider').oninput = (e) => {
+        document.getElementById('volVal').textContent = `${e.target.value}%`;
+        if (masterGain) masterGain.gain.value = (Number(e.target.value) / 100) * 0.45;
+      };
+      const SCALE_ROOTS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      const SCALE_INTERVALS = {
+        major: [0, 2, 4, 5, 7, 9, 11, 12],
+        minor: [0, 2, 3, 5, 7, 8, 10, 12]
+      };
+
+      function generateFullScale(rootLetter) {
+        const rootSemi = SCALE_ROOTS[rootLetter] ?? 0;
+        const mode = document.getElementById('scaleModeSelect').value || 'major';
+        const oct = Number(document.getElementById('scaleOctSelect').value) || 4;
+        const baseMidi = (oct + 1) * 12 + rootSemi;
+        const intervals = SCALE_INTERVALS[mode] || SCALE_INTERVALS.major;
+        const insts = paintCellVal();
+
+        for (let r = 0; r < TOTAL_ROWS; r++) pattern[r].fill(false);
+        const notesPlayed = [];
+        intervals.forEach((semi, i) => {
+          const midi = baseMidi + semi;
+          const step = i * 2;
+          if (midi >= MIDI_MIN && midi <= MIDI_MAX && step < totalSteps) {
+            const r = midiToRow(midi);
+            pattern[r][step] = { insts: insts.slice(), span: 1 };
+            notesPlayed.push(midiLabel(midi));
+          }
+        });
+        renderSeq();
+        const wrap = document.getElementById('seqScrollWrap');
+        if (wrap) {
+          const midMidi = Math.min(MIDI_MAX, Math.max(MIDI_MIN, baseMidi + 6));
+          wrap.scrollTop = Math.max(0, (midiToRow(midMidi) * 31) - 160);
+        }
+        document.getElementById('midiLogLine').textContent =
+          `Escala ${rootLetter} ${mode === 'major' ? 'Mayor' : 'Menor'} (Oct ${oct}): ${notesPlayed.join(' · ')}`;
+      }
+
+      document.querySelectorAll('.scale-btn').forEach((btn) => {
+        btn.addEventListener('click', () => generateFullScale(btn.dataset.scale));
+      });
+
+      document.getElementById('actCopyBtn').onclick = copySelection;
+      document.getElementById('actPasteBtn').onclick = pasteSelection;
+      document.getElementById('actUpBtn').onclick = () => transposeSelection(1);
+      document.getElementById('actDownBtn').onclick = () => transposeSelection(-1);
+      document.getElementById('actDelBtn').onclick = deleteSelection;
+      document.getElementById('actClearSelBtn').onclick = () => { selectedKeys.clear(); updateSelectionUI(); };
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); copySelection(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteSelection(); }
+        else if (e.key === 'Delete' || e.key === 'Backspace') { if (selectedKeys.size) { e.preventDefault(); deleteSelection(); } }
+        else if (e.key === 'Escape') { selectedKeys.clear(); updateSelectionUI(); }
+      });
+
+      document.getElementById('toggleSharpsBtn').onclick = (e) => {
+        showSharps = !showSharps;
+        e.target.textContent = showSharps ? 'Vista: con #' : 'Vista: C–B';
+        renderSeq();
+      };
+      document.getElementById('add16Btn').onclick = () => resizeSteps(totalSteps + 16);
+      document.getElementById('add64Btn').onclick = () => resizeSteps(totalSteps + 64);
+      document.getElementById('trim16Btn').onclick = () => resizeSteps(totalSteps - 16);
+      document.getElementById('clearSeqBtn').onclick = () => loadPreset('empty');
+      document.querySelectorAll('.preset-btn').forEach((b) => b.addEventListener('click', () => loadPreset(b.dataset.preset)));
+      document.getElementById('toggleEditFxBtn').onclick = (e) => {
+        editFxMode = !editFxMode;
+        e.target.textContent = editFxMode ? 'Listo' : 'Editar';
+        document.getElementById('addFxBar').classList.toggle('hidden', !editFxMode);
+        document.getElementById('resetFxBtn').classList.toggle('hidden', !editFxMode);
+        renderSideFx();
+      };
+      document.getElementById('resetFxBtn').onclick = () => { sideFx = JSON.parse(JSON.stringify(DEFAULT_SIDE_FX)); saveSideFx(); syncAudioFxChain(); renderSideFx(); };
+      document.getElementById('addFxBtn').onclick = () => {
+        const inp = document.getElementById('customFxInput');
+        const name = (inp.value.trim() || fxCatalogSelect.value || '').slice(0, 24);
+        if (!name) return;
+        const tpl = FX_PARAMS_CATALOG[name] || { params: ['Strength', 'Length', 'Feedback'], defaults: [50, 50, 50] };
+        sideFx.push({ name, active: true, params: tpl.params.slice(), knobs: tpl.defaults.slice() });
+        inp.value = ''; fxCatalogSelect.value = ''; saveSideFx(); syncAudioFxChain(); renderSideFx();
+      };
+
+      loadPreset('marimba');
+      renderSideFx();
+      // Centrar scroll vertical alrededor de C4 (octava media)
+      const wrap = document.getElementById('seqScrollWrap');
+      if (wrap) wrap.scrollTop = Math.max(0, (midiToRow(74) * 20) - 80);
+
+      if (window.FXSync) {
+        const playBtn = document.getElementById('playStopBtn');
+        const bpmEl = document.getElementById('bpmInput');
+        const emitMidiState = () => {
+          const playingNow = playBtn ? /STOP|❚❚/i.test(playBtn.textContent || '') : false;
+          FXSync.emit('midi:state', {
+            deck: document.getElementById('targetDeck')?.value || '5',
+            playing: playingNow,
+            bpm: Number(bpmEl?.value || 124)
+          });
+        };
+        playBtn?.addEventListener('click', () => setTimeout(emitMidiState, 40));
+        bpmEl?.addEventListener('change', emitMidiState);
+        FXSync.on((msg) => {
+          const myDeck = String(document.getElementById('targetDeck')?.value || '5');
+          if (msg.type === 'fx:kill-all') {
+            sideFx.forEach((f) => { f.active = false; });
+            saveSideFx(); syncAudioFxChain(); renderSideFx();
+          } else if (msg.type === 'deck:transport' && String(msg.payload?.deck) === myDeck) {
+            const playingNow = playBtn ? /STOP|❚❚/i.test(playBtn.textContent || '') : false;
+            if (msg.payload.action === 'play' && !playingNow) playBtn?.click();
+            else if (msg.payload.action === 'pause' && playingNow) playBtn?.click();
+            else if (msg.payload.action === 'stop' && playingNow) playBtn?.click();
+            else if (msg.payload.action === 'toggle') playBtn?.click();
+          } else if (msg.type === 'deck:bpm' && (String(msg.payload?.deck) === myDeck || msg.payload?.syncAll)) {
+            if (bpmEl && msg.payload.bpm) {
+              bpmEl.value = String(Math.round(Number(msg.payload.bpm)));
+              bpmEl.dispatchEvent(new Event('change'));
+            }
+          } else if (msg.type === 'deck:volume' && String(msg.payload?.deck) === myDeck) {
+            const sl = document.getElementById('volSlider');
+            if (sl) { sl.value = String(msg.payload.value); sl.dispatchEvent(new Event('input')); }
+          }
+        });
+        emitMidiState();
+      }
+    })();
+  </script>
+</body>
+</html>

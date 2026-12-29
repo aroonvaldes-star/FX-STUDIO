@@ -67,7 +67,7 @@ def _detect_default_vdj_dir() -> str:
 
 
 DEFAULT_VDJ_DIR = _detect_default_vdj_dir()
-DEFAULT_PANEL_PORT = 8765
+DEFAULT_PANEL_PORT = 8770
 DEFAULT_VDJ_URL = "http://127.0.0.1:8088"
 
 EXTRA_SAMPLES_DIR = Path.home() / ("Desktop" if sys.platform == "win32" else "Escritorio") / "drumps samples"
@@ -84,7 +84,40 @@ STEM_CACHE_DIR = Path(tempfile.gettempdir()) / "padmaster_vdjstems_cache"
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 HTML_FILE = SCRIPT_DIR / "panel_efectos_dj.html"
+STUDIO_HTML_FILE = SCRIPT_DIR / "panel_fx_studio.html"
 PHONE_HTML_FILE = SCRIPT_DIR / "phone_live.html"
+SAMPLES_SEARCH_DIRS = [
+    SCRIPT_DIR / "samples",
+    SCRIPT_DIR.parent / "samples",
+    SCRIPT_DIR.parent / "wpf-app" / "dist" / "samples",
+]
+STUDIO_PAGE_ROUTES = {
+    "/": "panel_fx_studio.html",
+    "/index.html": "panel_fx_studio.html",
+    "/studio": "panel_fx_studio.html",
+    "/panel_fx_studio.html": "panel_fx_studio.html",
+    "/classic": "panel_efectos_dj.html",
+    "/panel_efectos_dj.html": "panel_efectos_dj.html",
+    "/piano": "ventana_piano.html",
+    "/ventana_piano.html": "ventana_piano.html",
+    "/midi": "ventana_midi.html",
+    "/ventana_midi.html": "ventana_midi.html",
+    "/mic": "ventana_microfono.html",
+    "/microfono": "ventana_microfono.html",
+    "/ventana_microfono.html": "ventana_microfono.html",
+    "/demucs": "ventana_demucs.html",
+    "/ventana_demucs.html": "ventana_demucs.html",
+    "/conectar": "ventana_conectar.html",
+    "/ventana_conectar.html": "ventana_conectar.html",
+    "/barra": "ventana_barra.html",
+    "/ventana_barra.html": "ventana_barra.html",
+    "/config": "ventana_config.html",
+    "/ventana_config.html": "ventana_config.html",
+    "/studio_tools.html": "studio_tools.html",
+    "/phone": "phone_live.html",
+    "/phone.html": "phone_live.html",
+    "/phone_live.html": "phone_live.html",
+}
 
 PHONE_MIDI_LOCK = threading.Lock()
 PHONE_MIDI_EVENTS: deque[dict] = deque(maxlen=256)
@@ -1043,17 +1076,24 @@ def _load_demucs_config() -> dict:
         "musicDir": str(default_dir),
         "autoScanOnStart": False,
         "recursive": True,
+        "model": "htdemucs_ft",
+        "mode": "5stems",
     }
     if DEMUCS_CONFIG_PATH.is_file():
         try:
             loaded = json.loads(DEMUCS_CONFIG_PATH.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 if loaded.get("musicDir"):
-                    cfg["musicDir"] = str(Path(str(loaded["musicDir"])).expanduser())
+                    cand = Path(str(loaded["musicDir"])).expanduser()
+                    cfg["musicDir"] = str(cand if cand.is_dir() else default_dir)
                 if "autoScanOnStart" in loaded:
                     cfg["autoScanOnStart"] = bool(loaded["autoScanOnStart"])
                 if "recursive" in loaded:
                     cfg["recursive"] = bool(loaded["recursive"])
+                if loaded.get("model") in ("htdemucs_ft", "htdemucs", "htdemucs_6s"):
+                    cfg["model"] = str(loaded["model"])
+                if loaded.get("mode") in ("5stems", "4stems", "2stems"):
+                    cfg["mode"] = str(loaded["mode"])
         except Exception:
             pass
     return cfg
@@ -1068,6 +1108,8 @@ def _save_demucs_config(cfg: dict) -> None:
                     "musicDir": str(cfg.get("musicDir", "")),
                     "autoScanOnStart": bool(cfg.get("autoScanOnStart", False)),
                     "recursive": bool(cfg.get("recursive", True)),
+                    "model": str(cfg.get("model", "htdemucs_ft")),
+                    "mode": str(cfg.get("mode", "5stems")),
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -1080,9 +1122,11 @@ def _save_demucs_config(cfg: dict) -> None:
 
 def _resolve_demucs_library_dir(music_dir: Path | None = None) -> Path:
     base = music_dir if music_dir is not None else _default_music_dir()
-    if base.is_dir() or music_dir is not None:
+    if base.is_dir():
         return base / "Stems_Demucs"
-    return SCRIPT_DIR / "stems_cache"
+    fallback = SCRIPT_DIR / "stems_cache"
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
 
 
 def _sha1_file_16(path: Path) -> str:
@@ -1099,12 +1143,14 @@ def _sha1_file_16(path: Path) -> str:
 STEMS_CACHE_DIR = _resolve_demucs_library_dir()
 LEGACY_STEMS_CACHE_DIR = SCRIPT_DIR / "stems_cache"
 DEMUCS_MODEL_CLEAN = "htdemucs_ft"
+ALLOWED_DEMUCS_MODELS = {"htdemucs_ft", "htdemucs", "htdemucs_6s"}
 STEM_MAP_DEMUCS = {
     "vocals": "vocal",
     "other": "instru",
     "bass": "bass",
     "drums": "beat",
 }
+ALL_STEM_KEYS = ("vocal", "instru", "bass", "beat", "kick", "hat")
 
 
 def _safe_folder_name(filename: str, track_id: str) -> str:
@@ -1136,11 +1182,52 @@ def _find_demucs_bin() -> str | None:
         Path.home() / "stems-env" / "bin" / "demucs",
         Path.home() / "stems-env" / "Scripts" / "demucs.exe",
         SCRIPT_DIR / "stems-env" / "bin" / "demucs",
+        SCRIPT_DIR / "stems-env" / "Scripts" / "demucs.exe",
+        SCRIPT_DIR.parent / "stems-env" / "bin" / "demucs",
+        SCRIPT_DIR.parent / "stems-env" / "Scripts" / "demucs.exe",
     ]
     for c in candidates:
         if c.is_file():
             return str(c)
     return shutil.which("demucs")
+
+
+def _find_demucs_python() -> str | None:
+    py_candidates = [
+        Path.home() / "stems-env" / "bin" / "python",
+        Path.home() / "stems-env" / "Scripts" / "python.exe",
+        SCRIPT_DIR / "stems-env" / "bin" / "python",
+        SCRIPT_DIR / "stems-env" / "Scripts" / "python.exe",
+        Path(sys.executable),
+    ]
+    seen: set[str] = set()
+    for p in py_candidates:
+        sp = str(p)
+        if sp in seen or not p.is_file():
+            continue
+        seen.add(sp)
+        try:
+            r = subprocess.run(
+                [sp, "-c", "import demucs"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=4,
+            )
+            if r.returncode == 0:
+                return sp
+        except Exception:
+            pass
+    return None
+
+
+def _find_run_stems_script() -> Path | None:
+    for cand in (
+        SCRIPT_DIR.parent / "scripts" / "run_stems.py",
+        SCRIPT_DIR / "run_stems.py",
+    ):
+        if cand.is_file():
+            return cand
+    return None
 
 
 class AIStemManager:
@@ -1150,13 +1237,14 @@ class AIStemManager:
         self._jobs: dict[str, dict] = {}
         self._index: dict[str, Path] = {}
         self.demucs_bin = _find_demucs_bin()
+        self.demucs_python = _find_demucs_python()
+        self.run_stems_script = _find_run_stems_script()
         self.ffmpeg_bin = shutil.which("ffmpeg")
         self.has_cuda = bool(shutil.which("nvidia-smi"))
         self.config = _load_demucs_config()
         self.music_dir = Path(self.config["musicDir"]).expanduser()
         self.library_dir = _resolve_demucs_library_dir(self.music_dir)
-        if self.music_dir.is_dir():
-            self.library_dir.mkdir(parents=True, exist_ok=True)
+        self.library_dir.mkdir(parents=True, exist_ok=True)
         # Estado de escaneo de carpeta de música y cola automática
         self._scanning = False
         self._batch_running = False
@@ -1168,6 +1256,10 @@ class AIStemManager:
         self._current_batch_track: dict | None = None
         self.scan_library()
 
+    @property
+    def demucs_ready(self) -> bool:
+        return bool(self.demucs_bin or self.demucs_python)
+
     def _has_all_stems(self, d: Path) -> bool:
         return d.is_dir() and all((d / f"{k}.mp3").is_file() for k in ("vocal", "instru", "bass", "beat"))
 
@@ -1178,6 +1270,8 @@ class AIStemManager:
                 "outputDir": str(self.library_dir),
                 "autoScanOnStart": bool(self.config.get("autoScanOnStart", False)),
                 "recursive": bool(self.config.get("recursive", True)),
+                "model": str(self.config.get("model", DEMUCS_MODEL_CLEAN)),
+                "mode": str(self.config.get("mode", "5stems")),
                 "suggestedDirs": [str(p) for p in MUSICA_DIRS],
             }
 
@@ -1186,6 +1280,8 @@ class AIStemManager:
         music_dir: str | None = None,
         auto_scan_on_start: bool | None = None,
         recursive: bool | None = None,
+        model: str | None = None,
+        mode: str | None = None,
         persist: bool = True,
     ) -> dict:
         if music_dir is not None and str(music_dir).strip():
@@ -1202,6 +1298,10 @@ class AIStemManager:
                 self.config["autoScanOnStart"] = bool(auto_scan_on_start)
             if recursive is not None:
                 self.config["recursive"] = bool(recursive)
+            if model is not None and str(model).strip() in ALLOWED_DEMUCS_MODELS:
+                self.config["model"] = str(model).strip()
+            if mode is not None and str(mode).strip() in ("5stems", "4stems", "2stems"):
+                self.config["mode"] = str(mode).strip()
             cfg_copy = dict(self.config)
         if persist:
             _save_demucs_config(cfg_copy)
@@ -1275,8 +1375,52 @@ class AIStemManager:
     def _urls_for(self, track_id: str) -> dict[str, str]:
         return {
             k: f"/stems/{track_id}/{k}.mp3"
-            for k in ("vocal", "instru", "bass", "beat")
+            for k in ALL_STEM_KEYS
         }
+
+    def ensure_kick_hat_files(self, track_dir: Path) -> None:
+        """Genera kick.mp3 (<=200 Hz) y hat.mp3 (>200 Hz) a partir de beat.mp3 si faltan."""
+        beat_file = track_dir / "beat.mp3"
+        kick_file = track_dir / "kick.mp3"
+        hat_file = track_dir / "hat.mp3"
+        if not beat_file.is_file():
+            return
+        if kick_file.is_file() and hat_file.is_file():
+            return
+        if self.ffmpeg_bin:
+            try:
+                if not kick_file.is_file():
+                    subprocess.run(
+                        [
+                            self.ffmpeg_bin, "-y", "-loglevel", "error",
+                            "-i", str(beat_file),
+                            "-af", "lowpass=f=200:p=2",
+                            "-codec:a", "libmp3lame", "-b:a", "320k",
+                            str(kick_file),
+                        ],
+                        check=True,
+                        timeout=60,
+                    )
+                if not hat_file.is_file():
+                    subprocess.run(
+                        [
+                            self.ffmpeg_bin, "-y", "-loglevel", "error",
+                            "-i", str(beat_file),
+                            "-af", "highpass=f=200:p=2",
+                            "-codec:a", "libmp3lame", "-b:a", "320k",
+                            str(hat_file),
+                        ],
+                        check=True,
+                        timeout=60,
+                    )
+                return
+            except Exception:
+                pass
+        # Si no hay ffmpeg, copiar beat.mp3 como respaldo para evitar 404
+        if not kick_file.is_file():
+            shutil.copy2(beat_file, kick_file)
+        if not hat_file.is_file():
+            shutil.copy2(beat_file, hat_file)
 
     def is_cached(self, track_id: str) -> bool:
         return self.resolve_dir(track_id) is not None
@@ -1411,8 +1555,8 @@ class AIStemManager:
                     self._last_scan_at = time.strftime("%Y-%m-%d %H:%M:%S")
                     self._scanning = False
                     if auto_separate and to_queue:
-                        if not self.demucs_bin:
-                            self._scan_error = "Demucs no está instalado en ~/stems-env"
+                        if not self.demucs_ready and not self.ffmpeg_bin:
+                            self._scan_error = "Demucs no está instalado (ni FFmpeg disponible)"
                         else:
                             self._batch_stop = False
                             current_q_ids = {q["trackId"] for q in self._batch_queue}
@@ -1458,6 +1602,8 @@ class AIStemManager:
                         return
                     item = self._batch_queue.popleft()
                     tid = item["trackId"]
+                    model_name = str(self.config.get("model", DEMUCS_MODEL_CLEAN))
+                    mode = str(self.config.get("mode", "5stems"))
                     if tid in self._index and self._has_all_stems(self._index[tid]):
                         item["status"] = "ready"
                         continue
@@ -1465,7 +1611,11 @@ class AIStemManager:
                     item["status"] = "processing"
                     self._jobs[tid] = {
                         "status": "processing",
-                        "message": f"Separando {item['name']} ({DEMUCS_MODEL_CLEAN})...",
+                        "filename": item["name"],
+                        "model": model_name,
+                        "mode": mode,
+                        "progress": 10,
+                        "message": f"Separando {item['name']} ({model_name})...",
                     }
 
                 src_path = Path(item["path"])
@@ -1484,6 +1634,8 @@ class AIStemManager:
                     orig_filename=src_path.name,
                     source_path=src_path,
                     dest_library_dir=out_dir,
+                    model_name=model_name,
+                    mode=mode,
                 )
                 with self._lock:
                     job_state = self._jobs.get(tid, {})
@@ -1507,6 +1659,38 @@ class AIStemManager:
                     item["status"] = "missing"
             self._batch_queue.clear()
         return {"ok": True, "cleared": cleared}
+
+    def get_demucs_status(self) -> dict:
+        self.scan_library()
+        with self._lock:
+            jobs_snap = {k: dict(v) for k, v in self._jobs.items()}
+            tracks_count = len(self._index)
+            cfg = {
+                "musicDir": str(self.music_dir),
+                "outputDir": str(self.library_dir),
+                "autoScanOnStart": bool(self.config.get("autoScanOnStart", False)),
+                "recursive": bool(self.config.get("recursive", True)),
+                "model": str(self.config.get("model", DEMUCS_MODEL_CLEAN)),
+                "mode": str(self.config.get("mode", "5stems")),
+                "suggestedDirs": [str(p) for p in MUSICA_DIRS],
+            }
+        return {
+            "ok": True,
+            "demucsAvailable": self.demucs_ready,
+            "demucsBin": self.demucs_bin or "",
+            "demucsPython": self.demucs_python or "",
+            "runStemsScript": str(self.run_stems_script) if self.run_stems_script else "",
+            "ffmpegAvailable": bool(self.ffmpeg_bin),
+            "hasCuda": self.has_cuda,
+            "freeVramMib": _free_vram_mib() if self.has_cuda else None,
+            "defaultModel": cfg["model"],
+            "defaultMode": cfg["mode"],
+            "models": ["htdemucs_ft", "htdemucs", "htdemucs_6s"],
+            "stems": ["vocal", "instru", "bass", "kick", "hat"],
+            "config": cfg,
+            "libraryCount": tracks_count,
+            "activeJobs": jobs_snap,
+        }
 
     def get_scan_status(self) -> dict:
         with self._lock:
@@ -1535,9 +1719,12 @@ class AIStemManager:
                     "outputDir": str(self.library_dir),
                     "autoScanOnStart": bool(self.config.get("autoScanOnStart", False)),
                     "recursive": bool(self.config.get("recursive", True)),
+                    "model": str(self.config.get("model", DEMUCS_MODEL_CLEAN)),
+                    "mode": str(self.config.get("mode", "5stems")),
                     "suggestedDirs": [str(p) for p in MUSICA_DIRS],
                 },
-                "demucsAvailable": bool(self.demucs_bin),
+                "demucsAvailable": self.demucs_ready,
+                "ffmpegAvailable": bool(self.ffmpeg_bin),
                 "hasCuda": self.has_cuda,
                 "scanning": self._scanning,
                 "batchRunning": self._batch_running,
@@ -1548,21 +1735,59 @@ class AIStemManager:
                 "items": items_pub,
             }
 
-    def submit(self, audio_bytes: bytes, filename: str) -> dict:
-        if not self.demucs_bin:
-            return {"ok": False, "status": "unavailable", "error": "Demucs no instalado en ~/stems-env"}
+    def submit(
+        self,
+        audio_bytes: bytes,
+        filename: str,
+        model_name: str | None = None,
+        mode: str | None = None,
+        deck: str = "",
+    ) -> dict:
         if not audio_bytes:
             return {"ok": False, "status": "error", "error": "Archivo vacío"}
 
+        chosen_model = model_name if model_name in ALLOWED_DEMUCS_MODELS else str(self.config.get("model", DEMUCS_MODEL_CLEAN))
+        chosen_mode = (mode or str(self.config.get("mode", "5stems"))).lower().strip()
+        if not self.demucs_ready and chosen_mode != "ffmpeg_fast":
+            if self.ffmpeg_bin:
+                chosen_mode = "ffmpeg_fast"
+            else:
+                return {
+                    "ok": False,
+                    "status": "unavailable",
+                    "error": "Demucs no está instalado en ~/stems-env (instala con: pip install demucs torch soundfile)",
+                }
+
         track_id = hashlib.sha1(audio_bytes).hexdigest()[:16]
         if self.is_cached(track_id):
-            return {"ok": True, "status": "ready", "trackId": track_id, "urls": self._urls_for(track_id)}
+            tdir = self.resolve_dir(track_id)
+            if tdir:
+                self.ensure_kick_hat_files(tdir)
+            return {
+                "ok": True,
+                "status": "ready",
+                "trackId": track_id,
+                "filename": filename,
+                "model": chosen_model,
+                "mode": chosen_mode,
+                "deck": deck,
+                "urls": self._urls_for(track_id),
+            }
 
         with self._lock:
             existing = self._jobs.get(track_id)
             if existing and existing.get("status") == "processing":
-                return {"ok": True, "status": "processing", "trackId": track_id}
-            self._jobs[track_id] = {"status": "processing", "message": f"Separando 4 Stems IA ({DEMUCS_MODEL_CLEAN})..."}
+                return {"ok": True, "status": "processing", "trackId": track_id, "deck": deck}
+            engine_lbl = "DSP Rápido FFmpeg (5 bandas)" if chosen_mode == "ffmpeg_fast" else f"Demucs IA ({chosen_model})"
+            self._jobs[track_id] = {
+                "status": "processing",
+                "filename": filename or "track.mp3",
+                "model": chosen_model,
+                "mode": chosen_mode,
+                "deck": deck,
+                "progress": 10,
+                "message": f"Separando 5 Stems · {engine_lbl}...",
+            }
 
         ext = Path(filename or "track.mp3").suffix.lower()
         if ext not in AUDIO_EXTENSIONS:
@@ -1570,11 +1795,138 @@ class AIStemManager:
 
         t = threading.Thread(
             target=self._run_job,
-            args=(track_id, audio_bytes, ext, filename or "track.mp3"),
+            args=(track_id, audio_bytes, ext, filename or "track.mp3", None, None, chosen_model, chosen_mode, deck),
             daemon=True,
         )
         t.start()
-        return {"ok": True, "status": "processing", "trackId": track_id}
+        return {
+            "ok": True,
+            "status": "processing",
+            "trackId": track_id,
+            "filename": filename,
+            "model": chosen_model,
+            "mode": chosen_mode,
+            "deck": deck,
+        }
+
+    def separate_local_path(
+        self,
+        file_path: str,
+        model_name: str | None = None,
+        mode: str | None = None,
+        deck: str = "",
+    ) -> dict:
+        p = Path(str(file_path or "")).expanduser()
+        if not p.is_file():
+            linux_p = _wine_path_to_linux(str(file_path or ""))
+            if linux_p and linux_p.is_file():
+                p = linux_p
+        if not p.is_file():
+            return {"ok": False, "status": "error", "error": f"Archivo no encontrado: {file_path}"}
+        track_id = _sha1_file_16(p)
+        if self.is_cached(track_id):
+            tdir = self.resolve_dir(track_id)
+            if tdir:
+                self.ensure_kick_hat_files(tdir)
+            return {
+                "ok": True,
+                "status": "ready",
+                "trackId": track_id,
+                "filename": p.name,
+                "deck": deck,
+                "urls": self._urls_for(track_id),
+            }
+        chosen_model = model_name if model_name in ALLOWED_DEMUCS_MODELS else str(self.config.get("model", DEMUCS_MODEL_CLEAN))
+        chosen_mode = (mode or str(self.config.get("mode", "5stems"))).lower().strip()
+        if not self.demucs_ready and chosen_mode != "ffmpeg_fast":
+            if self.ffmpeg_bin:
+                chosen_mode = "ffmpeg_fast"
+            else:
+                return {"ok": False, "status": "unavailable", "error": "Demucs no está instalado en ~/stems-env"}
+        with self._lock:
+            self._jobs[track_id] = {
+                "status": "processing",
+                "filename": p.name,
+                "model": chosen_model,
+                "mode": chosen_mode,
+                "deck": deck,
+                "progress": 10,
+                "message": f"Separando {p.name} ({chosen_model})...",
+            }
+        threading.Thread(
+            target=self._run_job,
+            args=(track_id, b"", p.suffix.lower() or ".mp3", p.name, p, None, chosen_model, chosen_mode, deck),
+            daemon=True,
+        ).start()
+        return {"ok": True, "status": "processing", "trackId": track_id, "filename": p.name, "deck": deck}
+
+    def separate_vdj_deck(
+        self,
+        base_url: str,
+        token: str,
+        deck_id: int,
+        model_name: str | None = None,
+        mode: str | None = None,
+    ) -> dict:
+        if deck_id not in (1, 2, 3, 4):
+            return {"ok": False, "error": "Deck VirtualDJ debe ser 1, 2, 3 o 4"}
+        try:
+            raw = _vdj_query_sync(
+                base_url,
+                token,
+                f'get_text "`deck {deck_id} get_filepath`|`deck {deck_id} get_title`"',
+            )
+        except Exception as exc:
+            return {"ok": False, "error": f"VirtualDJ no responde en {base_url}: {exc}"}
+        parts = raw.split("|")
+        raw_path = parts[0].strip() if parts else ""
+        if not raw_path:
+            return {"ok": False, "error": f"No hay canción cargada en VirtualDJ Deck {deck_id}"}
+        resolved = Path(raw_path) if Path(raw_path).is_file() else _wine_path_to_linux(raw_path)
+        if not resolved or not resolved.is_file():
+            return {"ok": False, "error": f"No se encontró el archivo de Deck {deck_id}: {raw_path}"}
+        deck_letter = {1: "A", 2: "B", 3: "C", 4: "D"}.get(deck_id, str(deck_id))
+        return self.separate_local_path(str(resolved), model_name=model_name, mode=mode, deck=deck_letter)
+
+    def delete_track(self, track_id: str) -> dict:
+        if not re.match(r"^[a-f0-9]{8,32}$", track_id or ""):
+            return {"ok": False, "error": "ID inválido"}
+        target = self.resolve_dir(track_id)
+        if not target or not target.is_dir():
+            return {"ok": False, "error": "Stems no encontrados"}
+        try:
+            shutil.rmtree(target)
+            with self._lock:
+                self._index.pop(track_id, None)
+                self._jobs.pop(track_id, None)
+            return {"ok": True, "deleted": track_id}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)[:200]}
+
+    def _encode_mp3(self, src_path: Path, dst_path: Path, audio_filter: str = "") -> None:
+        if self.ffmpeg_bin:
+            cmd = [self.ffmpeg_bin, "-y", "-loglevel", "error", "-i", str(src_path)]
+            if audio_filter:
+                cmd += ["-af", audio_filter]
+            cmd += ["-codec:a", "libmp3lame", "-b:a", "320k", str(dst_path)]
+            subprocess.run(cmd, check=True, timeout=120)
+        else:
+            shutil.copy2(src_path, dst_path)
+
+    def _run_ffmpeg_fast_split(self, in_file: Path, dest_dir: Path) -> None:
+        """Separador rápido 5 bandas con FFmpeg cuando Demucs/PyTorch aún no está instalado."""
+        if not self.ffmpeg_bin:
+            raise RuntimeError("FFmpeg no disponible para separación rápida")
+        filters = {
+            "vocal": "highpass=f=260,lowpass=f=3600,pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1",
+            "instru": "highpass=f=220,lowpass=f=12000,pan=stereo|c0=c0-0.5*c1|c1=c1-0.5*c0",
+            "bass": "lowpass=f=220:p=2",
+            "beat": "highpass=f=40,lowpass=f=16000,compand=attacks=0.01:decays=0.15:points=-80/-80|-30/-30|-10/-4|0/0",
+            "kick": "lowpass=f=200:p=2",
+            "hat": "highpass=f=2400:p=2",
+        }
+        for key, af in filters.items():
+            self._encode_mp3(in_file, dest_dir / f"{key}.mp3", audio_filter=af)
 
     def _run_job(
         self,
@@ -1584,6 +1936,9 @@ class AIStemManager:
         orig_filename: str,
         source_path: Path | None = None,
         dest_library_dir: Path | None = None,
+        model_name: str | None = None,
+        mode: str = "5stems",
+        deck: str = "",
     ) -> None:
         with self._gpu_sem:
             tmp_dir = Path(tempfile.mkdtemp(prefix=f"fxstems_{track_id}_"))
@@ -1593,6 +1948,46 @@ class AIStemManager:
                 else:
                     in_file = tmp_dir / f"input{ext}"
                     in_file.write_bytes(audio_bytes)
+
+                chosen_model = model_name if model_name in ALLOWED_DEMUCS_MODELS else str(self.config.get("model", DEMUCS_MODEL_CLEAN))
+                target_lib_dir = dest_library_dir if dest_library_dir is not None else self.library_dir
+                dest_dir = target_lib_dir / _safe_folder_name(orig_filename, track_id)
+                dest_dir.mkdir(parents=True, exist_ok=True)
+
+                if mode == "ffmpeg_fast" or not self.demucs_ready:
+                    with self._lock:
+                        self._jobs[track_id] = {
+                            "status": "processing",
+                            "filename": orig_filename,
+                            "model": "ffmpeg_5band",
+                            "mode": "ffmpeg_fast",
+                            "deck": deck,
+                            "progress": 45,
+                            "message": f"Generando 5 Stems (DSP FFmpeg) para {orig_filename}...",
+                        }
+                    self._run_ffmpeg_fast_split(in_file, dest_dir)
+                    meta = {
+                        "trackId": track_id,
+                        "filename": orig_filename,
+                        "model": "ffmpeg_5band",
+                        "mode": "ffmpeg_fast",
+                        "stems": list(ALL_STEM_KEYS),
+                        "bitrate": "320k",
+                    }
+                    (dest_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+                    with self._lock:
+                        self._index[track_id] = dest_dir
+                        self._jobs[track_id] = {
+                            "status": "ready",
+                            "filename": orig_filename,
+                            "model": "ffmpeg_5band",
+                            "mode": "ffmpeg_fast",
+                            "deck": deck,
+                            "progress": 100,
+                            "urls": self._urls_for(track_id),
+                        }
+                    return
+
                 out_root = tmp_dir / "out"
                 out_root.mkdir(parents=True, exist_ok=True)
 
@@ -1602,66 +1997,118 @@ class AIStemManager:
                 env = os.environ.copy()
                 env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
-                model_name = DEMUCS_MODEL_CLEAN
-                cmd = [
-                    self.demucs_bin,
-                    "-n", model_name,
-                    "-d", device,
-                    "--overlap", "0.5",
-                    "--clip-mode", "rescale",
-                    "-o", str(out_root),
-                    str(in_file),
-                ]
-                if device == "cuda" and (free_mib or 0) < 3500:
-                    cmd[cmd.index("-o"):cmd.index("-o")] = ["--segment", "7"]
+                with self._lock:
+                    self._jobs[track_id] = {
+                        "status": "processing",
+                        "filename": orig_filename,
+                        "model": chosen_model,
+                        "mode": mode,
+                        "deck": deck,
+                        "progress": 25,
+                        "message": f"Ejecutando Demucs ({chosen_model} · {device.upper()})...",
+                    }
 
-                res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=480)
-                if res.returncode != 0 and device == "cuda":
-                    # Reintento automático en CPU si CUDA fallara o se queda sin VRAM
+                # Priorizar run_stems.py si existe y tenemos python con demucs (inmune a bugs de torchaudio)
+                used_run_stems = False
+                if self.run_stems_script and self.demucs_python and mode == "5stems":
+                    run_out = out_root / "run_stems_out"
+                    run_out.mkdir(parents=True, exist_ok=True)
+                    res = subprocess.run(
+                        [self.demucs_python, str(self.run_stems_script), str(in_file), chosen_model, str(run_out), "5stems"],
+                        capture_output=True,
+                        text=True,
+                        env=env,
+                        timeout=600,
+                    )
+                    if res.returncode == 0 and (run_out / "01_voz.wav").is_file():
+                        used_run_stems = True
+                        with self._lock:
+                            self._jobs[track_id]["progress"] = 80
+                            self._jobs[track_id]["message"] = "Codificando 5 Stems a MP3 320k..."
+                        mapping_5 = {
+                            "01_voz.wav": "vocal.mp3",
+                            "02_inst.wav": "instru.mp3",
+                            "03_bass.wav": "bass.mp3",
+                            "04_kick.wav": "kick.mp3",
+                            "05_hat.wav": "hat.mp3",
+                        }
+                        for src_w, dst_m in mapping_5.items():
+                            self._encode_mp3(run_out / src_w, dest_dir / dst_m)
+                        # Generar beat.mp3 combinando kick + hat para compatibilidad 4-stems
+                        if self.ffmpeg_bin:
+                            subprocess.run(
+                                [
+                                    self.ffmpeg_bin, "-y", "-loglevel", "error",
+                                    "-i", str(run_out / "04_kick.wav"),
+                                    "-i", str(run_out / "05_hat.wav"),
+                                    "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=longest:normalize=0[out]",
+                                    "-map", "[out]",
+                                    "-codec:a", "libmp3lame", "-b:a", "320k",
+                                    str(dest_dir / "beat.mp3"),
+                                ],
+                                check=True,
+                                timeout=120,
+                            )
+                        else:
+                            shutil.copy2(dest_dir / "kick.mp3", dest_dir / "beat.mp3")
+
+                if not used_run_stems:
+                    cmd_prefix = [self.demucs_bin] if self.demucs_bin else [self.demucs_python, "-m", "demucs"]
                     cmd = [
-                        self.demucs_bin,
-                        "-n", model_name,
-                        "-d", "cpu",
+                        *cmd_prefix,
+                        "-n", chosen_model,
+                        "-d", device,
                         "--overlap", "0.5",
                         "--clip-mode", "rescale",
                         "-o", str(out_root),
                         str(in_file),
                     ]
-                    res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
-                if res.returncode != 0:
-                    err = (res.stderr or res.stdout or "Error en Demucs").strip().splitlines()[-1][:200]
+                    if device == "cuda" and (free_mib or 0) < 3500:
+                        cmd[cmd.index("-o"):cmd.index("-o")] = ["--segment", "7"]
+
+                    res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=480)
+                    if res.returncode != 0 and device == "cuda":
+                        cmd = [
+                            *cmd_prefix,
+                            "-n", chosen_model,
+                            "-d", "cpu",
+                            "--overlap", "0.5",
+                            "--clip-mode", "rescale",
+                            "-o", str(out_root),
+                            str(in_file),
+                        ]
+                        res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
+                    if res.returncode != 0:
+                        err = (res.stderr or res.stdout or "Error en Demucs").strip().splitlines()[-1][:200]
+                        with self._lock:
+                            self._jobs[track_id] = {"status": "error", "filename": orig_filename, "deck": deck, "error": err}
+                        return
+
+                    stem_src_dir = out_root / chosen_model / in_file.stem
                     with self._lock:
-                        self._jobs[track_id] = {"status": "error", "error": err}
-                    return
+                        self._jobs[track_id]["progress"] = 80
+                        self._jobs[track_id]["message"] = "Codificando 5 Stems (VOZ/INST/BASS/KICK/HAT)..."
 
-                stem_src_dir = out_root / model_name / in_file.stem
-                target_lib_dir = dest_library_dir if dest_library_dir is not None else self.library_dir
-                dest_dir = target_lib_dir / _safe_folder_name(orig_filename, track_id)
-                dest_dir.mkdir(parents=True, exist_ok=True)
+                    for dem_name, fx_name in STEM_MAP_DEMUCS.items():
+                        wav_path = stem_src_dir / f"{dem_name}.wav"
+                        if not wav_path.is_file():
+                            raise RuntimeError(f"Falta stem {dem_name}.wav")
+                        self._encode_mp3(wav_path, dest_dir / f"{fx_name}.mp3")
 
-                for dem_name, fx_name in STEM_MAP_DEMUCS.items():
-                    wav_path = stem_src_dir / f"{dem_name}.wav"
-                    if not wav_path.is_file():
-                        raise RuntimeError(f"Falta stem {dem_name}.wav")
-                    mp3_dest = dest_dir / f"{fx_name}.mp3"
-                    if self.ffmpeg_bin:
-                        subprocess.run(
-                            [
-                                self.ffmpeg_bin, "-y", "-loglevel", "error",
-                                "-i", str(wav_path),
-                                "-codec:a", "libmp3lame", "-b:a", "320k",
-                                str(mp3_dest),
-                            ],
-                            check=True,
-                            timeout=90,
-                        )
+                    # Separar drums.wav en kick.mp3 (<=200 Hz) y hat.mp3 (>200 Hz)
+                    drums_wav = stem_src_dir / "drums.wav"
+                    if drums_wav.is_file() and self.ffmpeg_bin:
+                        self._encode_mp3(drums_wav, dest_dir / "kick.mp3", audio_filter="lowpass=f=200:p=2")
+                        self._encode_mp3(drums_wav, dest_dir / "hat.mp3", audio_filter="highpass=f=200:p=2")
                     else:
-                        shutil.copy2(wav_path, mp3_dest)
+                        self.ensure_kick_hat_files(dest_dir)
 
                 meta = {
                     "trackId": track_id,
                     "filename": orig_filename,
-                    "model": model_name,
+                    "model": chosen_model,
+                    "mode": mode,
+                    "stems": list(ALL_STEM_KEYS),
                     "overlap": 0.5,
                     "clipMode": "rescale",
                     "bitrate": "320k",
@@ -1672,11 +2119,21 @@ class AIStemManager:
                     self._index[track_id] = dest_dir
                     self._jobs[track_id] = {
                         "status": "ready",
+                        "filename": orig_filename,
+                        "model": chosen_model,
+                        "mode": mode,
+                        "deck": deck,
+                        "progress": 100,
                         "urls": self._urls_for(track_id),
                     }
             except Exception as exc:
                 with self._lock:
-                    self._jobs[track_id] = {"status": "error", "error": str(exc)[:200]}
+                    self._jobs[track_id] = {
+                        "status": "error",
+                        "filename": orig_filename,
+                        "deck": deck,
+                        "error": str(exc)[:200],
+                    }
             finally:
                 shutil.rmtree(tmp_dir, ignore_errors=True)
 
@@ -1692,9 +2149,20 @@ class PanelHandler(BaseHTTPRequestHandler):
             return
         sys.stderr.write("[PADMASTER VDJ] " + (fmt % args) + "\n")
 
+    def _send_cors_headers(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Filename, X-Model, X-Mode, X-Deck")
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self._send_cors_headers()
+        self.end_headers()
+
     def _send_json(self, status: int, payload: dict) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
+        self._send_cors_headers()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
@@ -1703,6 +2171,7 @@ class PanelHandler(BaseHTTPRequestHandler):
 
     def _send_bytes(self, status: int, data: bytes, content_type: str, cache: str = "public, max-age=3600") -> None:
         self.send_response(status)
+        self._send_cors_headers()
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", cache)
@@ -1712,18 +2181,29 @@ class PanelHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
 
-        if parsed.path in ("/", "/index.html", "/panel_efectos_dj.html"):
-            if not HTML_FILE.is_file():
-                self._send_json(404, {"ok": False, "error": f"No se encontró {HTML_FILE}"})
+        if parsed.path in STUDIO_PAGE_ROUTES:
+            fname = STUDIO_PAGE_ROUTES[parsed.path]
+            page_file = SCRIPT_DIR / fname
+            if not page_file.is_file():
+                alt = SCRIPT_DIR.parent / "wpf-app" / "dist" / fname
+                if alt.is_file():
+                    page_file = alt
+            if not page_file.is_file():
+                self._send_json(404, {"ok": False, "error": f"No se encontró {fname}"})
                 return
-            self._send_bytes(200, HTML_FILE.read_bytes(), "text/html; charset=utf-8", "no-store")
+            self._send_bytes(200, page_file.read_bytes(), "text/html; charset=utf-8", "no-store")
             return
 
-        if parsed.path in ("/phone", "/phone.html", "/phone_live.html"):
-            if not PHONE_HTML_FILE.is_file():
-                self._send_json(404, {"ok": False, "error": "phone_live.html no encontrado"})
-                return
-            self._send_bytes(200, PHONE_HTML_FILE.read_bytes(), "text/html; charset=utf-8", "no-store")
+        if parsed.path.startswith("/samples/"):
+            rel_name = urllib.parse.unquote(parsed.path[len("/samples/"):]).lstrip("/")
+            if rel_name and ".." not in rel_name and "/" not in rel_name and "\\" not in rel_name:
+                for sdir in SAMPLES_SEARCH_DIRS:
+                    cand = sdir / rel_name
+                    if cand.is_file():
+                        ctype = "application/json; charset=utf-8" if cand.suffix.lower() == ".json" else guess_audio_mime(cand.name)
+                        self._send_bytes(200, cand.read_bytes(), ctype, "public, max-age=86400")
+                        return
+            self._send_json(404, {"ok": False, "error": f"Sample no encontrado: {rel_name}"})
             return
 
         if parsed.path == "/api/midi/phone-events":
@@ -1738,7 +2218,17 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "latest": latest, "events": evts})
             return
 
-        if parsed.path in ("/panel_fx.css", "/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg"):
+        if parsed.path == "/favicon.ico":
+            ico = SCRIPT_DIR / "panel-fx-vdj.svg"
+            if ico.is_file():
+                self._send_bytes(200, ico.read_bytes(), "image/svg+xml", "public, max-age=86400")
+            else:
+                self.send_response(204)
+                self._send_cors_headers()
+                self.end_headers()
+            return
+
+        if parsed.path in ("/panel_fx.css", "/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg", "/fx_sync.js"):
             asset_file = SCRIPT_DIR / parsed.path.lstrip("/")
             if asset_file.is_file():
                 mime_map = {
@@ -1750,6 +2240,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                 cache_hdr = "public, max-age=86400" if asset_file.name == "tailwindcss.min.js" else "no-store"
                 self._send_bytes(200, asset_file.read_bytes(), ctype, cache_hdr)
                 return
+
+        if parsed.path == "/api/demucs/status":
+            self._send_json(200, AI_STEMS.get_demucs_status())
+            return
 
         if parsed.path == "/api/stems-library":
             self._send_json(200, AI_STEMS.get_library_summary())
@@ -1767,8 +2261,11 @@ class PanelHandler(BaseHTTPRequestHandler):
 
         if parsed.path.startswith("/stems/"):
             parts = parsed.path.strip("/").split("/")
-            if len(parts) == 3 and re.match(r"^[a-f0-9]{8,32}$", parts[1]) and parts[2] in ("vocal.mp3", "instru.mp3", "bass.mp3", "beat.mp3"):
+            valid_stems = {f"{k}.mp3" for k in ALL_STEM_KEYS}
+            if len(parts) == 3 and re.match(r"^[a-f0-9]{8,32}$", parts[1]) and parts[2] in valid_stems:
                 resolved_dir = AI_STEMS.resolve_dir(parts[1])
+                if resolved_dir and parts[2] in ("kick.mp3", "hat.mp3") and not (resolved_dir / parts[2]).is_file():
+                    AI_STEMS.ensure_kick_hat_files(resolved_dir)
                 stem_file = (resolved_dir / parts[2]) if resolved_dir else (STEMS_CACHE_DIR / parts[1] / parts[2])
                 if stem_file.is_file():
                     total = stem_file.stat().st_size
@@ -1786,6 +2283,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                                 fh.seek(start)
                                 chunk = fh.read(chunk_len)
                             self.send_response(206)
+                            self._send_cors_headers()
                             self.send_header("Content-Type", "audio/mpeg")
                             self.send_header("Accept-Ranges", "bytes")
                             self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
@@ -1798,6 +2296,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                             pass
                     raw = stem_file.read_bytes()
                     self.send_response(200)
+                    self._send_cors_headers()
                     self.send_header("Content-Type", "audio/mpeg")
                     self.send_header("Accept-Ranges", "bytes")
                     self.send_header("Content-Length", str(len(raw)))
@@ -1947,6 +2446,19 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "preset": None, "path": str(preset_path)})
             return
 
+        if parsed.path == "/api/studio-preset":
+            studio_path = (self.vdj_dir if self.vdj_dir.is_dir() else SCRIPT_DIR) / "fx_studio_6decks_preset.json"
+            if studio_path.is_file():
+                try:
+                    content = json.loads(studio_path.read_text(encoding="utf-8"))
+                    self._send_json(200, {"ok": True, "preset": content, "path": str(studio_path)})
+                    return
+                except Exception as exc:
+                    self._send_json(500, {"ok": False, "error": str(exc)})
+                    return
+            self._send_json(200, {"ok": True, "preset": None, "path": str(studio_path)})
+            return
+
         if parsed.path == "/api/master-rec/status":
             self._send_json(200, MASTER_REC.status())
             return
@@ -1973,13 +2485,50 @@ class PanelHandler(BaseHTTPRequestHandler):
 
         if parsed.path == "/api/separate-stems":
             fname = urllib.parse.unquote(self.headers.get("X-Filename", "track.mp3"))
-            self._send_json(200, AI_STEMS.submit(body, fname))
+            model_name = self.headers.get("X-Model", "").strip() or None
+            mode = self.headers.get("X-Mode", "").strip() or None
+            deck = self.headers.get("X-Deck", "").strip()
+            self._send_json(200, AI_STEMS.submit(body, fname, model_name=model_name, mode=mode, deck=deck))
             return
 
         try:
             data = json.loads(body.decode("utf-8"))
         except Exception as exc:
             self._send_json(400, {"ok": False, "error": f"JSON inválido: {exc}"})
+            return
+
+        if parsed.path == "/api/demucs/separate-deck":
+            try:
+                base_url = str(data.get("baseUrl") or DEFAULT_VDJ_URL).rstrip("/")
+                token = str(data.get("token") or "").strip()
+                deck_id = int(data.get("deck") or 1)
+                model_name = str(data.get("model") or "").strip() or None
+                mode = str(data.get("mode") or "").strip() or None
+                res = AI_STEMS.separate_vdj_deck(base_url, token, deck_id, model_name=model_name, mode=mode)
+                self._send_json(200 if res.get("ok") else 400, res)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
+        if parsed.path == "/api/demucs/separate-path":
+            try:
+                fpath = str(data.get("path") or "").strip()
+                model_name = str(data.get("model") or "").strip() or None
+                mode = str(data.get("mode") or "").strip() or None
+                deck = str(data.get("deck") or "").strip()
+                res = AI_STEMS.separate_local_path(fpath, model_name=model_name, mode=mode, deck=deck)
+                self._send_json(200 if res.get("ok") else 400, res)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
+        if parsed.path == "/api/demucs/delete":
+            try:
+                tid = str(data.get("trackId") or "").strip()
+                res = AI_STEMS.delete_track(tid)
+                self._send_json(200 if res.get("ok") else 400, res)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
             return
 
         if parsed.path == "/api/master-rec/start":
@@ -2002,6 +2551,8 @@ class PanelHandler(BaseHTTPRequestHandler):
                     music_dir=data.get("musicDir") if "musicDir" in data else None,
                     auto_scan_on_start=data.get("autoScanOnStart") if "autoScanOnStart" in data else None,
                     recursive=data.get("recursive") if "recursive" in data else None,
+                    model=data.get("model") if "model" in data else None,
+                    mode=data.get("mode") if "mode" in data else None,
                     persist=True,
                 )
                 self._send_json(200 if res.get("ok") else 400, res)
@@ -2047,6 +2598,19 @@ class PanelHandler(BaseHTTPRequestHandler):
                     encoding="utf-8",
                 )
                 self._send_json(200, {"ok": True, "path": str(preset_path)})
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return
+
+        if parsed.path == "/api/studio-preset":
+            studio_path = (self.vdj_dir if self.vdj_dir.is_dir() else SCRIPT_DIR) / "fx_studio_6decks_preset.json"
+            try:
+                studio_path.parent.mkdir(parents=True, exist_ok=True)
+                studio_path.write_text(
+                    json.dumps(data.get("preset"), ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+                self._send_json(200, {"ok": True, "path": str(studio_path)})
             except Exception as exc:
                 self._send_json(500, {"ok": False, "error": str(exc)})
             return

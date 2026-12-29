@@ -15,10 +15,13 @@ public partial class MainWindow : Window
     private static readonly string StudioUrl = $"http://127.0.0.1:{Port}/studio";
     private Process? _bridgeProcess;
     private readonly string _distFolder;
+    private CoreWebView2Environment? _webViewEnv;
+    private readonly List<Window> _childWindows = new();
 
     public MainWindow()
     {
         InitializeComponent();
+        Title = "FX Studio — 6 Decks · Demucs IA · Versión Final";
         _distFolder = Path.Combine(AppContext.BaseDirectory, "dist");
         Loaded += OnWindowLoaded;
         Closed += OnWindowClosed;
@@ -27,33 +30,16 @@ public partial class MainWindow : Window
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
         await EnsurePythonBridgeAsync();
-        await StudioWebView.EnsureCoreWebView2Async();
 
-        var core = StudioWebView.CoreWebView2;
-        core.Settings.AreDevToolsEnabled = true;
-        core.Settings.IsStatusBarEnabled = false;
+        var userDataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FXStudio6Decks",
+            "WebView2");
+        Directory.CreateDirectory(userDataDir);
+        _webViewEnv = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+        await StudioWebView.EnsureCoreWebView2Async(_webViewEnv);
 
-        if (Directory.Exists(_distFolder))
-        {
-            core.SetVirtualHostNameToFolderMapping(
-                VirtualHost,
-                _distFolder,
-                CoreWebView2HostResourceAccessKind.Allow);
-        }
-
-        // Abrir Piano, MIDI, Micrófono FX y Clásico VDJ en ventanas WPF nativas separadas
-        core.NewWindowRequested += (s, args) =>
-        {
-            args.Handled = true;
-            var targetUri = args.Uri;
-            var childTitle = targetUri.Contains("piano") ? "FX Studio — Piano + Samples + Editor"
-                : targetUri.Contains("midi") ? "FX Studio — MIDI C1–C6"
-                : targetUri.Contains("mic") ? "FX Studio — Micrófono FX"
-                : "FX Studio — Panel Clásico VirtualDJ";
-
-            var childWin = CreateChildWebWindow(childTitle, targetUri);
-            childWin.Show();
-        };
+        ConfigureCoreWebView(StudioWebView.CoreWebView2);
 
         if (await IsServerReadyAsync())
         {
@@ -67,37 +53,86 @@ public partial class MainWindow : Window
         {
             StudioWebView.NavigateToString(
                 "<body style='background:#0b0f17;color:#f8fafc;font-family:sans-serif;padding:24px'>" +
-                "<h2>FX Studio</h2><p>No se encontró dist/panel_fx_studio.html ni el puente en http://127.0.0.1:8770.</p></body>");
+                "<h2>FX Studio 6 Decks</h2><p>No se encontró dist/panel_fx_studio.html ni el puente en http://127.0.0.1:8770.</p></body>");
         }
     }
 
-    private Window CreateChildWebWindow(string title, string uri)
+    private void ConfigureCoreWebView(CoreWebView2 core)
     {
-        var wv = new WebView2();
-        var win = new Window
+        core.Settings.AreDevToolsEnabled = true;
+        core.Settings.IsStatusBarEnabled = false;
+
+        if (Directory.Exists(_distFolder))
         {
-            Title = title,
-            Width = 1260,
-            Height = 820,
-            Background = new SolidColorBrush(Color.FromRgb(11, 15, 23)),
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Owner = this,
-            Content = wv
+            core.SetVirtualHostNameToFolderMapping(
+                VirtualHost,
+                _distFolder,
+                CoreWebView2HostResourceAccessKind.Allow);
+        }
+
+        // Conceder automáticamente micrófono, MIDI y portapapeles para orígenes locales
+        core.PermissionRequested += (_, permArgs) =>
+        {
+            if (permArgs.Uri.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                permArgs.Uri.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase) ||
+                permArgs.Uri.StartsWith($"https://{VirtualHost}", StringComparison.OrdinalIgnoreCase))
+            {
+                permArgs.State = CoreWebView2PermissionState.Allow;
+            }
         };
 
-        win.Loaded += async (_, _) =>
+        // Abrir todas las pestañas independientes en ventanas WPF nativas compartiendo entorno/BroadcastChannel
+        core.NewWindowRequested += async (_, args) =>
         {
-            await wv.EnsureCoreWebView2Async();
-            if (Directory.Exists(_distFolder))
+            var deferral = args.GetDeferral();
+            try
             {
-                wv.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                    VirtualHost,
-                    _distFolder,
-                    CoreWebView2HostResourceAccessKind.Allow);
+                args.Handled = true;
+                var targetUri = args.Uri ?? "";
+                var (childTitle, w, h) = ResolveChildWindowMeta(targetUri);
+
+                var wv = new WebView2();
+                var win = new Window
+                {
+                    Title = childTitle,
+                    Width = w,
+                    Height = h,
+                    Background = new SolidColorBrush(Color.FromRgb(11, 15, 23)),
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    Owner = this,
+                    Content = wv
+                };
+                _childWindows.Add(win);
+                win.Closed += (_, _) => _childWindows.Remove(win);
+                win.Show();
+
+                await wv.EnsureCoreWebView2Async(_webViewEnv);
+                ConfigureCoreWebView(wv.CoreWebView2);
+                args.NewWindow = wv.CoreWebView2;
             }
-            wv.Source = new Uri(uri);
+            catch
+            {
+                // Ignorar errores de apertura cancelada
+            }
+            finally
+            {
+                deferral.Complete();
+            }
         };
-        return win;
+    }
+
+    private static (string title, double width, double height) ResolveChildWindowMeta(string uri)
+    {
+        var low = uri.ToLowerInvariant();
+        if (low.Contains("piano")) return ("FX Studio — Piano + Samples + Editor", 1320, 860);
+        if (low.Contains("midi")) return ("FX Studio — MIDI C1–C6 (Deck 5)", 1320, 860);
+        if (low.Contains("microfono") || low.Contains("/mic")) return ("FX Studio — Micrófono FX en Vivo", 920, 680);
+        if (low.Contains("demucs")) return ("FX Studio — Demucs IA (5 Stems)", 1280, 860);
+        if (low.Contains("conectar")) return ("FX Studio — Conectar VirtualDJ / Mixxx / Android", 980, 720);
+        if (low.Contains("barra")) return ("FX Studio — Barra Superior / Master", 960, 640);
+        if (low.Contains("config")) return ("FX Studio — Configuración (6 Decks)", 980, 740);
+        if (low.Contains("phone")) return ("FX Studio — Phone Live", 460, 820);
+        return ("FX Studio — Panel Clásico VirtualDJ", 1380, 880);
     }
 
     private async Task<bool> IsServerReadyAsync()
@@ -121,33 +156,42 @@ public partial class MainWindow : Window
         var candidates = new[]
         {
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "PanelFX", "iniciar_panel_vdj.py")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "iniciar_panel_vdj.py")),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "PanelFX", "iniciar_panel_vdj.py")),
         };
         var script = candidates.FirstOrDefault(File.Exists);
         if (script == null) return;
 
-        try
+        foreach (var py in new[] { "python", "py" })
         {
-            _bridgeProcess = Process.Start(new ProcessStartInfo("python", $"\"{script}\" --port {Port} --no-browser")
+            try
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = Path.GetDirectoryName(script) ?? AppContext.BaseDirectory
-            });
-            for (var i = 0; i < 12; i++)
-            {
-                if (await IsServerReadyAsync()) break;
-                await Task.Delay(250);
+                var argLine = py == "py" ? $"-3 \"{script}\" --port {Port} --no-browser" : $"\"{script}\" --port {Port} --no-browser";
+                _bridgeProcess = Process.Start(new ProcessStartInfo(py, argLine)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = Path.GetDirectoryName(script) ?? AppContext.BaseDirectory
+                });
+                for (var i = 0; i < 16; i++)
+                {
+                    if (await IsServerReadyAsync()) return;
+                    await Task.Delay(250);
+                }
             }
-        }
-        catch
-        {
-            // Funciona 100% offline con https://fxstudio.local/ mapeado a dist/
+            catch
+            {
+                // Intentar siguiente ejecutable de Python o usar modo offline https://fxstudio.local/
+            }
         }
     }
 
     private void OnWindowClosed(object? sender, EventArgs e)
     {
+        foreach (var child in _childWindows.ToArray())
+        {
+            try { child.Close(); } catch { }
+        }
         try
         {
             if (_bridgeProcess is { HasExited: false })

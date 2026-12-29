@@ -1,12 +1,12 @@
 {
-  "app": "FX STUDIO",
-  "version": "2.5.0",
-  "updatedAt": "2026-12-18T23:47:12Z",
+  "app": "FX STUDIO 6 DECKS",
+  "version": "3.0.0",
+  "updatedAt": "2026-12-29T01:37:39Z",
   "files": {
-    "panel_efectos_dj.html": "02afa2f09e7d23b7006c8704ca1c1e240a313c66ee05fb95a122be90d3a6710f",
+    "panel_efectos_dj.html": "258da5d08b411b0b4bd5941ae1f364fa6adcfda18d0e220adb5fe8d1c23db4c0",
     "panel_fx.css": "868e8647826b27f48c8a030423d37cb4b315851480526634685e8bf05bc5711e",
-    "iniciar_panel_vdj.py": "764874445329add83c270bae790b55a04f86391ef3424c0ed443af93c4929bf4",
-    "fx_studio_desktop.py": "786700d5a681cd448ed2c892862207f0e64e8b40265ba996f4dbd8fb6fb1ff6d",
+    "iniciar_panel_vdj.py": "dd3c682cdd7db9010844fe42235e7501a18db69ff113617bd99475193528dbf4",
+    "fx_studio_desktop.py": "173ab33840348c3ba7f56951d3d36ac06962b001b743b2ef48467300187068d7",
     "fx_studio_upgrade.py": "7af59245acfddd45cd70648417a0e757d6ebc92f2a6069be87627eb97cb56163",
     "actualizar_fx_studio.py": "39677a6bca7d6f71cdd39d637fde6bd617ccef1c442c5f917c03cd9ed4dc0e4e",
     "actualizar_fx_studio.sh": "a2b05e5e408d2d7163188ce39718d147cd10c53a9b0e887053eda4f67cb2a537",
@@ -27,6 +27,15 @@
     "mixxx/FX_MASTER_Mixxx.js": "2a31efb6befd5ac4d0bc16d87b5bce0f8c5b1246dc3d9359cfd082cf7761411b",
     "mixxx/FX_MASTER_Mixxx.midi.xml": "3c42610de4a37ebede687c14ea8b25368cd1dbe2e59ef870bf3d2cb5d1640d4c",
     "mixxx/instalar_en_mixxx_linux.sh": "bf2e8e49b0555d15dbd76ca50467342a60028481e8549ed66243c170d1377831",
-    "mixxx/instalar_en_mixxx_windows.bat": "2162ddfe1009ea53f58edcb928938f6a59d49ad265e62c9d8d53692e134e3213"
+    "mixxx/instalar_en_mixxx_windows.bat": "2162ddfe1009ea53f58edcb928938f6a59d49ad265e62c9d8d53692e134e3213",
+    "panel_fx_studio.html": "6ddadaecf7ad3fdb87371264e94b42efa5570c84b7aa3e4bcbe32604a975922c",
+    "fx_sync.js": "e25e658847829a3912b18bfd5bb17b58eab4d02c77a983e746a4780be98d7f17",
+    "ventana_piano.html": "9f8988707a0cef8bfb66628bbac0a7892fb302d66ad5edeb74ef52cec00e6640",
+    "ventana_midi.html": "4ede197e926c254a96fb832c71dea6fd3e5b94372a287c44b5a60af26a0a9aa6",
+    "ventana_microfono.html": "acbff4b1cd6f8d4e8f580fd9a33edaaa11f63efefbdccc088eff0ceb42e3021d",
+    "ventana_demucs.html": "01138048b3ae5523792c021060e33a400aec6cddbc00846d21e0ab480436b869",
+    "ventana_conectar.html": "514e758823f25b0b5b7609773d141e3879c1ac1d9d81efbf2238c1835dc712c0",
+    "ventana_barra.html": "5321bacd0890e25ee91c763f33a0eeaa1dd68cbe9247a99944aab16f72d575ee",
+    "ventana_config.html": "db61c8658305b46c0971149d8a406fba0f60fc782f855e6761bf0b4f40b3cadf"
   }
 }

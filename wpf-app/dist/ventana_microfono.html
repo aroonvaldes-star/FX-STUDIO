@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FX Studio · Filtros de Micrófono en Vivo</title>
   <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
   <style>
     .knob-dial {
       width: 38px;
@@ -378,6 +379,19 @@
 
       renderPresets();
       renderKnobs();
+
+      if (window.FXSync) {
+        const broadcastMic = () => {
+          FXSync.emit('mic:state', {
+            active: micOn,
+            monitor: monitorOn,
+            preset: activePreset ? activePreset.name : ''
+          });
+        };
+        document.getElementById('micToggleBtn')?.addEventListener('click', () => setTimeout(broadcastMic, 120));
+        document.getElementById('monitorToggleBtn')?.addEventListener('click', () => setTimeout(broadcastMic, 60));
+        broadcastMic();
+      }
     })();
   </script>
 </body>

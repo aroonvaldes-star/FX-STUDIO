@@ -31,17 +31,25 @@ public partial class MainWindow : Window
     {
         try
         {
-            var script = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../iniciar_panel_vdj.py"));
-            if (!File.Exists(script))
+            var candidates = new[]
             {
-                script = "/home/aroonvaldes/Escritorio/FX studio/PanelFX/PanelFX-dev/iniciar_panel_vdj.py";
+                Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "PanelFX", "iniciar_panel_vdj.py")),
+                Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "PanelFX", "iniciar_panel_vdj.py")),
+                Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "PanelFX", "iniciar_panel_vdj.py")),
+            };
+            var script = candidates.FirstOrDefault(File.Exists);
+            if (script == null)
+            {
+                StatusText.Text = "No se encontró PanelFX/iniciar_panel_vdj.py";
+                return;
             }
             Process.Start(new ProcessStartInfo("python3", $"\"{script}\" --port 8770 --no-browser")
             {
                 UseShellExecute = false,
-                CreateNoWindow = true
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetDirectoryName(script) ?? AppContext.BaseDirectory
             });
-            StatusText.Text = "Puente Python iniciado en http://127.0.0.1:8770";
+            StatusText.Text = "Puente Python + Demucs iniciado en http://127.0.0.1:8770";
         }
         catch (Exception ex)
         {
@@ -53,5 +61,9 @@ public partial class MainWindow : Window
     private void OnOpenPiano(object? sender, RoutedEventArgs e) => OpenUrl("/piano");
     private void OnOpenMidi(object? sender, RoutedEventArgs e) => OpenUrl("/midi");
     private void OnOpenMic(object? sender, RoutedEventArgs e) => OpenUrl("/mic");
+    private void OnOpenDemucs(object? sender, RoutedEventArgs e) => OpenUrl("/demucs");
+    private void OnOpenConnect(object? sender, RoutedEventArgs e) => OpenUrl("/conectar");
+    private void OnOpenBarra(object? sender, RoutedEventArgs e) => OpenUrl("/barra");
+    private void OnOpenConfig(object? sender, RoutedEventArgs e) => OpenUrl("/config");
     private void OnOpenClassic(object? sender, RoutedEventArgs e) => OpenUrl("/panel_efectos_dj.html");
 }

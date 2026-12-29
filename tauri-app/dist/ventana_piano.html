@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FX Studio · Caja de Sonidos + Piano Completo + FX Lateral</title>
   <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
   <style>
     .piano-scroll {
       overflow-x: auto;
@@ -1832,6 +1833,32 @@
       renderFullKeyboard();
       renderSamplesGrid();
       renderSideFx();
+
+      if (window.FXSync) {
+        const emitPianoFx = () => {
+          FXSync.emit('piano:fx-sync', {
+            deck: document.getElementById('targetDeck')?.value || '6',
+            activeFx: sideFx.filter((f) => f.active).map((f) => ({ name: f.name, knobs: f.knobs }))
+          });
+        };
+        FXSync.on((msg) => {
+          if (msg.type === 'fx:kill-all') {
+            sideFx.forEach((f) => { f.active = false; });
+            saveSideFx(); syncAudioFxChain(); renderSideFx();
+          } else if (msg.type === 'deck:fx-toggle' && String(msg.payload?.deck) === String(document.getElementById('targetDeck')?.value || '6')) {
+            const match = sideFx.find((f) => f.name.toLowerCase() === String(msg.payload?.fxName || '').toLowerCase());
+            if (match) {
+              match.active = Boolean(msg.payload.active);
+              saveSideFx(); syncAudioFxChain(); renderSideFx();
+            }
+          } else if (msg.type === 'deck:volume' && String(msg.payload?.deck) === String(document.getElementById('targetDeck')?.value || '6')) {
+            const sl = document.getElementById('volSlider');
+            if (sl) { sl.value = String(msg.payload.value); sl.dispatchEvent(new Event('input')); }
+          }
+        });
+        document.getElementById('targetDeck')?.addEventListener('change', emitPianoFx);
+        emitPianoFx();
+      }
     })();
   </script>
 </body>
