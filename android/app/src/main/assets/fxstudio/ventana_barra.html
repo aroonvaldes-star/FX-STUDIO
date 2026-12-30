@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX Studio · Barra Superior / Master Control</title>
+  <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
+  <script src="./vdj_waveforms.js"></script>
+  <style id="fxstudio-standalone-theme">
+    :root {
+      --background: #0b0f17;
+      --content: #0f172a;
+      --card: #111827;
+      --sidebar: #0f172a;
+      --card-border: #1e293b;
+      --border: #334155;
+      --foreground: #f8fafc;
+      --muted-foreground: #cbd5e1;
+      --placeholder: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #020617;
+      --secondary: #1e293b;
+      --secondary-foreground: #f8fafc;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+    html, body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    .pill-btn[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 space-y-3 text-xs">
+  <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-black">MASTER</span>
+      <div>
+        <h1 class="text-sm font-extrabold">Barra Superior Independiente (Sincronizada con los 6 Decks)</h1>
+        <p id="statusLine" class="text-[11px] font-mono text-[var(--muted-foreground)]">Sincronizada en vivo vía BroadcastChannel</p>
+      </div>
+    </div>
+    <button id="killAllFxBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-extrabold shadow">
+      ⚡ APAGAR TODOS LOS FX (6 DECKS)
+    </button>
+  </header>
+
+  <!-- Visor Doble de Ondas Beat-Match estilo VirtualDJ sincronizado con los 6 Decks -->
+  <section class="bg-[#05070b] border border-[var(--border)] rounded-xl overflow-hidden">
+    <div class="px-3 py-1.5 bg-[var(--card)] border-b border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div class="flex items-center gap-2">
+        <span class="px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-mono font-black text-[10px]">VDJ WAVE</span>
+        <span class="font-bold">Ondas Beat-Match en Vivo (Sincronizado)</span>
+      </div>
+      <div class="flex items-center gap-2 font-mono text-[10px]">
+        <select id="barWaveTopSel" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-sky-300 font-bold">
+          <option value="A">DECK A</option><option value="B">DECK B</option><option value="C">DECK C</option><option value="D">DECK D</option><option value="5">DECK 5</option><option value="6">DECK 6</option>
+        </select>
+        <select id="barWaveBotSel" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-rose-300 font-bold">
+          <option value="A">DECK A</option><option value="B" selected>DECK B</option><option value="C">DECK C</option><option value="D">DECK D</option><option value="5">DECK 5</option><option value="6">DECK 6</option>
+        </select>
+      </div>
+    </div>
+    <canvas id="barDualWaveCanvas" class="w-full h-28 block"></canvas>
+  </section>
+
+  <!-- Modo FX + Decks visibles + OBS / Post-Fader -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="font-bold uppercase text-[var(--muted-foreground)] mr-1">Modo FX:</span>
+        <button type="button" data-fxmode="multi" class="pill-btn fxmode-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">Multi</button>
+        <button type="button" data-fxmode="col" class="pill-btn fxmode-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">1/Col</button>
+        <button type="button" data-fxmode="single" class="pill-btn fxmode-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">Solo 1</button>
+        <button type="button" data-fxmode="hold" class="pill-btn fxmode-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">Hold ⚡</button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="font-bold uppercase text-[var(--muted-foreground)] mr-1">Decks:</span>
+        <button type="button" data-vis="1" class="pill-btn vis-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">1</button>
+        <button type="button" data-vis="2" class="pill-btn vis-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">2</button>
+        <button type="button" data-vis="3" class="pill-btn vis-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">3</button>
+        <button type="button" data-vis="4" class="pill-btn vis-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">4</button>
+        <button type="button" data-vis="5" class="pill-btn vis-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">5</button>
+        <button type="button" data-vis="6" class="pill-btn vis-btn px-2.5 py-1 rounded border border-[var(--border)] font-bold">6</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-[var(--card-border)]">
+      <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] flex items-center gap-2">
+        <span class="font-bold text-[var(--muted-foreground)] uppercase">Vol Master</span>
+        <input id="masterVolSlider" type="range" min="0" max="100" value="85" class="flex-1 accent-[var(--primary)] cursor-pointer" />
+        <span id="masterVolVal" class="font-mono font-bold w-9 text-right">85%</span>
+      </div>
+      <button id="obsToggleBtn" type="button" class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold">OBS Mode: OFF</button>
+      <button id="postFaderBtn" type="button" class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold">Post-Fader: ON</button>
+    </div>
+  </section>
+
+  <!-- Grabador Master Real WAV -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <span class="font-bold uppercase tracking-wider text-rose-300">Grabación Master Real (WAV 44.1 kHz)</span>
+        <div id="recInfoLbl" class="font-mono text-[11px] text-[var(--muted-foreground)]">Listo para grabar el Master en PADMASTER.bank</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="recTimer" class="font-mono font-extrabold text-sm text-rose-300">00:00</span>
+        <button id="recStartBtn" type="button" class="px-3.5 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-extrabold">● REC MASTER</button>
+        <button id="recStopBtn" type="button" class="hidden px-3.5 py-1.5 rounded border border-rose-400 text-rose-200 font-extrabold">■ DETENER Y GUARDAR</button>
+      </div>
+    </div>
+    <canvas id="recWaveCanvas" width="760" height="58" class="w-full h-14 rounded-lg bg-[var(--background)] border border-[var(--border)]"></canvas>
+  </section>
+
+  <!-- Accesos rápidos a las demás ventanas separadas -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+    <span class="font-bold uppercase text-[var(--muted-foreground)]">Abrir Ventanas Independientes</span>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" data-open="ventana_demucs.html" data-name="fx_demucs" class="open-win-btn px-3 py-1.5 rounded bg-emerald-500 text-slate-950 font-bold">Demucs IA ↗</button>
+      <button type="button" data-open="ventana_piano.html" data-name="fx_piano" class="open-win-btn px-3 py-1.5 rounded bg-amber-400 text-slate-950 font-bold">Piano + Samples ↗</button>
+      <button type="button" data-open="ventana_midi.html" data-name="fx_midi" class="open-win-btn px-3 py-1.5 rounded bg-violet-400 text-slate-950 font-bold">MIDI C1–C6 ↗</button>
+      <button type="button" data-open="ventana_microfono.html" data-name="fx_mic" class="open-win-btn px-3 py-1.5 rounded bg-pink-400 text-slate-950 font-bold">Micrófono FX ↗</button>
+      <button type="button" data-open="ventana_conectar.html" data-name="fx_connect" class="open-win-btn px-3 py-1.5 rounded bg-sky-400 text-slate-950 font-bold">Conectar VDJ/Mixxx ↗</button>
+      <button type="button" data-open="ventana_config.html" data-name="fx_config" class="open-win-btn px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold">Configuración ↗</button>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      let recPollTimer = null;
+      const synthWaveByDeck = new Map();
+      let latestWaveState = { zoom: 1, top: null, bottom: null, updatedAt: 0 };
+
+      function getOrBuildWave(track) {
+        if (!track || !window.VDJWaveforms) return null;
+        const waveBpm = track.baseBpm || track.bpm || 128;
+        const key = `${track.letter}|${track.title}|${Math.round(waveBpm)}`;
+        if (!synthWaveByDeck.has(key)) {
+          synthWaveByDeck.set(key, VDJWaveforms.createSyntheticBeatWave(waveBpm, track.duration || 180, key));
+        }
+        return synthWaveByDeck.get(key);
+      }
+
+      function renderBarDualWave() {
+        const cv = document.getElementById('barDualWaveCanvas');
+        if (cv && window.VDJWaveforms) {
+          const s = FXSync.getSettings();
+          const dt = latestWaveState.updatedAt ? Math.min(0.25, (performance.now() - latestWaveState.updatedAt) / 1000) : 0;
+          const buildSnap = (tr, fallbackLetter) => {
+            if (!tr) return { letter: fallbackLetter, title: 'Listo', bpm: 128, curTime: 0, wave: null };
+            const rate = tr.playbackRate || 1;
+            const cur = (tr.curTime || 0) + (tr.playing ? dt * rate : 0);
+            return Object.assign({}, tr, { curTime: cur, wave: getOrBuildWave(tr) });
+          };
+          const top = buildSnap(latestWaveState.top, s.waveTopDeck || 'A');
+          const bot = buildSnap(latestWaveState.bottom, s.waveBottomDeck || 'B');
+          VDJWaveforms.renderDualBeatVisualizer(cv, top, bot, { zoom: latestWaveState.zoom || s.waveZoom || 1 });
+        }
+        requestAnimationFrame(renderBarDualWave);
+      }
+
+      function renderState() {
+        const s = FXSync.getSettings();
+        document.querySelectorAll('.fxmode-btn').forEach((b) => {
+          b.dataset.active = String(b.dataset.fxmode === s.fxMode);
+        });
+        document.querySelectorAll('.vis-btn').forEach((b) => {
+          b.dataset.active = String(Number(b.dataset.vis) === Number(s.visibleDecks));
+        });
+        document.getElementById('masterVolSlider').value = String(s.masterVol ?? 85);
+        document.getElementById('masterVolVal').textContent = `${s.masterVol ?? 85}%`;
+
+        const obsBtn = document.getElementById('obsToggleBtn');
+        obsBtn.textContent = `OBS Mode: ${s.obsMode ? 'ON' : 'OFF'}`;
+        obsBtn.style.borderColor = s.obsMode ? '#10b981' : 'var(--border)';
+        obsBtn.style.color = s.obsMode ? '#6ee7b7' : 'var(--foreground)';
+
+        const pfBtn = document.getElementById('postFaderBtn');
+        pfBtn.textContent = `Post-Fader: ${s.postFader ? 'ON' : 'OFF'}`;
+        pfBtn.style.borderColor = s.postFader ? 'var(--primary)' : 'var(--border)';
+
+        const topSel = document.getElementById('barWaveTopSel');
+        const botSel = document.getElementById('barWaveBotSel');
+        if (topSel && s.waveTopDeck) topSel.value = s.waveTopDeck;
+        if (botSel && s.waveBottomDeck) botSel.value = s.waveBottomDeck;
+      }
+
+      document.getElementById('barWaveTopSel')?.addEventListener('change', (e) => FXSync.saveSettings({ waveTopDeck: e.target.value }));
+      document.getElementById('barWaveBotSel')?.addEventListener('change', (e) => FXSync.saveSettings({ waveBottomDeck: e.target.value }));
+
+      document.getElementById('killAllFxBtn').addEventListener('click', () => {
+        FXSync.emit('fx:kill-all', {});
+        for (let d = 1; d <= 4; d++) {
+          FXSync.sendVdj('execute', `deck ${d} effect_disable_all`).catch(() => {});
+        }
+        document.getElementById('statusLine').textContent = '✓ Todos los FX apagados en los 6 Decks.';
+      });
+
+      document.querySelectorAll('.fxmode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.fxmode || 'multi';
+          FXSync.saveSettings({ fxMode: mode });
+          renderState();
+          document.getElementById('statusLine').textContent = `Modo FX sincronizado: ${mode.toUpperCase()}`;
+        });
+      });
+
+      document.querySelectorAll('.vis-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const vis = Number(btn.dataset.vis) || 6;
+          FXSync.saveSettings({ visibleDecks: vis });
+          renderState();
+          document.getElementById('statusLine').textContent = `Decks visibles: ${vis}`;
+        });
+      });
+
+      document.getElementById('masterVolSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        document.getElementById('masterVolVal').textContent = `${v}%`;
+        FXSync.saveSettings({ masterVol: v });
+        FXSync.emit('master:volume', { value: v });
+        FXSync.sendVdj('execute', `master_volume ${v}%`).catch(() => {});
+      });
+
+      document.getElementById('obsToggleBtn').addEventListener('click', () => {
+        const s = FXSync.getSettings();
+        FXSync.saveSettings({ obsMode: !s.obsMode });
+        renderState();
+      });
+
+      document.getElementById('postFaderBtn').addEventListener('click', () => {
+        const s = FXSync.getSettings();
+        FXSync.saveSettings({ postFader: !s.postFader });
+        renderState();
+      });
+
+      document.querySelectorAll('.open-win-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          FXSync.openSeparateWindow(btn.dataset.open, btn.dataset.name, { width: 1260, height: 840, title: btn.textContent });
+        });
+      });
+
+      function drawPeaks(peaks) {
+        const cv = document.getElementById('recWaveCanvas');
+        const ctx = cv.getContext('2d');
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.fillStyle = '#0b0f17';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        if (!peaks || !peaks.length) return;
+        const barW = cv.width / peaks.length;
+        ctx.fillStyle = '#f43f5e';
+        peaks.forEach((p, i) => {
+          const h = Math.max(2, p * (cv.height - 8));
+          ctx.fillRect(i * barW + 1, (cv.height - h) / 2, Math.max(2, barW - 2), h);
+        });
+      }
+
+      async function pollRecStatus() {
+        try {
+          const resp = await FXSync.apiFetch('/api/master-rec/status');
+          const st = await resp.json();
+          if (!st.ok) return;
+          const active = Boolean(st.recording);
+          document.getElementById('recStartBtn').classList.toggle('hidden', active);
+          document.getElementById('recStopBtn').classList.toggle('hidden', !active);
+          const sec = Math.floor(st.elapsed || 0);
+          document.getElementById('recTimer').textContent = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+          if (active) {
+            document.getElementById('recInfoLbl').textContent = `● Grabando: ${st.filename}`;
+            drawPeaks(st.peaks || []);
+          }
+        } catch (_) {}
+      }
+
+      document.getElementById('recStartBtn').addEventListener('click', async () => {
+        try {
+          const resp = await FXSync.apiFetch('/api/master-rec/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          const data = await resp.json();
+          if (data.ok) {
+            document.getElementById('recInfoLbl').textContent = `● Grabando: ${data.filename}`;
+            pollRecStatus();
+          } else {
+            document.getElementById('recInfoLbl').textContent = `Error: ${data.error}`;
+          }
+        } catch (err) {
+          document.getElementById('recInfoLbl').textContent = `Error puente: ${err.message}`;
+        }
+      });
+
+      document.getElementById('recStopBtn').addEventListener('click', async () => {
+        try {
+          const resp = await FXSync.apiFetch('/api/master-rec/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          const data = await resp.json();
+          if (data.ok) {
+            document.getElementById('recInfoLbl').textContent = `✓ Guardado: ${data.sample?.name || 'MasterRec.wav'}`;
+          } else {
+            document.getElementById('recInfoLbl').textContent = data.error || 'Grabación detenida';
+          }
+          pollRecStatus();
+        } catch (err) {
+          document.getElementById('recInfoLbl').textContent = `Error: ${err.message}`;
+        }
+      });
+
+      FXSync.on((msg) => {
+        if (msg && msg.type === 'waveforms:tick' && msg.payload) {
+          latestWaveState = Object.assign({}, msg.payload, { updatedAt: performance.now() });
+          return;
+        }
+        renderState();
+      });
+      renderState();
+      renderBarDualWave();
+      pollRecStatus();
+      recPollTimer = setInterval(pollRecStatus, 700);
+    })();
+  </script>
+</body>
+</html>

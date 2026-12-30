@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX Studio · Configuración Completa (6 Decks)</title>
+  <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
+  <style id="fxstudio-standalone-theme">
+    :root {
+      --background: #0b0f17;
+      --content: #0f172a;
+      --card: #111827;
+      --sidebar: #0f172a;
+      --card-border: #1e293b;
+      --border: #334155;
+      --foreground: #f8fafc;
+      --muted-foreground: #cbd5e1;
+      --placeholder: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #020617;
+      --secondary: #1e293b;
+      --secondary-foreground: #f8fafc;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+    html, body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    .toggle-card[data-on="true"] {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .theme-dot { width: 24px; height: 24px; border-radius: 9999px; border: 2px solid var(--border); cursor: pointer; }
+    .theme-dot[data-active="true"] { border-color: #fff; transform: scale(1.15); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 space-y-3 text-xs">
+  <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-black">CONFIG</span>
+      <div>
+        <h1 class="text-sm font-extrabold">Configuración General · FX Studio 6 Decks</h1>
+        <p id="cfgStatus" class="text-[11px] font-mono text-[var(--muted-foreground)]">Todos los cambios se aplican al instante en el panel principal</p>
+      </div>
+    </div>
+    <button id="openConnectBtn" type="button" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">
+      Abrir Conectar VDJ / Mixxx ↗
+    </button>
+  </header>
+
+  <!-- Opciones de operación en vivo -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3">
+    <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Controles de Consola (ON / OFF en vivo)</span>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+      <button id="btnObs" type="button" class="toggle-card p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-left space-y-1">
+        <div class="flex items-center justify-between font-bold"><span>OBS Mode</span><span class="state-lbl font-mono">OFF</span></div>
+        <div class="text-[11px] text-[var(--muted-foreground)]">Fondo limpio y animaciones ligeras para OBS Studio</div>
+      </button>
+
+      <button id="btnSketch" type="button" class="toggle-card p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-left space-y-1">
+        <div class="flex items-center justify-between font-bold"><span>Vista Boceto / Alto Contraste</span><span class="state-lbl font-mono">OFF</span></div>
+        <div class="text-[11px] text-[var(--muted-foreground)]">Bordes marcados de máxima visibilidad en cabina oscura</div>
+      </button>
+
+      <button id="btnPostFader" type="button" class="toggle-card p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-left space-y-1">
+        <div class="flex items-center justify-between font-bold"><span>Post-Fader FX</span><span class="state-lbl font-mono">ON</span></div>
+        <div class="text-[11px] text-[var(--muted-foreground)]">Mantiene colas de Echo y Reverb al bajar el volumen</div>
+      </button>
+
+      <button id="btnAssignMode" type="button" class="toggle-card p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-left space-y-1">
+        <div class="flex items-center justify-between font-bold"><span>Modo Asignar FX</span><span class="state-lbl font-mono">OFF</span></div>
+        <div class="text-[11px] text-[var(--muted-foreground)]">Haz clic en cualquier slot del Deck para elegir otro efecto/VST</div>
+      </button>
+
+      <button id="btnMidiBox" type="button" class="toggle-card p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-left space-y-1">
+        <div class="flex items-center justify-between font-bold"><span>Caja MIDI Inferior</span><span class="state-lbl font-mono">ON</span></div>
+        <div class="text-[11px] text-[var(--muted-foreground)]">Muestra u oculta la barra rápida de melodías MIDI abajo</div>
+      </button>
+
+      <button id="btnFxRows" type="button" class="toggle-card p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-left space-y-1">
+        <div class="flex items-center justify-between font-bold"><span>FX por Columna</span><span class="state-lbl font-mono">4×4 (16)</span></div>
+        <div class="text-[11px] text-[var(--muted-foreground)]">Alterna entre 3 filas (12 FX) y 4 filas (16 FX) por Deck</div>
+      </button>
+    </div>
+  </section>
+
+  <!-- Modo FX (LOCK / HOLD) + Acento de color -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="space-y-2">
+      <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Modo de Activación FX (LOCK / HOLD)</span>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" data-fxmode="multi" class="fxmode-btn py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold">Multi (LOCK)</button>
+        <button type="button" data-fxmode="col" class="fxmode-btn py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold">1 por Columna</button>
+        <button type="button" data-fxmode="single" class="fxmode-btn py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold">Solo 1 por Deck</button>
+        <button type="button" data-fxmode="hold" class="fxmode-btn py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold">Hold ⚡ (Momentáneo)</button>
+      </div>
+    </div>
+
+    <div class="space-y-2">
+      <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Tema / Acento Global</span>
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <button type="button" data-accent="cyber" class="theme-dot" style="background:#38bdf8" title="Cyber"></button>
+        <button type="button" data-accent="neon" class="theme-dot" style="background:#ec4899" title="Neon"></button>
+        <button type="button" data-accent="amber" class="theme-dot" style="background:#f59e0b" title="Amber"></button>
+        <button type="button" data-accent="emerald" class="theme-dot" style="background:#10b981" title="Emerald"></button>
+        <button type="button" data-accent="crimson" class="theme-dot" style="background:#ef4444" title="Crimson"></button>
+        <button type="button" data-accent="violet" class="theme-dot" style="background:#a855f7" title="Violet"></button>
+      </div>
+      <div class="text-[11px] text-[var(--muted-foreground)]">Se sincroniza automáticamente en todas las ventanas abiertas.</div>
+    </div>
+  </section>
+
+  <!-- Presets: Guardar en Servidor, Exportar JSON, Importar JSON, Reset -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+    <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Presets y Respaldo (Orden de FX, Decks y Configuración)</span>
+    <div class="flex flex-wrap gap-2">
+      <button id="saveServerBtn" type="button" class="px-3.5 py-2 rounded-lg bg-emerald-500 text-slate-950 font-extrabold">Guardar en Servidor (/api/studio-preset)</button>
+      <button id="loadServerBtn" type="button" class="px-3 py-2 rounded-lg border border-emerald-400 text-emerald-200 font-bold">Cargar del Servidor</button>
+      <button id="exportJsonBtn" type="button" class="px-3 py-2 rounded-lg border border-sky-400 text-sky-200 font-bold">⬇ Exportar Preset (.json)</button>
+      <label class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-bold cursor-pointer">
+        ⬆ Importar Preset (.json)
+        <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+      </label>
+      <button id="checkUpdateCfgBtn" type="button" class="px-3 py-2 rounded-lg border border-amber-400/70 bg-amber-500/15 text-amber-200 font-bold">↻ Buscar Actualización (v3.2.1)</button>
+      <button id="resetFactoryBtn" type="button" class="px-3 py-2 rounded-lg border border-rose-500/70 text-rose-300 font-bold ml-auto">Restaurar Fábrica</button>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const statusEl = document.getElementById('cfgStatus');
+
+      function setStatus(msg) {
+        statusEl.textContent = msg;
+      }
+
+      function render() {
+        const s = FXSync.getSettings();
+        const setToggle = (id, on, txt) => {
+          const el = document.getElementById(id);
+          el.dataset.on = String(Boolean(on));
+          el.querySelector('.state-lbl').textContent = txt || (on ? 'ON' : 'OFF');
+        };
+        setToggle('btnObs', s.obsMode);
+        setToggle('btnSketch', s.sketchMode);
+        setToggle('btnPostFader', s.postFader);
+        setToggle('btnAssignMode', s.assignMode);
+        setToggle('btnMidiBox', s.showMidiBox);
+        setToggle('btnFxRows', Number(s.fxRows) === 4, Number(s.fxRows) === 3 ? '3×4 (12)' : '4×4 (16)');
+
+        document.querySelectorAll('.fxmode-btn').forEach((b) => {
+          const act = b.dataset.fxmode === s.fxMode;
+          b.style.borderColor = act ? 'var(--primary)' : 'var(--border)';
+          b.style.background = act ? 'var(--primary)' : 'var(--background)';
+          b.style.color = act ? '#020617' : 'var(--foreground)';
+        });
+
+        document.querySelectorAll('.theme-dot').forEach((d) => {
+          d.dataset.active = String(d.dataset.accent === s.accent);
+        });
+      }
+
+      const toggleKey = (key, label) => {
+        const s = FXSync.getSettings();
+        const next = !s[key];
+        FXSync.saveSettings({ [key]: next });
+        render();
+        setStatus(`✓ ${label}: ${next ? 'ON' : 'OFF'}`);
+      };
+
+      document.getElementById('btnObs').addEventListener('click', () => toggleKey('obsMode', 'OBS Mode'));
+      document.getElementById('btnSketch').addEventListener('click', () => toggleKey('sketchMode', 'Vista Boceto'));
+      document.getElementById('btnPostFader').addEventListener('click', () => toggleKey('postFader', 'Post-Fader FX'));
+      document.getElementById('btnAssignMode').addEventListener('click', () => toggleKey('assignMode', 'Modo Asignar FX'));
+      document.getElementById('btnMidiBox').addEventListener('click', () => toggleKey('showMidiBox', 'Caja MIDI'));
+      document.getElementById('btnFxRows').addEventListener('click', () => {
+        const s = FXSync.getSettings();
+        const rows = Number(s.fxRows) === 3 ? 4 : 3;
+        FXSync.saveSettings({ fxRows: rows });
+        render();
+        setStatus(`✓ Matriz cambiada a ${rows}×4 (${rows * 4} FX por Deck)`);
+      });
+
+      document.querySelectorAll('.fxmode-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          FXSync.saveSettings({ fxMode: b.dataset.fxmode });
+          render();
+          setStatus(`✓ Modo FX cambiado a ${b.dataset.fxmode.toUpperCase()}`);
+        });
+      });
+
+      document.querySelectorAll('.theme-dot').forEach((d) => {
+        d.addEventListener('click', () => {
+          FXSync.saveSettings({ accent: d.dataset.accent });
+          render();
+          setStatus(`✓ Acento aplicado: ${d.dataset.accent}`);
+        });
+      });
+
+      document.getElementById('openConnectBtn').addEventListener('click', () => {
+        FXSync.openSeparateWindow('ventana_conectar.html', 'fx_connect', { width: 980, height: 720, title: 'Conectar VDJ / Mixxx' });
+      });
+
+      function gatherFullPreset() {
+        let decks = null;
+        try { decks = JSON.parse(localStorage.getItem(FXSync.DECKS_KEY) || 'null'); } catch (_) {}
+        return {
+          app: 'FX STUDIO 6 DECKS',
+          version: '3.0.0',
+          exportedAt: new Date().toISOString(),
+          settings: FXSync.getSettings(),
+          decks
+        };
+      }
+
+      function applyFullPreset(preset) {
+        if (!preset || typeof preset !== 'object') return false;
+        if (preset.settings) FXSync.saveSettings(preset.settings);
+        if (preset.decks) {
+          try { localStorage.setItem(FXSync.DECKS_KEY, JSON.stringify(preset.decks)); } catch (_) {}
+          FXSync.emit('preset:loaded', { decks: preset.decks, settings: preset.settings });
+        }
+        render();
+        return true;
+      }
+
+      document.getElementById('saveServerBtn').addEventListener('click', async () => {
+        try {
+          const resp = await FXSync.apiFetch('/api/studio-preset', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ preset: gatherFullPreset() })
+          });
+          const data = await resp.json();
+          setStatus(data.ok ? `✓ Preset guardado en ${data.path}` : `Error: ${data.error}`);
+        } catch (err) {
+          setStatus(`Error al guardar: ${err.message}`);
+        }
+      });
+
+      document.getElementById('loadServerBtn').addEventListener('click', async () => {
+        try {
+          const resp = await FXSync.apiFetch('/api/studio-preset');
+          const data = await resp.json();
+          if (data.ok && data.preset) {
+            applyFullPreset(data.preset);
+            setStatus(`✓ Preset cargado desde ${data.path}`);
+          } else {
+            setStatus('No hay preset guardado todavía en el servidor.');
+          }
+        } catch (err) {
+          setStatus(`Error al cargar: ${err.message}`);
+        }
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(gatherFullPreset(), null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'fx_studio_6decks_preset.json';
+        a.click();
+        URL.revokeObjectURL(a.href);
+        setStatus('✓ Preset exportado como fx_studio_6decks_preset.json');
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        try {
+          const txt = await f.text();
+          const parsed = JSON.parse(txt);
+          if (applyFullPreset(parsed)) {
+            setStatus(`✓ Preset importado desde ${f.name}`);
+          } else {
+            setStatus('El archivo JSON no contiene un preset válido.');
+          }
+        } catch (err) {
+          setStatus(`Error al importar JSON: ${err.message}`);
+        }
+        e.target.value = '';
+      });
+
+      document.getElementById('checkUpdateCfgBtn').addEventListener('click', async () => {
+        setStatus('Comprobando última versión en GitHub Releases...');
+        try {
+          const resp = await FXSync.apiFetch('/api/update/check');
+          const data = await resp.json();
+          if (data.ok && data.updateAvailable) {
+            setStatus(`⬆ Nueva versión disponible: v${data.latestVersion} (tienes v${data.currentVersion}). Abriendo descarga...`);
+            window.open(data.downloadUrl || data.releaseUrl, '_blank', 'noopener');
+          } else if (data.ok) {
+            setStatus(`✓ Ya tienes la última versión instalada (v${data.currentVersion}).`);
+          } else {
+            setStatus(data.error || 'No se pudo comprobar actualizaciones.');
+          }
+        } catch (err) {
+          setStatus(`Error al comprobar actualizaciones: ${err.message}`);
+        }
+      });
+
+      document.getElementById('resetFactoryBtn').addEventListener('click', () => {
+        try { localStorage.removeItem(FXSync.DECKS_KEY); } catch (_) {}
+        FXSync.saveSettings(FXSync.DEFAULT_SETTINGS);
+        FXSync.emit('preset:reset', {});
+        render();
+        setStatus('✓ Configuración y 6 Decks restaurados a valores de fábrica.');
+      });
+
+      FXSync.on(() => render());
+      render();
+    })();
+  </script>
+</body>
+</html>

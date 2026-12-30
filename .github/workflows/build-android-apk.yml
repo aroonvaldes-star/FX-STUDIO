@@ -1,0 +1,107 @@
+name: Build FX Studio Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag de GitHub Release al cual adjuntar el APK (ej. v3.2.2)'
+        required: false
+        default: 'v3.2.2'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build & Sign Android APK
+        id: apk
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          BT=$(ls -d "$SDK"/build-tools/35.* "$SDK"/build-tools/34.* 2>/dev/null | sort -V | tail -n 1)
+          PLATFORM=$(ls "$SDK"/platforms/android-34/android.jar "$SDK"/platforms/android-35/android.jar 2>/dev/null | head -n 1)
+          echo "Using build-tools: $BT"
+          echo "Using platform: $PLATFORM"
+
+          TAG="${{ github.event.inputs.release_tag }}"
+          if [ -z "$TAG" ] && [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          if [ -z "$TAG" ]; then
+            TAG="v3.2.2"
+          fi
+          APK_NAME="FXStudio-${TAG}-android.apk"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+
+          mkdir -p build-apk/gen build-apk/classes build-apk/dex
+          "$BT/aapt2" compile --dir android/app/src/main/res -o build-apk/res.zip
+          "$BT/aapt2" link \
+            -I "$PLATFORM" \
+            --manifest android/app/src/main/AndroidManifest.xml \
+            -A android/app/src/main/assets \
+            --java build-apk/gen \
+            -o build-apk/unsigned.apk \
+            build-apk/res.zip
+
+          javac -source 11 -target 11 \
+            -classpath "$PLATFORM" \
+            -d build-apk/classes \
+            build-apk/gen/com/fxstudio/live/R.java \
+            android/app/src/main/java/com/fxstudio/live/MainActivity.java
+
+          "$BT/d8" --release --min-api 24 --lib "$PLATFORM" --output build-apk/dex $(find build-apk/classes -name "*.class")
+
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('build-apk/unsigned.apk', 'a', compression=zipfile.ZIP_DEFLATED) as zf:
+              zf.write('build-apk/dex/classes.dex', 'classes.dex')
+          PY
+
+          "$BT/zipalign" -f -p 4 build-apk/unsigned.apk build-apk/aligned.apk
+
+          keytool -genkeypair -v \
+            -keystore build-apk/fxstudio.jks \
+            -storepass fxstudio2026 \
+            -keypass fxstudio2026 \
+            -alias fxstudio \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=FX STUDIO 6 Decks, OU=Audio, O=FXStudio, L=Mexico, C=MX"
+
+          "$BT/apksigner" sign \
+            --ks build-apk/fxstudio.jks \
+            --ks-key-alias fxstudio \
+            --ks-pass pass:fxstudio2026 \
+            --key-pass pass:fxstudio2026 \
+            --out "$APK_NAME" \
+            build-apk/aligned.apk
+
+          "$BT/apksigner" verify --verbose "$APK_NAME"
+          ls -lh "$APK_NAME"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FXStudio-Android-APK
+          path: "*.apk"
+
+      - name: Attach APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.apk.outputs.tag }}
+          files: ${{ steps.apk.outputs.apk_name }}

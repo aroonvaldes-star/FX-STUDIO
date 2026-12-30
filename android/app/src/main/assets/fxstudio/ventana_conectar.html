@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX Studio · Conectar VirtualDJ / Mixxx / Android</title>
+  <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
+  <style id="fxstudio-standalone-theme">
+    :root {
+      --background: #0b0f17;
+      --content: #0f172a;
+      --card: #111827;
+      --sidebar: #0f172a;
+      --card-border: #1e293b;
+      --border: #334155;
+      --foreground: #f8fafc;
+      --muted-foreground: #cbd5e1;
+      --placeholder: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #020617;
+      --secondary: #1e293b;
+      --secondary-foreground: #f8fafc;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+    html, body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 space-y-3 text-xs">
+  <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-black">CONEXIONES</span>
+      <div>
+        <h1 class="text-sm font-extrabold">Puente en Vivo · VirtualDJ, Mixxx MIDI y Teléfono Android</h1>
+        <p id="bridgeStatusLbl" class="text-[11px] font-mono text-[var(--muted-foreground)]">Verificando puente local...</p>
+      </div>
+    </div>
+    <button id="refreshAllBtn" type="button" class="px-3 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-bold">↻ Comprobar Todo</button>
+  </header>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <!-- VirtualDJ Bridge -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <span class="font-bold uppercase tracking-wider text-sky-300">VirtualDJ (PanelFXBridge / Network Control)</span>
+        <span id="vdjBadge" class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-slate-800 text-slate-300">DESCONECTADO</span>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block space-y-1">
+          <span class="font-bold text-[var(--muted-foreground)]">URL del Puente VirtualDJ</span>
+          <input id="vdjUrlInput" type="text" value="http://127.0.0.1:8088" class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[var(--foreground)]" />
+        </label>
+        <label class="block space-y-1">
+          <span class="font-bold text-[var(--muted-foreground)]">Bearer Token (opcional, vacío con PanelFXBridge.dll)</span>
+          <input id="vdjTokenInput" type="password" placeholder="Sin token" class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[var(--foreground)]" />
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input id="vdjAutoChk" type="checkbox" checked class="accent-[var(--primary)]" />
+          <span>Reconexión automática y telemetría 4 Hz (título, BPM, EQ, Loops, Stems)</span>
+        </label>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button id="vdjTestBtn" type="button" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-bold">Probar Ping</button>
+        <button id="vdjConnectBtn" type="button" class="px-3.5 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold">Conectar VirtualDJ</button>
+        <button id="vdjDisconnectBtn" type="button" class="px-3 py-1.5 rounded border border-rose-500/60 text-rose-300 font-bold hidden">Desconectar</button>
+      </div>
+
+      <div id="vdjLog" class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-[11px] text-[var(--muted-foreground)] min-h-[48px]">
+        Listo. Asegúrate de tener VirtualDJ abierto con PanelFXBridge64.dll o Network Control en el puerto 8088.
+      </div>
+    </section>
+
+    <!-- Mixxx MIDI Bridge -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <span class="font-bold uppercase tracking-wider text-emerald-300">Mixxx · Web MIDI (4 Decks + FX + EQ)</span>
+        <span id="mixxxBadge" class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-slate-800 text-slate-300">INACTIVO</span>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block space-y-1">
+          <span class="font-bold text-[var(--muted-foreground)]">Puerto MIDI de Salida (loopMIDI / Midi Through)</span>
+          <div class="flex gap-1.5">
+            <select id="midiOutSelect" class="flex-1 px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[var(--foreground)]">
+              <option value="">Detectando puertos MIDI...</option>
+            </select>
+            <button id="scanMidiBtn" type="button" class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold">↻</button>
+          </div>
+        </label>
+        <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px] text-[var(--muted-foreground)]">
+          <div class="p-2 rounded bg-[var(--background)] border border-[var(--card-border)]">CH 1–4 · Decks A–D</div>
+          <div class="p-2 rounded bg-[var(--background)] border border-[var(--card-border)]">CC 10/11/12 · EQ</div>
+          <div class="p-2 rounded bg-[var(--background)] border border-[var(--card-border)]">CC 7 · Volumen</div>
+          <div class="p-2 rounded bg-[var(--background)] border border-[var(--card-border)]">Notes 1–16 · Matriz FX</div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button id="mixxxConnectBtn" type="button" class="px-3.5 py-1.5 rounded bg-emerald-500 text-slate-950 font-extrabold">Activar Mixxx MIDI</button>
+        <button id="mixxxTestNoteBtn" type="button" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-emerald-400 font-bold">Enviar Test MIDI</button>
+      </div>
+
+      <div id="mixxxLog" class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-[11px] text-[var(--muted-foreground)] min-h-[48px]">
+        En Windows abre loopMIDI con puerto "FX MASTER". En Linux usa "Midi Through Port-0".
+      </div>
+    </section>
+  </div>
+
+  <!-- Android / Phone Live + Diagnóstico Plugins VDJ -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+      <span class="font-bold uppercase tracking-wider text-amber-300">Teléfono Android (USB ADB / Wi-Fi LAN) y Biblioteca Local</span>
+      <div class="flex gap-2">
+        <button id="openPhoneBtn" type="button" class="px-2.5 py-1 rounded border border-amber-400/70 bg-amber-500/15 text-amber-200 font-bold">Abrir Phone Live ↗</button>
+        <button id="refreshAdbBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold">↻ Escanear USB ADB</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 font-mono text-[11px]">
+      <div class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+        <div class="text-[var(--muted-foreground)]">URL Wi-Fi LAN</div>
+        <div id="phoneUrlLbl" class="font-bold text-sky-300 break-all mt-0.5">—</div>
+      </div>
+      <div class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+        <div class="text-[var(--muted-foreground)]">Dispositivos Android (ADB)</div>
+        <div id="adbDevicesLbl" class="font-bold text-emerald-300 mt-0.5">0 conectados</div>
+      </div>
+      <div class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]">
+        <div class="text-[var(--muted-foreground)]">Plugins / Samples VDJ</div>
+        <div id="vdjAssetsLbl" class="font-bold text-amber-300 mt-0.5">—</div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const cfg = FXSync.getSettings();
+      const urlInput = document.getElementById('vdjUrlInput');
+      const tokenInput = document.getElementById('vdjTokenInput');
+      const autoChk = document.getElementById('vdjAutoChk');
+      const vdjBadge = document.getElementById('vdjBadge');
+      const vdjLog = document.getElementById('vdjLog');
+      const vdjConnectBtn = document.getElementById('vdjConnectBtn');
+      const vdjDisconnectBtn = document.getElementById('vdjDisconnectBtn');
+
+      const mixxxBadge = document.getElementById('mixxxBadge');
+      const mixxxLog = document.getElementById('mixxxLog');
+      const midiOutSel = document.getElementById('midiOutSelect');
+      const mixxxConnectBtn = document.getElementById('mixxxConnectBtn');
+
+      urlInput.value = cfg.vdjBaseUrl || 'http://127.0.0.1:8088';
+      tokenInput.value = cfg.vdjToken || '';
+      autoChk.checked = cfg.vdjAutoReconnect !== false;
+
+      let midiAccess = null;
+
+      function syncBadges() {
+        const s = FXSync.getSettings();
+        if (s.vdjConnected) {
+          vdjBadge.textContent = 'CONECTADO';
+          vdjBadge.className = 'px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/60';
+          vdjDisconnectBtn.classList.remove('hidden');
+        } else {
+          vdjBadge.textContent = 'DESCONECTADO';
+          vdjBadge.className = 'px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-slate-800 text-slate-300';
+          vdjDisconnectBtn.classList.add('hidden');
+        }
+        if (s.mixxxConnected) {
+          mixxxBadge.textContent = `ON · ${s.mixxxPortName || 'MIDI'}`;
+          mixxxBadge.className = 'px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/60';
+          mixxxConnectBtn.textContent = 'Desconectar Mixxx MIDI';
+        } else {
+          mixxxBadge.textContent = 'INACTIVO';
+          mixxxBadge.className = 'px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-slate-800 text-slate-300';
+          mixxxConnectBtn.textContent = 'Activar Mixxx MIDI';
+        }
+      }
+
+      function saveVdjInputs() {
+        FXSync.saveSettings({
+          vdjBaseUrl: urlInput.value.trim() || 'http://127.0.0.1:8088',
+          vdjToken: tokenInput.value.trim(),
+          vdjAutoReconnect: autoChk.checked
+        });
+      }
+
+      document.getElementById('vdjTestBtn').addEventListener('click', async () => {
+        saveVdjInputs();
+        vdjLog.textContent = 'Probando conexión con VirtualDJ...';
+        const res = await FXSync.sendVdj('query', 'get_text "`deck 1 get_title`|`deck 1 get_bpm`"');
+        if (res.ok) {
+          vdjLog.textContent = `✓ VirtualDJ respondió en ${res.ms} ms · Deck 1: ${res.result || '(vacío)'}`;
+        } else {
+          vdjLog.textContent = `✕ ${res.error}`;
+        }
+      });
+
+      vdjConnectBtn.addEventListener('click', async () => {
+        saveVdjInputs();
+        vdjLog.textContent = 'Conectando a VirtualDJ...';
+        const res = await FXSync.sendVdj('query', 'get_text "`deck 1 get_bpm`"');
+        if (res.ok) {
+          FXSync.saveSettings({ vdjConnected: true });
+          FXSync.emit('vdj:connect', { connected: true, ms: res.ms });
+          vdjLog.textContent = `✓ Conectado en vivo (${res.ms} ms). Todos los 6 Decks están sincronizados con VirtualDJ.`;
+        } else {
+          FXSync.saveSettings({ vdjConnected: false });
+          vdjLog.textContent = `✕ No se pudo conectar: ${res.error}`;
+        }
+        syncBadges();
+      });
+
+      vdjDisconnectBtn.addEventListener('click', () => {
+        FXSync.saveSettings({ vdjConnected: false });
+        FXSync.emit('vdj:connect', { connected: false });
+        vdjLog.textContent = 'Desconectado de VirtualDJ (el audio local y DSP interno siguen activos).';
+        syncBadges();
+      });
+
+      async function scanMidiOutputs() {
+        if (!navigator.requestMIDIAccess) {
+          midiOutSel.innerHTML = '<option value="">Web MIDI no soportado en este navegador</option>';
+          return;
+        }
+        try {
+          midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+          const outs = Array.from(midiAccess.outputs.values());
+          midiOutSel.innerHTML = '';
+          if (!outs.length) {
+            midiOutSel.innerHTML = '<option value="">Sin puertos MIDI detectados</option>';
+            return;
+          }
+          const savedPort = FXSync.getSettings().mixxxPortName;
+          outs.forEach((out) => {
+            const opt = document.createElement('option');
+            opt.value = out.name || out.id;
+            opt.textContent = out.name || out.id;
+            if (savedPort ? out.name === savedPort : /fx master|loopmidi|midi through/i.test(out.name || '')) {
+              opt.selected = true;
+            }
+            midiOutSel.appendChild(opt);
+          });
+        } catch (err) {
+          midiOutSel.innerHTML = `<option value="">Error MIDI: ${err.message}</option>`;
+        }
+      }
+
+      document.getElementById('scanMidiBtn').addEventListener('click', scanMidiOutputs);
+
+      mixxxConnectBtn.addEventListener('click', async () => {
+        const s = FXSync.getSettings();
+        if (s.mixxxConnected) {
+          FXSync.saveSettings({ mixxxConnected: false });
+          FXSync.emit('mixxx:connect', { connected: false });
+          mixxxLog.textContent = 'Mixxx MIDI desconectado.';
+          syncBadges();
+          return;
+        }
+        if (!midiAccess) await scanMidiOutputs();
+        const portName = midiOutSel.value;
+        if (!portName) {
+          mixxxLog.textContent = 'No hay puerto MIDI seleccionado. Abre loopMIDI (Windows) o Midi Through (Linux).';
+          return;
+        }
+        FXSync.saveSettings({ mixxxConnected: true, mixxxPortName: portName });
+        FXSync.emit('mixxx:connect', { connected: true, portName });
+        mixxxLog.textContent = `✓ Mixxx MIDI activado en puerto "${portName}".`;
+        syncBadges();
+      });
+
+      document.getElementById('mixxxTestNoteBtn').addEventListener('click', async () => {
+        if (!midiAccess) await scanMidiOutputs();
+        const portName = midiOutSel.value;
+        const out = midiAccess ? Array.from(midiAccess.outputs.values()).find((o) => (o.name || o.id) === portName) : null;
+        if (!out) {
+          mixxxLog.textContent = 'Selecciona un puerto MIDI válido primero.';
+          return;
+        }
+        out.send([0x90, 60, 127]);
+        setTimeout(() => { try { out.send([0x80, 60, 0]); } catch (_) {} }, 120);
+        mixxxLog.textContent = `✓ Enviado Note ON/OFF (CH1 Note 60) a "${out.name}".`;
+      });
+
+      async function refreshBridgeInfo(forceAdb = false) {
+        try {
+          const resp = await FXSync.apiFetch('/api/info');
+          const info = await resp.json();
+          if (info.ok) {
+            document.getElementById('bridgeStatusLbl').textContent = `✓ Puente local activo · Carpeta VDJ: ${info.vdjDir}`;
+            document.getElementById('phoneUrlLbl').textContent = info.phoneUrl || '—';
+            document.getElementById('vdjAssetsLbl').textContent = `${(info.plugins || []).length} plugins FX · ${info.sampleCount || 0} samples · ${info.stemTrackCount || 0} .vdjstems`;
+            const devs = info.adbDevices || [];
+            document.getElementById('adbDevicesLbl').textContent = devs.length
+              ? devs.map((d) => `${d.model} (${d.transport})`).join(', ')
+              : '0 conectados (conecta por USB con depuración ADB)';
+          }
+          if (forceAdb) {
+            const ar = await FXSync.apiFetch('/api/adb/status?refresh=1');
+            const ad = await ar.json();
+            if (ad.ok) {
+              const devs = ad.devices || [];
+              document.getElementById('adbDevicesLbl').textContent = devs.length
+                ? devs.map((d) => `${d.model} (${d.transport})`).join(', ')
+                : '0 conectados';
+            }
+          }
+        } catch (err) {
+          document.getElementById('bridgeStatusLbl').textContent = `⚠ Puente local sin respuesta (${err.message})`;
+        }
+      }
+
+      document.getElementById('openPhoneBtn').addEventListener('click', () => {
+        FXSync.openSeparateWindow('phone_live.html', 'fx_phone', { width: 460, height: 820, title: 'Phone Live' });
+      });
+      document.getElementById('refreshAdbBtn').addEventListener('click', () => refreshBridgeInfo(true));
+      document.getElementById('refreshAllBtn').addEventListener('click', () => { refreshBridgeInfo(true); scanMidiOutputs(); syncBadges(); });
+
+      FXSync.on(() => syncBadges());
+      syncBadges();
+      scanMidiOutputs();
+      refreshBridgeInfo(false);
+    })();
+  </script>
+</body>
+</html>

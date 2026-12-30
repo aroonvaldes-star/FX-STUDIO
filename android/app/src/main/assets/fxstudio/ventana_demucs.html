@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX Studio · Demucs IA (Separador 5 Stems)</title>
+  <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
+  <script src="./vdj_waveforms.js"></script>
+  <style id="fxstudio-standalone-theme">
+    :root {
+      --background: #0b0f17;
+      --content: #0f172a;
+      --card: #111827;
+      --sidebar: #0f172a;
+      --card-border: #1e293b;
+      --border: #334155;
+      --foreground: #f8fafc;
+      --muted-foreground: #cbd5e1;
+      --placeholder: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #020617;
+      --secondary: #1e293b;
+      --secondary-foreground: #f8fafc;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+    html, body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    .drop-active { border-color: var(--primary) !important; background: rgba(56, 189, 248, 0.12) !important; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 space-y-3 text-xs">
+  <!-- Header -->
+  <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <span class="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 font-mono font-black">DEMUCS IA</span>
+      <div>
+        <h1 class="text-sm font-extrabold tracking-wide">Separador Real de 5 Stems (VOZ · INST · BASS · KICK · HAT)</h1>
+        <p id="engineInfoLine" class="text-[11px] font-mono text-[var(--muted-foreground)]">Verificando motor Demucs IA y GPU CUDA...</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="flex items-center gap-1.5">
+        <span class="font-bold text-[var(--muted-foreground)] uppercase">Deck destino:</span>
+        <select id="targetDeckSelect" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono font-bold">
+          <option value="A">DECK A</option>
+          <option value="B">DECK B</option>
+          <option value="C">DECK C</option>
+          <option value="D">DECK D</option>
+          <option value="5">DECK 5 · MIDI</option>
+          <option value="6">DECK 6 · PIANO</option>
+        </select>
+      </label>
+      <label class="flex items-center gap-1.5">
+        <span class="font-bold text-[var(--muted-foreground)] uppercase">Modelo:</span>
+        <select id="modelSelect" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono">
+          <option value="htdemucs_ft" selected>htdemucs_ft (Máxima calidad)</option>
+          <option value="htdemucs">htdemucs (Rápido)</option>
+          <option value="htdemucs_6s">htdemucs_6s (6 instrumentos)</option>
+        </select>
+      </label>
+      <label class="flex items-center gap-1.5">
+        <span class="font-bold text-[var(--muted-foreground)] uppercase">Modo:</span>
+        <select id="modeSelect" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono">
+          <option value="5stems" selected>5 Stems IA (VOZ/INST/BASS/KICK/HAT)</option>
+          <option value="4stems">4 Stems IA (VOZ/INST/BASS/BEAT)</option>
+          <option value="ffmpeg_fast">DSP Rápido FFmpeg (sin PyTorch)</option>
+        </select>
+      </label>
+      <button id="refreshStatusBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold">
+        ↻ Actualizar
+      </button>
+    </div>
+  </header>
+
+  <div id="alertBox" class="hidden rounded-lg px-3 py-2 font-mono border"></div>
+
+  <!-- Fila principal: Separar archivo / Deck VDJ + Reproductor 5 Stems en vivo -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+    <!-- Columna izquierda: Subir / Separar archivo o Deck VirtualDJ -->
+    <section class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <span class="font-bold uppercase tracking-wider text-emerald-300">1. Separar Canción Ahora</span>
+        <span id="engineBadge" class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-slate-800 text-slate-300">...</span>
+      </div>
+
+      <!-- Zona Drag & Drop -->
+      <div id="dropZone" class="rounded-xl border-2 border-dashed border-[var(--border)] bg-[var(--background)] p-5 text-center space-y-2 transition-colors cursor-pointer">
+        <div class="text-sm font-bold text-[var(--foreground)]">Arrastra un audio aquí (MP3, WAV, FLAC, OGG, M4A)</div>
+        <div class="text-[11px] text-[var(--muted-foreground)]">Se separará en VOZ, INST, BASS, KICK (≤200Hz) y HAT (&gt;200Hz) y se enviará directo al Deck</div>
+        <div class="pt-1 flex flex-wrap justify-center gap-2">
+          <label class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer hover:opacity-90">
+            Seleccionar Archivo de Audio
+            <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+          </label>
+          <button id="separateVdjDeckBtn" type="button" class="px-3 py-1.5 rounded-lg border border-emerald-400 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 font-bold">
+            Separar Deck Actual en VirtualDJ
+          </button>
+        </div>
+      </div>
+
+      <!-- Progreso del trabajo activo -->
+      <div id="jobPanel" class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2 font-mono">
+          <span id="jobTitle" class="font-bold text-[var(--foreground)] truncate">Listo para separar con Demucs IA</span>
+          <span id="jobPct" class="text-[var(--primary)] font-bold">0%</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-slate-900 border border-[var(--border)] overflow-hidden">
+          <div id="jobBar" class="h-full bg-emerald-400 transition-all duration-300" style="width:0%"></div>
+        </div>
+        <div id="jobMsg" class="text-[11px] font-mono text-[var(--muted-foreground)]">Salida: —</div>
+      </div>
+
+      <!-- Biblioteca de Stems ya separados -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Stems Listos en Disco (<span id="libCount">0</span>)</span>
+          <button id="reloadLibBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono text-[10px]">Recargar</button>
+        </div>
+        <div id="libraryList" class="max-h-56 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--background)] divide-y divide-[var(--card-border)]"></div>
+      </div>
+    </section>
+
+    <!-- Columna derecha: Mezclador y Escucha de 5 Stems en Vivo + Escaneo de Carpeta -->
+    <section class="lg:col-span-7 space-y-3">
+      <!-- Reproductor sincronizado de 5 Stems -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+          <div>
+            <span class="font-bold uppercase tracking-wider text-sky-300">2. Escucha y Control de 5 Stems en Vivo</span>
+            <div id="activeTrackLbl" class="font-mono text-[11px] text-[var(--muted-foreground)]">Ningún track cargado en el reproductor</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="playStemsBtn" type="button" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold disabled:opacity-40" disabled>▶ Play Stems</button>
+            <button id="stopStemsBtn" type="button" class="px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold disabled:opacity-40" disabled>■ Stop</button>
+            <button id="sendToDeckBtn" type="button" class="px-3 py-1.5 rounded bg-emerald-500 text-slate-950 font-extrabold disabled:opacity-40" disabled>Enviar a DECK A ↗</button>
+          </div>
+        </div>
+
+        <!-- Onda estilo VirtualDJ de los 5 Stems combinados -->
+        <canvas id="demucsWaveCanvas" class="w-full h-14 rounded-lg bg-[#05070b] border border-[var(--border)] block cursor-pointer" title="Clic para saltar a cualquier posición en los 5 Stems"></canvas>
+
+        <!-- Barra de tiempo -->
+        <div class="flex items-center gap-2 font-mono text-[11px]">
+          <span id="timeCur" class="w-11 text-right text-[var(--muted-foreground)]">0:00</span>
+          <input id="seekBar" type="range" min="0" max="1000" value="0" class="flex-1 accent-[var(--primary)] cursor-pointer" disabled />
+          <span id="timeDur" class="w-11 text-[var(--muted-foreground)]">0:00</span>
+        </div>
+
+        <!-- 5 canales de Stems -->
+        <div id="stemsMixerGrid" class="grid grid-cols-1 sm:grid-cols-5 gap-2"></div>
+      </div>
+
+      <!-- Escaneo Automático de Carpeta de Música (Cola Batch Demucs) -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+          <span class="font-bold uppercase tracking-wider text-amber-300">3. Escaneo de Carpeta de Música (Cola Automática Demucs)</span>
+          <span id="lastScanLbl" class="font-mono text-[10px] text-[var(--muted-foreground)]"></span>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <input id="musicDirInput" type="text" placeholder="/ruta/a/tu/Música" class="flex-1 min-w-[220px] px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-mono" />
+          <button id="saveDirBtn" type="button" class="px-3 py-1.5 rounded border border-sky-400 bg-sky-500/20 text-sky-200 font-bold">Guardar Carpeta</button>
+        </div>
+        <div id="suggestedDirs" class="flex flex-wrap gap-1.5"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="autoScanChk" type="checkbox" class="accent-emerald-400" />
+              <span>Separar faltantes automáticamente al iniciar</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="recursiveChk" type="checkbox" checked class="accent-sky-400" />
+              <span>Subcarpetas</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="verifyFolderBtn" type="button" class="px-2.5 py-1 rounded border border-sky-400 bg-sky-500/15 text-sky-200 font-bold">Verificar faltantes</button>
+            <button id="scanSeparateBtn" type="button" class="px-2.5 py-1 rounded border border-emerald-400 bg-emerald-500/20 text-emerald-200 font-bold">Escanear y separar faltantes</button>
+            <button id="stopQueueBtn" type="button" class="hidden px-2.5 py-1 rounded border border-rose-400 bg-rose-500/20 text-rose-200 font-bold">■ Detener cola</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center font-mono text-[10px]">
+          <div class="bg-[var(--background)] border border-[var(--border)] rounded p-1.5"><div class="text-[var(--muted-foreground)]">TOTAL</div><div id="cntTotal" class="text-sm font-bold">0</div></div>
+          <div class="bg-[var(--background)] border border-emerald-500/40 rounded p-1.5"><div class="text-emerald-300">LISTAS</div><div id="cntReady" class="text-sm font-bold text-emerald-300">0</div></div>
+          <div class="bg-[var(--background)] border border-amber-500/40 rounded p-1.5"><div class="text-amber-300">FALTAN</div><div id="cntMissing" class="text-sm font-bold text-amber-300">0</div></div>
+          <div class="bg-[var(--background)] border border-sky-500/40 rounded p-1.5"><div class="text-sky-300">COLA</div><div id="cntQueued" class="text-sm font-bold text-sky-300">0</div></div>
+          <div class="bg-[var(--background)] border border-violet-500/40 rounded p-1.5"><div class="text-violet-300">PROCESO</div><div id="cntProc" class="text-sm font-bold text-violet-300">0</div></div>
+          <div class="bg-[var(--background)] border border-rose-500/40 rounded p-1.5"><div class="text-rose-300">ERROR</div><div id="cntErr" class="text-sm font-bold text-rose-300">0</div></div>
+        </div>
+
+        <div id="scanStatusLine" class="font-mono text-[11px] text-[var(--muted-foreground)]">Listo para escanear tu biblioteca de música.</div>
+        <div id="scanList" class="max-h-44 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--background)] divide-y divide-[var(--card-border)] font-mono text-[11px]"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const STEMS = [
+        { key: 'vocal',  label: 'VOZ',  color: '#38bdf8', desc: 'Vocales' },
+        { key: 'instru', label: 'INST', color: '#a855f7', desc: 'Melodía / Inst' },
+        { key: 'bass',   label: 'BASS', color: '#f59e0b', desc: 'Bajo' },
+        { key: 'kick',   label: 'KICK', color: '#f43f5e', desc: 'Bombo ≤200Hz' },
+        { key: 'hat',    label: 'HAT',  color: '#10b981', desc: 'HiHat >200Hz' }
+      ];
+
+      const params = new URLSearchParams(location.search);
+      const targetDeckSel = document.getElementById('targetDeckSelect');
+      const modelSel = document.getElementById('modelSelect');
+      const modeSel = document.getElementById('modeSelect');
+      const sendToDeckBtn = document.getElementById('sendToDeckBtn');
+
+      if (params.get('deck')) {
+        const d = params.get('deck').toUpperCase();
+        if (['A', 'B', 'C', 'D', '5', '6'].includes(d)) targetDeckSel.value = d;
+      }
+
+      const updateSendBtnLabel = () => {
+        const d = targetDeckSel.value;
+        sendToDeckBtn.textContent = `Enviar a DECK ${d} ↗`;
+      };
+      targetDeckSel.addEventListener('change', updateSendBtnLabel);
+      updateSendBtnLabel();
+
+      const settings = FXSync.getSettings();
+      if (settings.demucsModel) modelSel.value = settings.demucsModel;
+      if (settings.demucsMode) modeSel.value = settings.demucsMode;
+
+      let activeTrack = null; // { trackId, name, urls }
+      let pollJobTimer = null;
+      let scanInitialized = false;
+
+      // Motor WebAudio sincronizado de 5 Stems
+      let audioCtx = null;
+      let stemBuffers = {};
+      let stemSources = {};
+      let stemGains = {};
+      let stemState = {};
+      STEMS.forEach((s) => { stemState[s.key] = { vol: 100, muted: false, solo: false }; });
+      let isPlaying = false;
+      let playStartCtxTime = 0;
+      let pauseOffset = 0;
+      let trackDuration = 0;
+      let trackWaveData = null;
+      let rafId = null;
+
+      function drawDemucsWave(curSec) {
+        const cv = document.getElementById('demucsWaveCanvas');
+        if (!cv || !window.VDJWaveforms) return;
+        VDJWaveforms.renderDeckOverviewStrip(cv, {
+          letter: targetDeckSel.value || 'A',
+          wave: trackWaveData,
+          curTime: curSec ?? pauseOffset,
+          duration: trackDuration
+        });
+      }
+
+      function showAlert(msg, kind = 'info') {
+        const box = document.getElementById('alertBox');
+        if (!msg) { box.classList.add('hidden'); return; }
+        box.classList.remove('hidden');
+        box.className = 'rounded-lg px-3 py-2 font-mono border ' + (
+          kind === 'error' ? 'bg-rose-500/15 border-rose-500/50 text-rose-200'
+          : kind === 'ok' ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
+          : 'bg-sky-500/15 border-sky-500/50 text-sky-200'
+        );
+        box.textContent = msg;
+      }
+
+      function fmtTime(sec) {
+        const s = Math.max(0, Math.floor(sec || 0));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${m}:${String(r).padStart(2, '0')}`;
+      }
+
+      function applyStemGains() {
+        const anySolo = STEMS.some((s) => stemState[s.key].solo);
+        STEMS.forEach((s) => {
+          const st = stemState[s.key];
+          const g = stemGains[s.key];
+          if (!g) return;
+          const audible = anySolo ? st.solo : !st.muted;
+          g.gain.value = audible ? (st.vol / 100) : 0;
+        });
+      }
+
+      function stopStemsPlayback(resetPos = true) {
+        Object.values(stemSources).forEach((src) => {
+          try { src.stop(); } catch (_) {}
+        });
+        stemSources = {};
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        if (isPlaying && audioCtx) {
+          pauseOffset = Math.min(trackDuration, pauseOffset + (audioCtx.currentTime - playStartCtxTime));
+        }
+        isPlaying = false;
+        if (resetPos) {
+          pauseOffset = 0;
+          document.getElementById('seekBar').value = '0';
+          document.getElementById('timeCur').textContent = '0:00';
+        }
+        document.getElementById('playStemsBtn').textContent = '▶ Play Stems';
+        drawDemucsWave(pauseOffset);
+      }
+
+      function startStemsPlayback(offsetSec) {
+        if (!activeTrack || !Object.keys(stemBuffers).length) return;
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        stopStemsPlayback(false);
+        pauseOffset = Math.max(0, Math.min(trackDuration, offsetSec ?? pauseOffset));
+        playStartCtxTime = audioCtx.currentTime;
+        STEMS.forEach((s) => {
+          const buf = stemBuffers[s.key];
+          if (!buf) return;
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          const gain = audioCtx.createGain();
+          src.connect(gain);
+          gain.connect(audioCtx.destination);
+          stemSources[s.key] = src;
+          stemGains[s.key] = gain;
+        });
+        applyStemGains();
+        Object.values(stemSources).forEach((src) => {
+          try { src.start(0, pauseOffset); } catch (_) {}
+        });
+        isPlaying = true;
+        document.getElementById('playStemsBtn').textContent = '❚❚ Pausar';
+        const tick = () => {
+          if (!isPlaying) return;
+          const cur = pauseOffset + (audioCtx.currentTime - playStartCtxTime);
+          if (cur >= trackDuration && trackDuration > 0) {
+            stopStemsPlayback(true);
+            return;
+          }
+          document.getElementById('timeCur').textContent = fmtTime(cur);
+          if (trackDuration > 0) {
+            document.getElementById('seekBar').value = String(Math.round((cur / trackDuration) * 1000));
+          }
+          drawDemucsWave(cur);
+          rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function renderStemsMixer() {
+        const grid = document.getElementById('stemsMixerGrid');
+        grid.innerHTML = '';
+        STEMS.forEach((s) => {
+          const st = stemState[s.key];
+          const url = activeTrack && activeTrack.urls ? FXSync.apiUrlSync(activeTrack.urls[s.key]) : '';
+          const card = document.createElement('div');
+          card.className = 'rounded-lg border p-2.5 bg-[var(--background)] flex flex-col gap-2';
+          card.style.borderColor = st.solo ? s.color : (st.muted ? '#ef4444' : 'var(--border)');
+
+          const top = document.createElement('div');
+          top.className = 'flex items-center justify-between';
+          top.innerHTML = `<span class="font-extrabold font-mono" style="color:${s.color}">${s.label}</span><span class="text-[10px] text-[var(--muted-foreground)]">${s.desc}</span>`;
+
+          const slWrap = document.createElement('div');
+          slWrap.className = 'flex items-center gap-1 min-w-0';
+          const sl = document.createElement('input');
+          sl.type = 'range';
+          sl.min = '0';
+          sl.max = '100';
+          sl.value = String(st.vol);
+          sl.className = 'flex-1 min-w-0 w-full cursor-pointer';
+          sl.style.accentColor = s.color;
+          const vLbl = document.createElement('span');
+          vLbl.className = 'font-mono text-[10px] w-8 text-right shrink-0';
+          vLbl.textContent = `${st.vol}%`;
+          sl.oninput = () => {
+            st.vol = Number(sl.value);
+            vLbl.textContent = `${st.vol}%`;
+            applyStemGains();
+          };
+          slWrap.appendChild(sl);
+          slWrap.appendChild(vLbl);
+
+          const btns = document.createElement('div');
+          btns.className = 'grid grid-cols-2 gap-1';
+          const muteBtn = document.createElement('button');
+          muteBtn.type = 'button';
+          muteBtn.className = 'py-1 rounded border font-bold text-[10px]';
+          muteBtn.textContent = st.muted ? 'MUTE ON' : 'MUTE';
+          muteBtn.style.borderColor = st.muted ? '#ef4444' : 'var(--border)';
+          muteBtn.style.color = st.muted ? '#fca5a5' : 'var(--foreground)';
+          muteBtn.onclick = () => { st.muted = !st.muted; applyStemGains(); renderStemsMixer(); };
+
+          const soloBtn = document.createElement('button');
+          soloBtn.type = 'button';
+          soloBtn.className = 'py-1 rounded border font-bold text-[10px]';
+          soloBtn.textContent = st.solo ? 'SOLO ON' : 'SOLO';
+          soloBtn.style.borderColor = st.solo ? s.color : 'var(--border)';
+          soloBtn.style.background = st.solo ? s.color : 'transparent';
+          soloBtn.style.color = st.solo ? '#020617' : 'var(--foreground)';
+          soloBtn.onclick = () => { st.solo = !st.solo; applyStemGains(); renderStemsMixer(); };
+          btns.appendChild(muteBtn);
+          btns.appendChild(soloBtn);
+
+          card.appendChild(top);
+          card.appendChild(slWrap);
+          card.appendChild(btns);
+
+          if (url) {
+            const dl = document.createElement('a');
+            dl.href = url;
+            dl.download = `${(activeTrack.name || 'track').replace(/\.[^.]+$/, '')}_${s.key}.mp3`;
+            dl.className = 'text-center py-0.5 rounded border border-[var(--border)] text-[10px] font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)]';
+            dl.textContent = '⬇ Descargar MP3';
+            card.appendChild(dl);
+          }
+          grid.appendChild(card);
+        });
+      }
+
+      async function loadTrackIntoPlayer(track, autoSendToDeck = false) {
+        stopStemsPlayback(true);
+        activeTrack = track;
+          stemBuffers = {};
+          trackDuration = 0;
+          trackWaveData = null;
+          drawDemucsWave(0);
+        document.getElementById('activeTrackLbl').textContent = `Cargando 5 stems: ${track.name}...`;
+        document.getElementById('playStemsBtn').disabled = true;
+        document.getElementById('stopStemsBtn').disabled = true;
+        document.getElementById('sendToDeckBtn').disabled = false;
+        document.getElementById('seekBar').disabled = true;
+        renderStemsMixer();
+
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const base = await FXSync.resolveApiBase();
+          await Promise.all(STEMS.map(async (s) => {
+            const u = track.urls && track.urls[s.key];
+            if (!u) return;
+            const resp = await fetch(base + u);
+            if (!resp.ok) return;
+            const ab = await resp.arrayBuffer();
+            const buf = await audioCtx.decodeAudioData(ab);
+            stemBuffers[s.key] = buf;
+            trackDuration = Math.max(trackDuration, buf.duration);
+          }));
+          document.getElementById('activeTrackLbl').textContent = `✓ Listo: ${track.name} (${fmtTime(trackDuration)} · 5 Stems sincronizados)`;
+          document.getElementById('timeDur').textContent = fmtTime(trackDuration);
+          document.getElementById('playStemsBtn').disabled = false;
+          document.getElementById('stopStemsBtn').disabled = false;
+          document.getElementById('seekBar').disabled = false;
+          if (window.VDJWaveforms) {
+            trackWaveData = VDJWaveforms.extractFromAudioBuffer(stemBuffers, 1800);
+            drawDemucsWave(0);
+          }
+          if (autoSendToDeck) {
+            emitTrackToDeck();
+          }
+        } catch (err) {
+          document.getElementById('activeTrackLbl').textContent = `Error al decodificar stems: ${err.message}`;
+        }
+      }
+
+      function emitTrackToDeck() {
+        if (!activeTrack) return;
+        const deck = targetDeckSel.value;
+        FXSync.emit('demucs:stems-ready', {
+          deck,
+          trackId: activeTrack.trackId,
+          name: activeTrack.name,
+          urls: activeTrack.urls
+        });
+        showAlert(`✓ 5 Stems de "${activeTrack.name}" enviados en vivo a DECK ${deck}. Usa Mute Stems / FX Stems en el panel principal.`, 'ok');
+      }
+
+      document.getElementById('playStemsBtn').addEventListener('click', () => {
+        if (isPlaying) stopStemsPlayback(false);
+        else startStemsPlayback(pauseOffset);
+      });
+      document.getElementById('stopStemsBtn').addEventListener('click', () => stopStemsPlayback(true));
+      document.getElementById('sendToDeckBtn').addEventListener('click', emitTrackToDeck);
+      document.getElementById('seekBar').addEventListener('input', (e) => {
+        if (!trackDuration) return;
+        const nextSec = (Number(e.target.value) / 1000) * trackDuration;
+        document.getElementById('timeCur').textContent = fmtTime(nextSec);
+        if (isPlaying) startStemsPlayback(nextSec);
+        else { pauseOffset = nextSec; drawDemucsWave(nextSec); }
+      });
+
+      document.getElementById('demucsWaveCanvas')?.addEventListener('pointerdown', (e) => {
+        if (!trackDuration) return;
+        const cv = e.currentTarget;
+        const seekAt = (clientX) => {
+          const rect = cv.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+          const nextSec = ratio * trackDuration;
+          document.getElementById('timeCur').textContent = fmtTime(nextSec);
+          document.getElementById('seekBar').value = String(Math.round(ratio * 1000));
+          if (isPlaying) startStemsPlayback(nextSec);
+          else { pauseOffset = nextSec; drawDemucsWave(nextSec); }
+        };
+        seekAt(e.clientX);
+        const mv = (me) => seekAt(me.clientX);
+        const up = () => {
+          window.removeEventListener('pointermove', mv);
+          window.removeEventListener('pointerup', up);
+        };
+        window.addEventListener('pointermove', mv);
+        window.addEventListener('pointerup', up);
+      });
+
+      function setJobProgress(title, pct, msg) {
+        document.getElementById('jobTitle').textContent = title;
+        document.getElementById('jobPct').textContent = `${Math.round(pct)}%`;
+        document.getElementById('jobBar').style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        if (msg !== undefined) document.getElementById('jobMsg').textContent = msg;
+      }
+
+      function pollJobUntilDone(trackId, filename) {
+        if (pollJobTimer) clearInterval(pollJobTimer);
+        let pseudoPct = 20;
+        pollJobTimer = setInterval(async () => {
+          try {
+            const resp = await FXSync.apiFetch(`/api/stems-status?id=${encodeURIComponent(trackId)}`);
+            const st = await resp.json();
+            if (st.status === 'ready') {
+              clearInterval(pollJobTimer);
+              pollJobTimer = null;
+              setJobProgress(`✓ Separado: ${filename}`, 100, `5 Stems listos (VOZ, INST, BASS, KICK, HAT) · ID ${trackId}`);
+              await loadLibrary();
+              await loadTrackIntoPlayer({ trackId, name: filename, urls: st.urls }, true);
+            } else if (st.status === 'error') {
+              clearInterval(pollJobTimer);
+              pollJobTimer = null;
+              setJobProgress(`Error: ${filename}`, 0, st.error || 'Error desconocido en Demucs');
+              showAlert(st.error || 'Error al separar stems', 'error');
+            } else {
+              pseudoPct = Math.min(92, Math.max(pseudoPct + 4, st.progress || 25));
+              setJobProgress(`Separando: ${filename}`, pseudoPct, st.message || 'Procesando con Demucs IA...');
+            }
+          } catch (_) {}
+        }, 1200);
+      }
+
+      async function uploadAndSeparateFile(file) {
+        if (!file) return;
+        showAlert('');
+        const model = modelSel.value;
+        const mode = modeSel.value;
+        const deck = targetDeckSel.value;
+        FXSync.saveSettings({ demucsModel: model, demucsMode: mode }, false);
+        setJobProgress(`Subiendo: ${file.name}`, 12, `Enviando ${(file.size / (1024 * 1024)).toFixed(1)} MB al motor Demucs (${model})...`);
+        try {
+          const ab = await file.arrayBuffer();
+          const resp = await FXSync.apiFetch('/api/separate-stems', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'X-Filename': encodeURIComponent(file.name),
+              'X-Model': model,
+              'X-Mode': mode,
+              'X-Deck': deck
+            },
+            body: ab
+          });
+          const data = await resp.json();
+          if (!data.ok) {
+            setJobProgress('No se pudo iniciar', 0, data.error || 'Error');
+            showAlert(data.error || 'Demucs no disponible', 'error');
+            return;
+          }
+          if (data.status === 'ready') {
+            setJobProgress(`✓ Listo (caché): ${file.name}`, 100, `5 Stems recuperados al instante · ID ${data.trackId}`);
+            await loadLibrary();
+            await loadTrackIntoPlayer({ trackId: data.trackId, name: file.name, urls: data.urls }, true);
+          } else {
+            pollJobUntilDone(data.trackId, file.name);
+          }
+        } catch (err) {
+          setJobProgress('Error de conexión', 0, err.message);
+          showAlert(`No se pudo conectar al puente local: ${err.message}`, 'error');
+        }
+      }
+
+      document.getElementById('audioFileInput').addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) uploadAndSeparateFile(f);
+        e.target.value = '';
+      });
+
+      const dz = document.getElementById('dropZone');
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drop-active'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('drop-active'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('drop-active');
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) uploadAndSeparateFile(f);
+      });
+
+      document.getElementById('separateVdjDeckBtn').addEventListener('click', async () => {
+        const deckMap = { A: 1, B: 2, C: 3, D: 4 };
+        const deckNum = deckMap[targetDeckSel.value] || 1;
+        const cfg = FXSync.getSettings();
+        showAlert('');
+        setJobProgress(`Consultando VirtualDJ Deck ${deckNum}...`, 15, 'Obteniendo pista cargada en VirtualDJ...');
+        try {
+          const resp = await FXSync.apiFetch('/api/demucs/separate-deck', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              baseUrl: cfg.vdjBaseUrl,
+              token: cfg.vdjToken,
+              deck: deckNum,
+              model: modelSel.value,
+              mode: modeSel.value
+            })
+          });
+          const data = await resp.json();
+          if (!data.ok) {
+            setJobProgress('VirtualDJ sin respuesta / sin pista', 0, data.error || 'Error');
+            showAlert(data.error || 'No se pudo leer el Deck de VirtualDJ', 'error');
+            return;
+          }
+          if (data.status === 'ready') {
+            setJobProgress(`✓ Listo (caché): ${data.filename}`, 100, '5 Stems cargados desde caché Demucs');
+            await loadLibrary();
+            await loadTrackIntoPlayer({ trackId: data.trackId, name: data.filename, urls: data.urls }, true);
+          } else {
+            pollJobUntilDone(data.trackId, data.filename || `Deck ${deckNum}`);
+          }
+        } catch (err) {
+          showAlert(`Error: ${err.message}`, 'error');
+        }
+      });
+
+      async function loadLibrary() {
+        try {
+          const resp = await FXSync.apiFetch('/api/stems-library');
+          const data = await resp.json();
+          if (!data.ok) return;
+          document.getElementById('libCount').textContent = String(data.count || 0);
+          const list = document.getElementById('libraryList');
+          if (!data.tracks || !data.tracks.length) {
+            list.innerHTML = '<div class="p-3 text-center text-[var(--muted-foreground)] font-mono">Todavía no hay pistas separadas. Arrastra un archivo arriba o escanea tu carpeta de música.</div>';
+            return;
+          }
+          list.innerHTML = '';
+          data.tracks.forEach((tr) => {
+            const row = document.createElement('div');
+            row.className = 'px-2.5 py-2 flex items-center justify-between gap-2 hover:bg-[var(--card)]';
+            row.innerHTML = `
+              <div class="min-w-0 flex-1">
+                <div class="font-semibold truncate text-[var(--foreground)]"></div>
+                <div class="text-[10px] font-mono text-[var(--muted-foreground)]">${tr.model || 'htdemucs_ft'} · ID ${tr.trackId}</div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" class="load-btn px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-[10px]">Cargar</button>
+                <button type="button" class="send-btn px-2 py-1 rounded bg-emerald-500/20 border border-emerald-400 text-emerald-200 font-bold text-[10px]">→ Deck</button>
+                <button type="button" class="del-btn px-1.5 py-1 rounded border border-rose-500/50 text-rose-300 font-bold text-[10px]" title="Eliminar caché">✕</button>
+              </div>
+            `;
+            row.querySelector('.font-semibold').textContent = tr.name;
+            row.querySelector('.load-btn').onclick = () => loadTrackIntoPlayer(tr, false);
+            row.querySelector('.send-btn').onclick = () => loadTrackIntoPlayer(tr, true);
+            row.querySelector('.del-btn').onclick = async () => {
+              await FXSync.apiFetch('/api/demucs/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ trackId: tr.trackId })
+              });
+              loadLibrary();
+            };
+            list.appendChild(row);
+          });
+        } catch (_) {}
+      }
+
+      async function refreshDemucsStatus() {
+        try {
+          const [stResp, scanResp] = await Promise.all([
+            FXSync.apiFetch('/api/demucs/status'),
+            FXSync.apiFetch('/api/stems-scan/status')
+          ]);
+          const st = await stResp.json();
+          const sc = await scanResp.json();
+
+          if (st.ok) {
+            const badge = document.getElementById('engineBadge');
+            const info = document.getElementById('engineInfoLine');
+            if (st.demucsAvailable) {
+              badge.className = 'px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/60';
+              badge.textContent = st.hasCuda ? 'DEMUCS IA · GPU CUDA' : 'DEMUCS IA · CPU';
+              info.textContent = `Motor Demucs activo (${st.defaultModel}) · Salida: ${st.config?.outputDir || '—'}`;
+            } else if (st.ffmpegAvailable) {
+              badge.className = 'px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-amber-500/25 text-amber-200 border border-amber-400/60';
+              badge.textContent = 'DSP FFmpeg Activo (Demucs listo al instalar)';
+              info.textContent = `FFmpeg 5-Stems activo · Para IA completa instala Demucs en ~/stems-env (scripts/install-all-fedora.sh o pip install demucs)`;
+              if (modeSel.value === '5stems' && !st.demucsAvailable) {
+                document.getElementById('jobMsg').textContent = 'Demucs IA no detectado en este equipo; al separar usará automáticamente DSP FFmpeg 5-Stems hasta que instales Demucs.';
+              }
+            } else {
+              badge.className = 'px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-rose-500/25 text-rose-200 border border-rose-400/60';
+              badge.textContent = 'Instalar Demucs + FFmpeg';
+              info.textContent = 'Instala Demucs (pip install demucs) y FFmpeg para habilitar separación en este equipo.';
+            }
+          }
+
+          if (sc.ok) {
+            const cfg = sc.config || {};
+            if (!scanInitialized) {
+              scanInitialized = true;
+              document.getElementById('musicDirInput').value = cfg.musicDir || '';
+              document.getElementById('autoScanChk').checked = Boolean(cfg.autoScanOnStart);
+              document.getElementById('recursiveChk').checked = cfg.recursive !== false;
+              const sug = document.getElementById('suggestedDirs');
+              sug.innerHTML = '';
+              (cfg.suggestedDirs || []).forEach((d) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-emerald-400 font-mono text-[10px] text-[var(--muted-foreground)]';
+                b.textContent = d;
+                b.onclick = () => { document.getElementById('musicDirInput').value = d; };
+                sug.appendChild(b);
+              });
+            }
+            const c = sc.counts || {};
+            document.getElementById('cntTotal').textContent = String(c.total || 0);
+            document.getElementById('cntReady').textContent = String(c.ready || 0);
+            document.getElementById('cntMissing').textContent = String(c.missing || 0);
+            document.getElementById('cntQueued').textContent = String(c.queued || 0);
+            document.getElementById('cntProc').textContent = String(c.processing || 0);
+            document.getElementById('cntErr').textContent = String(c.error || 0);
+            document.getElementById('lastScanLbl').textContent = sc.lastScanAt ? `Último escaneo: ${sc.lastScanAt}` : '';
+            document.getElementById('stopQueueBtn').classList.toggle('hidden', !sc.batchRunning && !(c.queued > 0));
+
+            const line = document.getElementById('scanStatusLine');
+            if (sc.scanning) line.textContent = '⏳ Escaneando carpeta de música...';
+            else if (sc.batchRunning && sc.currentTrack) line.textContent = `🧠 Separando en cola: ${sc.currentTrack.relPath || sc.currentTrack.name}`;
+            else if (sc.error) line.textContent = `⚠ ${sc.error}`;
+            else if (c.total > 0) line.textContent = `${c.ready}/${c.total} canciones con stems listos · Faltantes: ${c.missing}`;
+
+            const scanList = document.getElementById('scanList');
+            const items = sc.items || [];
+            if (!items.length) {
+              scanList.innerHTML = '<div class="p-3 text-center text-[var(--muted-foreground)]">Pulsa "Verificar faltantes" o "Escanear y separar faltantes".</div>';
+            } else {
+              scanList.innerHTML = items.slice(0, 120).map((it) => {
+                const badgeCls = it.status === 'ready' ? 'text-emerald-300'
+                  : it.status === 'processing' ? 'text-violet-300'
+                  : it.status === 'queued' ? 'text-sky-300'
+                  : it.status === 'error' ? 'text-rose-300' : 'text-amber-300';
+                return `<div class="px-2.5 py-1.5 flex items-center justify-between gap-2"><span class="truncate">${it.relPath || it.name}</span><span class="font-bold uppercase shrink-0 ${badgeCls}">${it.status}</span></div>`;
+              }).join('');
+            }
+          }
+        } catch (err) {
+          document.getElementById('engineInfoLine').textContent = `Puente local desconectado (${err.message}). Inicia iniciar_panel_vdj.py en puerto 8770.`;
+        }
+      }
+
+      async function saveFolderConfig() {
+        const resp = await FXSync.apiFetch('/api/stems-scan/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            musicDir: document.getElementById('musicDirInput').value.trim(),
+            autoScanOnStart: document.getElementById('autoScanChk').checked,
+            recursive: document.getElementById('recursiveChk').checked,
+            model: modelSel.value,
+            mode: modeSel.value
+          })
+        });
+        const data = await resp.json();
+        if (!data.ok) showAlert(data.error || 'No se pudo guardar carpeta', 'error');
+        else showAlert(`✓ Configuración guardada · Salida: ${data.config?.outputDir}`, 'ok');
+        return data.ok;
+      }
+
+      document.getElementById('saveDirBtn').addEventListener('click', () => { saveFolderConfig().then(refreshDemucsStatus); });
+      document.getElementById('autoScanChk').addEventListener('change', saveFolderConfig);
+      document.getElementById('recursiveChk').addEventListener('change', saveFolderConfig);
+      document.getElementById('verifyFolderBtn').addEventListener('click', async () => {
+        if (!(await saveFolderConfig())) return;
+        await FXSync.apiFetch('/api/stems-scan/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ musicDir: document.getElementById('musicDirInput').value.trim(), autoSeparate: false })
+        });
+        refreshDemucsStatus();
+      });
+      document.getElementById('scanSeparateBtn').addEventListener('click', async () => {
+        if (!(await saveFolderConfig())) return;
+        await FXSync.apiFetch('/api/stems-scan/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ musicDir: document.getElementById('musicDirInput').value.trim(), autoSeparate: true })
+        });
+        refreshDemucsStatus();
+      });
+      document.getElementById('stopQueueBtn').addEventListener('click', async () => {
+        await FXSync.apiFetch('/api/stems-scan/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        refreshDemucsStatus();
+      });
+      document.getElementById('refreshStatusBtn').addEventListener('click', () => { refreshDemucsStatus(); loadLibrary(); });
+      document.getElementById('reloadLibBtn').addEventListener('click', loadLibrary);
+
+      renderStemsMixer();
+      refreshDemucsStatus();
+      loadLibrary();
+      setInterval(refreshDemucsStatus, 4000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX Studio · Transmisión en Vivo (Restream.io RTMP)</title>
+  <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
+  <style id="fxstudio-standalone-theme">
+    :root {
+      --background: #0b0f17;
+      --content: #0f172a;
+      --card: #111827;
+      --sidebar: #0f172a;
+      --card-border: #1e293b;
+      --border: #334155;
+      --foreground: #f8fafc;
+      --muted-foreground: #cbd5e1;
+      --placeholder: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #020617;
+      --secondary: #1e293b;
+      --secondary-foreground: #f8fafc;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+    html, body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    .scene-btn[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .live-dot { animation: pulseDot 1s infinite; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-4 space-y-3 text-xs">
+  <!-- Header -->
+  <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <span id="liveStatusPill" class="px-2.5 py-0.5 rounded-md bg-slate-800 border border-[var(--border)] font-mono font-black text-slate-300 flex items-center gap-1.5">
+        <span id="liveDot" class="w-2 h-2 rounded-full bg-slate-400 inline-block"></span>
+        <span id="livePillTxt">OFFLINE</span>
+      </span>
+      <div>
+        <h1 class="text-sm font-extrabold tracking-wide">Estudio de Transmisión de Video · Restream.io (Multi-plataforma)</h1>
+        <p id="encoderInfoLine" class="text-[11px] font-mono text-[var(--muted-foreground)]">Verificando motor FFmpeg RTMP y codificadores GPU...</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <span id="streamTimer" class="px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--border)] font-mono font-extrabold text-sm">00:00:00</span>
+      <button id="goLiveBtn" type="button" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-extrabold shadow cursor-pointer">
+        ● TRANSMITIR A RESTREAM.IO
+      </button>
+      <button id="stopLiveBtn" type="button" class="hidden px-4 py-1.5 rounded-lg border border-rose-400 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30 font-extrabold cursor-pointer">
+        ■ DETENER TRANSMISIÓN
+      </button>
+      <button id="localRecBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-bold cursor-pointer">
+        ⏺ Grabar Local (.webm)
+      </button>
+    </div>
+  </header>
+
+  <div id="alertBar" class="hidden rounded-lg px-3 py-2 font-mono border"></div>
+
+  <!-- Layout principal: Izquierda Preview 16:9 + Escenas + Fuentes | Derecha Config Restream + Overlays + Chat -->
+  <div class="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
+    <!-- Columna Izquierda (7 cols): Monitor Program 16:9 + Escenas + Fuentes + Audio VU -->
+    <div class="xl:col-span-7 space-y-3">
+      <!-- Monitor de Programa 16:9 -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="font-bold uppercase tracking-wider text-rose-300">Monitor Programa (Salida a Restream.io)</span>
+            <span id="resBadge" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[10px]">1280×720 · 30 FPS</span>
+          </div>
+          <div class="flex items-center gap-3 font-mono text-[11px] text-[var(--muted-foreground)]">
+            <span id="statFps">FPS: 0</span>
+            <span id="statBitrate">0 kbps</span>
+            <span id="statSent">0.0 MB</span>
+          </div>
+        </div>
+
+        <div class="relative w-full aspect-video rounded-lg overflow-hidden border border-[var(--border)] bg-black">
+          <canvas id="programCanvas" width="1280" height="720" class="w-full h-full block"></canvas>
+        </div>
+
+        <!-- Selector rápido de Escenas (1 clic en vivo) -->
+        <div class="space-y-1.5">
+          <span class="font-bold uppercase text-[11px] text-[var(--muted-foreground)]">Escenas en Vivo (cambio instantáneo):</span>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+            <button type="button" data-scene="visualizer" data-active="true" class="scene-btn py-2 px-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold cursor-pointer">🎵 Visualizador DJ</button>
+            <button type="button" data-scene="camera" class="scene-btn py-2 px-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold cursor-pointer">📷 Cámara + FX</button>
+            <button type="button" data-scene="screen_pip" class="scene-btn py-2 px-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold cursor-pointer">🖥 Pantalla + Cam</button>
+            <button type="button" data-scene="screen" class="scene-btn py-2 px-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold cursor-pointer">🖥 Solo Pantalla</button>
+            <button type="button" data-scene="brb" class="scene-btn py-2 px-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold cursor-pointer">⏸ Pausa / BRB</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Fuentes de Video y Audio en Vivo -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+          <span class="font-bold uppercase tracking-wider text-sky-300">Fuentes de Video y Mezcla de Audio</span>
+          <button id="refreshDevicesBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono text-[10px]">↻ Detectar Cámaras / Mics</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <!-- Cámara + Pantalla -->
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-2">
+            <div class="font-bold text-[var(--muted-foreground)] uppercase">Video: Cámara y Pantalla</div>
+            <div class="flex gap-1.5">
+              <select id="camSelect" class="flex-1 min-w-0 px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] font-mono text-[11px]">
+                <option value="">Cámara predeterminada</option>
+              </select>
+              <button id="toggleCamBtn" type="button" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold shrink-0">Activar Cam</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="toggleScreenBtn" type="button" class="px-2.5 py-1 rounded border border-emerald-400 bg-emerald-500/15 text-emerald-200 font-bold">🖥 Capturar Pantalla / FX Studio</button>
+              <label class="flex items-center gap-1 cursor-pointer">
+                <input id="mirrorCamChk" type="checkbox" checked class="accent-[var(--primary)]" />
+                <span>Espejo</span>
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--card-border)]">
+              <span class="text-[11px] text-[var(--muted-foreground)]">PiP:</span>
+              <select id="pipCornerSel" class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] font-mono text-[11px]">
+                <option value="br" selected>Abajo Derecha</option>
+                <option value="bl">Abajo Izquierda</option>
+                <option value="tr">Arriba Derecha</option>
+                <option value="tl">Arriba Izquierda</option>
+              </select>
+              <span class="text-[11px] text-[var(--muted-foreground)]">Tamaño:</span>
+              <input id="pipSizeSlider" type="range" min="18" max="42" value="28" class="w-20 accent-[var(--primary)]" />
+            </div>
+          </div>
+
+          <!-- Audio Mic + Sistema + VU -->
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-2">
+            <div class="font-bold text-[var(--muted-foreground)] uppercase">Audio: Micrófono + Sonido de Pantalla</div>
+            <div class="flex gap-1.5">
+              <select id="micSelect" class="flex-1 min-w-0 px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] font-mono text-[11px]">
+                <option value="">Micrófono predeterminado</option>
+              </select>
+              <button id="toggleMicBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-bold shrink-0">Activar Mic</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="muteMicBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] font-bold text-[11px]">Mic: ON</button>
+              <input id="micGainSlider" type="range" min="0" max="150" value="100" class="flex-1 accent-[var(--primary)]" />
+              <span id="micGainVal" class="font-mono w-9 text-right">100%</span>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between font-mono text-[10px] text-[var(--muted-foreground)]">
+                <span>NIVEL DE AUDIO AL AIRE (VU)</span>
+                <span id="vuDbLbl">-∞ dB</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-slate-900 border border-[var(--border)] overflow-hidden">
+                <div id="vuMeterBar" class="h-full transition-all duration-75" style="width:0%;background:linear-gradient(90deg,#10b981,#f59e0b,#ef4444);"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Columna Derecha (5 cols): Configuración Restream.io + Overlays DJ + Chat Unificado -->
+    <div class="xl:col-span-5 space-y-3">
+      <!-- Conexión Restream.io RTMP -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+          <span class="font-bold uppercase tracking-wider text-emerald-300">Conexión RTMP · Restream.io</span>
+          <a href="https://app.restream.io" target="_blank" rel="noopener" class="px-2 py-0.5 rounded border border-sky-400/60 bg-sky-500/15 text-sky-200 font-bold text-[10px] no-underline">Abrir Restream.io ↗</a>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block space-y-1">
+            <span class="font-bold text-[var(--muted-foreground)]">Servidor Ingest Restream.io</span>
+            <select id="ingestSelect" class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[var(--foreground)]">
+              <option value="rtmp://live.restream.io/live" selected>Restream.io Global Auto (rtmp://live.restream.io/live)</option>
+              <option value="rtmp://us-east.restream.io/live">Restream.io US East</option>
+              <option value="rtmp://us-west.restream.io/live">Restream.io US West</option>
+              <option value="rtmp://sa-east.restream.io/live">Restream.io LATAM (São Paulo)</option>
+              <option value="rtmp://eu-central.restream.io/live">Restream.io Europa Central</option>
+              <option value="custom">Personalizado (YouTube / Twitch / Kick / Custom RTMP)</option>
+            </select>
+          </label>
+
+          <label class="block space-y-1">
+            <span class="font-bold text-[var(--muted-foreground)]">URL RTMP</span>
+            <input id="rtmpUrlInput" type="text" value="rtmp://live.restream.io/live" class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[var(--foreground)]" />
+          </label>
+
+          <label class="block space-y-1">
+            <span class="font-bold text-[var(--muted-foreground)]">Stream Key de Restream.io (re_xxxxxxxx...)</span>
+            <div class="flex gap-1.5">
+              <input id="streamKeyInput" type="password" placeholder="Pega aquí tu Stream Key de Restream.io" autocomplete="off" class="flex-1 px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[var(--foreground)]" />
+              <button id="toggleKeyVisBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold" title="Mostrar / Ocultar Stream Key">👁</button>
+            </div>
+          </label>
+
+          <div class="grid grid-cols-3 gap-2">
+            <label class="block space-y-1">
+              <span class="font-bold text-[var(--muted-foreground)]">Calidad</span>
+              <select id="qualitySelect" class="w-full px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[11px]">
+                <option value="1280x720@30:3500" selected>720p 30fps · 3500k</option>
+                <option value="1280x720@60:4500">720p 60fps · 4500k</option>
+                <option value="1920x1080@30:5000">1080p 30fps · 5000k</option>
+                <option value="1920x1080@60:6500">1080p 60fps · 6500k</option>
+              </select>
+            </label>
+            <label class="block space-y-1">
+              <span class="font-bold text-[var(--muted-foreground)]">Audio AAC</span>
+              <select id="audioBitrateSelect" class="w-full px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[11px]">
+                <option value="160">160 kbps</option>
+                <option value="192" selected>192 kbps</option>
+                <option value="256">256 kbps</option>
+                <option value="320">320 kbps</option>
+              </select>
+            </label>
+            <label class="block space-y-1">
+              <span class="font-bold text-[var(--muted-foreground)]">Encoder</span>
+              <select id="encoderSelect" class="w-full px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[11px]">
+                <option value="auto" selected>Auto (GPU/CPU)</option>
+                <option value="h264_nvenc">NVIDIA NVENC</option>
+                <option value="libx264">x264 (CPU)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="rememberKeyChk" type="checkbox" checked class="accent-[var(--primary)]" />
+              <span>Recordar Stream Key en este equipo</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer text-amber-300 font-semibold" title="Ejecuta el codificador FFmpeg localmente sin publicar en Internet">
+              <input id="testLocalChk" type="checkbox" class="accent-amber-400" />
+              <span>Modo Prueba Local</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Overlays DJ en Tiempo Real -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+        <span class="font-bold uppercase tracking-wider text-amber-300">Overlays DJ en Pantalla (en vivo)</span>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block space-y-1">
+            <span class="text-[11px] text-[var(--muted-foreground)]">Nombre DJ / Marca</span>
+            <input id="djBrandInput" type="text" value="FX STUDIO 6 DECKS · LIVE SET" class="w-full px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[11px]" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-[11px] text-[var(--muted-foreground)]">Texto Ticker Inferior</span>
+            <input id="tickerInput" type="text" value="EN VIVO POR RESTREAM.IO · YOUTUBE · TWITCH · FACEBOOK · TIKTOK · MIX EN DIRECTO CON FX STUDIO 6 DECKS" class="w-full px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[11px]" />
+          </label>
+        </div>
+        <div class="flex flex-wrap gap-3 pt-1">
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="ovLiveBadgeChk" type="checkbox" checked class="accent-rose-500" /><span>Badge LIVE</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="ovNowPlayingChk" type="checkbox" checked class="accent-[var(--primary)]" /><span>Ahora Sonando</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="ovSpectrumChk" type="checkbox" checked class="accent-emerald-400" /><span>Espectro Audio</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input id="ovTickerChk" type="checkbox" checked class="accent-amber-400" /><span>Ticker</span></label>
+        </div>
+      </section>
+
+      <!-- Chat Unificado de Restream.io -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="font-bold uppercase tracking-wider text-violet-300">Chat Unificado Restream.io</span>
+          <span class="text-[10px] font-mono text-[var(--muted-foreground)]">YouTube + Twitch + FB + TikTok</span>
+        </div>
+        <div class="flex gap-1.5">
+          <input id="chatEmbedInput" type="url" placeholder="https://chat.restream.io/embed?token=TU_TOKEN" class="flex-1 px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[11px]" />
+          <button id="loadChatBtn" type="button" class="px-2.5 py-1 rounded bg-violet-500 text-slate-950 font-bold">Cargar Chat</button>
+        </div>
+        <div id="chatContainer" class="w-full h-44 rounded-lg border border-[var(--border)] bg-[var(--background)] overflow-hidden flex items-center justify-center text-center p-3 text-[11px] font-mono text-[var(--muted-foreground)]">
+          Pega tu enlace Embed de Restream Chat arriba para leer mensajes de todas tus plataformas aquí mismo.
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Elementos ocultos de video para capturar fuentes -->
+  <video id="camVideo" autoplay playsinline muted class="hidden"></video>
+  <video id="screenVideo" autoplay playsinline muted class="hidden"></video>
+
+  <script>
+    (() => {
+      const STREAM_CFG_KEY = 'fxstudio_restream_cfg_v1';
+      const canvas = document.getElementById('programCanvas');
+      const ctx = canvas.getContext('2d');
+      const camVideo = document.getElementById('camVideo');
+      const screenVideo = document.getElementById('screenVideo');
+
+      let activeScene = 'visualizer';
+      let camStream = null;
+      let screenStream = null;
+      let micStream = null;
+      let audioCtx = null;
+      let mixDest = null;
+      let analyser = null;
+      let micGainNode = null;
+      let micMuted = false;
+
+      let mediaRecorder = null;
+      let localRecorder = null;
+      let localRecChunks = [];
+      let isStreaming = false;
+      let activeStreamId = '';
+      let chunkQueue = Promise.resolve();
+      let nowPlaying = { deck: 'DECK A', song: 'FX Studio 6 Decks · Listo para mezclar', bpm: 128.0, color: '#38bdf8' };
+      let tickerX = 1280;
+      let animPhase = 0;
+
+      // Cargar configuración guardada
+      try {
+        const saved = JSON.parse(localStorage.getItem(STREAM_CFG_KEY) || 'null');
+        if (saved) {
+          if (saved.rtmpUrl) document.getElementById('rtmpUrlInput').value = saved.rtmpUrl;
+          if (saved.ingest) document.getElementById('ingestSelect').value = saved.ingest;
+          if (saved.streamKey) document.getElementById('streamKeyInput').value = saved.streamKey;
+          if (saved.quality) document.getElementById('qualitySelect').value = saved.quality;
+          if (saved.audioBitrate) document.getElementById('audioBitrateSelect').value = saved.audioBitrate;
+          if (saved.djBrand) document.getElementById('djBrandInput').value = saved.djBrand;
+          if (saved.ticker) document.getElementById('tickerInput').value = saved.ticker;
+          if (saved.chatUrl) document.getElementById('chatEmbedInput').value = saved.chatUrl;
+        }
+      } catch (_) {}
+
+      function persistStreamCfg() {
+        try {
+          const remember = document.getElementById('rememberKeyChk').checked;
+          localStorage.setItem(STREAM_CFG_KEY, JSON.stringify({
+            ingest: document.getElementById('ingestSelect').value,
+            rtmpUrl: document.getElementById('rtmpUrlInput').value.trim(),
+            streamKey: remember ? document.getElementById('streamKeyInput').value.trim() : '',
+            quality: document.getElementById('qualitySelect').value,
+            audioBitrate: document.getElementById('audioBitrateSelect').value,
+            djBrand: document.getElementById('djBrandInput').value,
+            ticker: document.getElementById('tickerInput').value,
+            chatUrl: document.getElementById('chatEmbedInput').value.trim()
+          }));
+        } catch (_) {}
+      }
+
+      function showAlert(msg, kind = 'info') {
+        const bar = document.getElementById('alertBar');
+        if (!msg) { bar.classList.add('hidden'); return; }
+        bar.classList.remove('hidden');
+        bar.className = 'rounded-lg px-3 py-2 font-mono border ' + (
+          kind === 'error' ? 'bg-rose-500/15 border-rose-500/50 text-rose-200'
+          : kind === 'ok' ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
+          : 'bg-sky-500/15 border-sky-500/50 text-sky-200'
+        );
+        bar.textContent = msg;
+      }
+
+      function ensureMixAudio() {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          mixDest = audioCtx.createMediaStreamDestination();
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 128;
+          analyser.smoothingTimeConstant = 0.78;
+          // Silencio base para mantener pista de audio activa en MediaRecorder incluso sin mic
+          const osc = audioCtx.createOscillator();
+          const silentGain = audioCtx.createGain();
+          silentGain.gain.value = 0.00001;
+          osc.connect(silentGain);
+          silentGain.connect(mixDest);
+          osc.start();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      }
+
+      function attachAudioTrackToMix(stream, isMic) {
+        ensureMixAudio();
+        const audioTracks = stream.getAudioTracks();
+        if (!audioTracks.length) return;
+        const src = audioCtx.createMediaStreamSource(new MediaStream(audioTracks));
+        const g = audioCtx.createGain();
+        if (isMic) {
+          micGainNode = g;
+          g.gain.value = micMuted ? 0 : (Number(document.getElementById('micGainSlider').value) / 100);
+        } else {
+          g.gain.value = 1.0;
+        }
+        src.connect(g);
+        g.connect(analyser);
+        g.connect(mixDest);
+      }
+
+      // Enumerar cámaras y micrófonos
+      async function refreshDevices() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        try {
+          const devs = await navigator.mediaDevices.enumerateDevices();
+          const camSel = document.getElementById('camSelect');
+          const micSel = document.getElementById('micSelect');
+          const prevCam = camSel.value;
+          const prevMic = micSel.value;
+          camSel.innerHTML = '<option value="">Cámara predeterminada</option>';
+          micSel.innerHTML = '<option value="">Micrófono predeterminado</option>';
+          devs.forEach((d, idx) => {
+            if (d.kind === 'videoinput') {
+              const o = document.createElement('option');
+              o.value = d.deviceId;
+              o.textContent = d.label || `Cámara ${idx + 1}`;
+              camSel.appendChild(o);
+            } else if (d.kind === 'audioinput') {
+              const o = document.createElement('option');
+              o.value = d.deviceId;
+              o.textContent = d.label || `Micrófono ${idx + 1}`;
+              micSel.appendChild(o);
+            }
+          });
+          if (prevCam) camSel.value = prevCam;
+          if (prevMic) micSel.value = prevMic;
+        } catch (_) {}
+      }
+
+      document.getElementById('refreshDevicesBtn').addEventListener('click', refreshDevices);
+
+      document.getElementById('toggleCamBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('toggleCamBtn');
+        if (camStream) {
+          camStream.getTracks().forEach((t) => t.stop());
+          camStream = null;
+          camVideo.srcObject = null;
+          btn.textContent = 'Activar Cam';
+          return;
+        }
+        try {
+          const devId = document.getElementById('camSelect').value;
+          camStream = await navigator.mediaDevices.getUserMedia({
+            video: devId ? { deviceId: { exact: devId }, width: 1280, height: 720 } : { width: 1280, height: 720 },
+            audio: false
+          });
+          camVideo.srcObject = camStream;
+          await camVideo.play();
+          btn.textContent = 'Apagar Cam';
+          if (activeScene === 'visualizer') setScene('camera');
+          refreshDevices();
+          showAlert('✓ Cámara activada en el compositor de video.', 'ok');
+        } catch (err) {
+          showAlert(`No se pudo abrir la cámara: ${err.message}`, 'error');
+        }
+      });
+
+      document.getElementById('toggleScreenBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('toggleScreenBtn');
+        if (screenStream) {
+          screenStream.getTracks().forEach((t) => t.stop());
+          screenStream = null;
+          screenVideo.srcObject = null;
+          btn.textContent = '🖥 Capturar Pantalla / FX Studio';
+          return;
+        }
+        try {
+          screenStream = await navigator.mediaDevices.getDisplayMedia({
+            video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+            audio: true
+          });
+          screenVideo.srcObject = screenStream;
+          await screenVideo.play();
+          attachAudioTrackToMix(screenStream, false);
+          btn.textContent = '■ Detener Captura Pantalla';
+          setScene(camStream ? 'screen_pip' : 'screen');
+          screenStream.getVideoTracks()[0].addEventListener('ended', () => {
+            screenStream = null;
+            screenVideo.srcObject = null;
+            btn.textContent = '🖥 Capturar Pantalla / FX Studio';
+          });
+          showAlert('✓ Captura de pantalla/ventana activa (incluye audio si compartiste pestaña/sistema).', 'ok');
+        } catch (err) {
+          showAlert(`Captura de pantalla cancelada o no disponible: ${err.message}`, 'error');
+        }
+      });
+
+      document.getElementById('toggleMicBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('toggleMicBtn');
+        if (micStream) {
+          micStream.getTracks().forEach((t) => t.stop());
+          micStream = null;
+          micGainNode = null;
+          btn.textContent = 'Activar Mic';
+          return;
+        }
+        try {
+          const devId = document.getElementById('micSelect').value;
+          micStream = await navigator.mediaDevices.getUserMedia({
+            audio: devId ? { deviceId: { exact: devId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+            video: false
+          });
+          attachAudioTrackToMix(micStream, true);
+          btn.textContent = 'Apagar Mic';
+          refreshDevices();
+          showAlert('✓ Micrófono conectado a la mezcla de transmisión.', 'ok');
+        } catch (err) {
+          showAlert(`No se pudo activar el micrófono: ${err.message}`, 'error');
+        }
+      });
+
+      document.getElementById('muteMicBtn').addEventListener('click', (e) => {
+        micMuted = !micMuted;
+        e.target.textContent = micMuted ? 'Mic: MUTE' : 'Mic: ON';
+        e.target.style.borderColor = micMuted ? '#ef4444' : 'var(--border)';
+        e.target.style.color = micMuted ? '#fca5a5' : 'var(--foreground)';
+        if (micGainNode) micGainNode.gain.value = micMuted ? 0 : (Number(document.getElementById('micGainSlider').value) / 100);
+      });
+
+      document.getElementById('micGainSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        document.getElementById('micGainVal').textContent = `${v}%`;
+        if (micGainNode && !micMuted) micGainNode.gain.value = v / 100;
+      });
+
+      function setScene(sc) {
+        activeScene = sc;
+        document.querySelectorAll('.scene-btn').forEach((b) => {
+          b.dataset.active = String(b.dataset.scene === sc);
+        });
+      }
+      document.querySelectorAll('.scene-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setScene(btn.dataset.scene));
+      });
+
+      document.getElementById('ingestSelect').addEventListener('change', (e) => {
+        if (e.target.value !== 'custom') {
+          document.getElementById('rtmpUrlInput').value = e.target.value;
+        }
+        persistStreamCfg();
+      });
+      ['rtmpUrlInput', 'streamKeyInput', 'audioBitrateSelect', 'djBrandInput', 'tickerInput', 'rememberKeyChk'].forEach((id) => {
+        document.getElementById(id).addEventListener('change', persistStreamCfg);
+      });
+      document.getElementById('toggleKeyVisBtn').addEventListener('click', () => {
+        const inp = document.getElementById('streamKeyInput');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+
+      function parseQuality() {
+        const raw = document.getElementById('qualitySelect').value || '1280x720@30:3500';
+        const m = /^(\d+)x(\d+)@(\d+):(\d+)$/.exec(raw);
+        if (!m) return { w: 1280, h: 720, fps: 30, kbps: 3500 };
+        return { w: Number(m[1]), h: Number(m[2]), fps: Number(m[3]), kbps: Number(m[4]) };
+      }
+
+      document.getElementById('qualitySelect').addEventListener('change', () => {
+        const q = parseQuality();
+        canvas.width = q.w;
+        canvas.height = q.h;
+        document.getElementById('resBadge').textContent = `${q.w}×${q.h} · ${q.fps} FPS`;
+        persistStreamCfg();
+      });
+
+      // Chat embed Restream.io
+      document.getElementById('loadChatBtn').addEventListener('click', () => {
+        const u = document.getElementById('chatEmbedInput').value.trim();
+        persistStreamCfg();
+        const box = document.getElementById('chatContainer');
+        if (!u || !/^https:\/\/[a-z0-9.-]*restream\.io\//i.test(u)) {
+          showAlert('Ingresa una URL válida de Restream Chat Embed (https://chat.restream.io/embed?token=...)', 'error');
+          return;
+        }
+        showAlert('');
+        box.innerHTML = '';
+        const ifr = document.createElement('iframe');
+        ifr.src = u;
+        ifr.className = 'w-full h-full border-0';
+        ifr.allow = 'clipboard-write';
+        box.appendChild(ifr);
+      });
+
+      // =====================================================================
+      // COMPOSITOR DE VIDEO 16:9 EN TIEMPO REAL (Canvas)
+      // =====================================================================
+      const freqBins = new Uint8Array(64);
+
+      function drawCover(videoEl, x, y, w, h, mirror = false) {
+        if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return false;
+        const vw = videoEl.videoWidth;
+        const vh = videoEl.videoHeight;
+        const scale = Math.max(w / vw, h / vh);
+        const dw = vw * scale;
+        const dh = vh * scale;
+        const dx = x + (w - dw) / 2;
+        const dy = y + (h - dh) / 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+        if (mirror) {
+          ctx.translate(x + w, y);
+          ctx.scale(-1, 1);
+          ctx.drawImage(videoEl, dx - x, dy - y, dw, dh);
+        } else {
+          ctx.drawImage(videoEl, dx, dy, dw, dh);
+        }
+        ctx.restore();
+        return true;
+      }
+
+      function renderFrame() {
+        const W = canvas.width;
+        const H = canvas.height;
+        animPhase += 0.03;
+
+        // Leer analizador de audio real o animación suave de ambiente
+        let level = 0;
+        if (analyser) {
+          analyser.getByteFrequencyData(freqBins);
+          let sum = 0;
+          for (let i = 0; i < freqBins.length; i++) sum += freqBins[i];
+          level = sum / (freqBins.length * 255);
+        }
+        // Actualizar barra VU
+        const vuPct = Math.min(100, Math.round(level * 180));
+        document.getElementById('vuMeterBar').style.width = `${vuPct}%`;
+        document.getElementById('vuDbLbl').textContent = level > 0.002 ? `${Math.round(20 * Math.log10(level))} dB` : '-∞ dB';
+
+        // Fondo base
+        const grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, '#070b14');
+        grad.addColorStop(0.5, '#0f172a');
+        grad.addColorStop(1, '#111827');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+
+        const mirror = document.getElementById('mirrorCamChk').checked;
+
+        if (activeScene === 'camera') {
+          if (!drawCover(camVideo, 0, 0, W, H, mirror)) {
+            drawPlaceholder(W, H, 'CÁMARA NO ACTIVADA', 'Pulsa "Activar Cam" abajo para mostrar tu cámara en vivo');
+          }
+        } else if (activeScene === 'screen') {
+          if (!drawCover(screenVideo, 0, 0, W, H, false)) {
+            drawPlaceholder(W, H, 'CAPTURA DE PANTALLA NO ACTIVADA', 'Pulsa "Capturar Pantalla / FX Studio" para compartir tu consola o VirtualDJ');
+          }
+        } else if (activeScene === 'screen_pip') {
+          if (!drawCover(screenVideo, 0, 0, W, H, false)) {
+            drawPlaceholder(W, H, 'PANTALLA + CÁMARA PiP', 'Activa Captura de Pantalla y tu Cámara para este diseño');
+          }
+          const pipPct = Number(document.getElementById('pipSizeSlider').value || 28) / 100;
+          const pw = Math.round(W * pipPct);
+          const ph = Math.round(pw * 9 / 16);
+          const pad = Math.round(W * 0.02);
+          const corner = document.getElementById('pipCornerSel').value;
+          const px = (corner === 'br' || corner === 'tr') ? W - pw - pad : pad;
+          const py = (corner === 'br' || corner === 'bl') ? H - ph - pad - 44 : pad + 44;
+          ctx.save();
+          ctx.fillStyle = '#0b0f17';
+          ctx.fillRect(px - 3, py - 3, pw + 6, ph + 6);
+          if (!drawCover(camVideo, px, py, pw, ph, mirror)) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(px, py, pw, ph);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = `700 ${Math.round(W * 0.013)}px system-ui`;
+            ctx.textAlign = 'center';
+            ctx.fillText('CAM PiP', px + pw / 2, py + ph / 2 + 5);
+          }
+          ctx.strokeStyle = nowPlaying.color || '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(px, py, pw, ph);
+          ctx.restore();
+        } else if (activeScene === 'brb') {
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = `900 ${Math.round(W * 0.055)}px system-ui`;
+          ctx.fillText('VOLVEMOS ENSEGUIDA', W / 2, H * 0.46);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = `600 ${Math.round(W * 0.022)}px monospace`;
+          ctx.fillText(document.getElementById('djBrandInput').value || 'FX STUDIO 6 DECKS', W / 2, H * 0.56);
+          ctx.restore();
+        } else {
+          // Escena Visualizador DJ
+          ctx.save();
+          const cx = W / 2;
+          const cy = H * 0.44;
+          const r = Math.min(W, H) * (0.16 + level * 0.14);
+          const rg = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 2.2);
+          rg.addColorStop(0, 'rgba(56,189,248,0.35)');
+          rg.addColorStop(0.5, 'rgba(168,85,247,0.16)');
+          rg.addColorStop(1, 'rgba(11,15,23,0)');
+          ctx.fillStyle = rg;
+          ctx.fillRect(0, 0, W, H);
+
+          ctx.strokeStyle = nowPlaying.color || '#38bdf8';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = `900 ${Math.round(W * 0.036)}px system-ui`;
+          ctx.fillText(document.getElementById('djBrandInput').value || 'FX STUDIO 6 DECKS', cx, cy + 8);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = `700 ${Math.round(W * 0.017)}px monospace`;
+          ctx.fillText(`RESTREAM.IO MULTI-STREAM · ${Number(nowPlaying.bpm || 128).toFixed(1)} BPM`, cx, cy + 44);
+          ctx.restore();
+        }
+
+        // Overlay: Espectro de audio reactivo
+        if (document.getElementById('ovSpectrumChk').checked && activeScene !== 'brb') {
+          const bars = 48;
+          const barW = (W - 80) / bars;
+          const baseY = H - (document.getElementById('ovTickerChk').checked ? 46 : 16);
+          for (let i = 0; i < bars; i++) {
+            const raw = freqBins[i] || 0;
+            const idleWave = (Math.sin(animPhase * 2 + i * 0.35) * 0.5 + 0.5) * 18;
+            const h = Math.max(4, raw > 2 ? (raw / 255) * (H * 0.18) : idleWave);
+            ctx.fillStyle = i % 2 === 0 ? (nowPlaying.color || '#38bdf8') : '#a855f7';
+            ctx.globalAlpha = 0.8;
+            ctx.fillRect(40 + i * barW, baseY - h, Math.max(4, barW - 4), h);
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Overlay: Badge EN VIVO + Marca superior izquierda
+        if (document.getElementById('ovLiveBadgeChk').checked) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(11,15,23,0.82)';
+          ctx.fillRect(24, 20, 340, 42);
+          ctx.fillStyle = isStreaming ? '#ef4444' : '#38bdf8';
+          ctx.fillRect(24, 20, 88, 42);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 16px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(isStreaming ? '● LIVE' : 'PREVIEW', 68, 47);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '800 15px system-ui';
+          ctx.fillText((document.getElementById('djBrandInput').value || 'FX STUDIO').slice(0, 26), 124, 46);
+          ctx.restore();
+        }
+
+        // Overlay: Ahora Sonando (sincronizado con los 6 Decks)
+        if (document.getElementById('ovNowPlayingChk').checked) {
+          ctx.save();
+          const boxW = Math.min(540, W * 0.44);
+          ctx.fillStyle = 'rgba(11,15,23,0.82)';
+          ctx.fillRect(W - boxW - 24, 20, boxW, 48);
+          ctx.fillStyle = nowPlaying.color || '#38bdf8';
+          ctx.fillRect(W - boxW - 24, 20, 6, 48);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '700 11px monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(`AHORA SONANDO · ${nowPlaying.deck} · ${Number(nowPlaying.bpm || 128).toFixed(1)} BPM`, W - boxW - 8, 38);
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '700 15px system-ui';
+          ctx.fillText(`🎵 ${String(nowPlaying.song || '').slice(0, 52)}`, W - boxW - 8, 58);
+          ctx.restore();
+        }
+
+        // Overlay: Ticker inferior desplazable
+        if (document.getElementById('ovTickerChk').checked) {
+          const txt = document.getElementById('tickerInput').value || '';
+          if (txt) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(2,6,23,0.88)';
+            ctx.fillRect(0, H - 36, W, 36);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(0, H - 36, W, 2);
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '700 15px monospace';
+            const tw = ctx.measureText(txt).width;
+            tickerX -= 2.2;
+            if (tickerX < -tw - 40) tickerX = W + 20;
+            ctx.fillText(txt, tickerX, H - 12);
+            ctx.restore();
+          }
+        }
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      function drawPlaceholder(W, H, title, sub) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `800 ${Math.round(W * 0.028)}px system-ui`;
+        ctx.fillText(title, W / 2, H * 0.47);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = `500 ${Math.round(W * 0.016)}px monospace`;
+        ctx.fillText(sub, W / 2, H * 0.54);
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // TRANSMISIÓN RTMP EN VIVO A RESTREAM.IO + GRABACIÓN LOCAL
+      // =====================================================================
+      function buildCombinedMediaStream(fps) {
+        ensureMixAudio();
+        const videoStream = canvas.captureStream(fps);
+        const tracks = [...videoStream.getVideoTracks(), ...mixDest.stream.getAudioTracks()];
+        return new MediaStream(tracks);
+      }
+
+      function pickMimeType() {
+        const candidates = [
+          'video/webm;codecs=vp8,opus',
+          'video/webm;codecs=h264,opus',
+          'video/webm'
+        ];
+        return candidates.find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
+      }
+
+      async function startRestream() {
+        persistStreamCfg();
+        showAlert('');
+        const q = parseQuality();
+        const rtmpUrl = document.getElementById('rtmpUrlInput').value.trim();
+        const streamKey = document.getElementById('streamKeyInput').value.trim();
+        const testLocal = document.getElementById('testLocalChk').checked;
+        const audioBitrate = Number(document.getElementById('audioBitrateSelect').value || 192);
+        const encoder = document.getElementById('encoderSelect').value || 'auto';
+
+        if (!testLocal && !streamKey) {
+          showAlert('Ingresa tu Stream Key de Restream.io (o activa "Modo Prueba Local" para probar sin clave).', 'error');
+          document.getElementById('streamKeyInput').focus();
+          return;
+        }
+
+        try {
+          const resp = await FXSync.apiFetch('/api/stream/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              rtmpUrl,
+              streamKey,
+              testLocal,
+              width: q.w,
+              height: q.h,
+              fps: q.fps,
+              videoBitrate: q.kbps,
+              audioBitrate,
+              encoder
+            })
+          });
+          const data = await resp.json();
+          if (!data.ok) {
+            showAlert(data.error || 'No se pudo iniciar la transmisión', 'error');
+            return;
+          }
+
+          activeStreamId = data.streamId;
+          isStreaming = true;
+          chunkQueue = Promise.resolve();
+
+          const combined = buildCombinedMediaStream(q.fps);
+          const mime = pickMimeType();
+          mediaRecorder = new MediaRecorder(combined, {
+            mimeType: mime || undefined,
+            videoBitsPerSecond: q.kbps * 1000,
+            audioBitsPerSecond: audioBitrate * 1000
+          });
+
+          mediaRecorder.ondataavailable = (ev) => {
+            if (!ev.data || !ev.data.size || !isStreaming) return;
+            const sid = activeStreamId;
+            chunkQueue = chunkQueue.then(async () => {
+              if (!isStreaming) return;
+              const ab = await ev.data.arrayBuffer();
+              const r = await FXSync.apiFetch('/api/stream/chunk', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/octet-stream', 'X-Stream-Id': sid },
+                body: ab
+              });
+              const jr = await r.json();
+              if (!jr.ok && isStreaming) {
+                showAlert(jr.error || 'La conexión RTMP con Restream.io se detuvo.', 'error');
+                stopRestream(false);
+              }
+            }).catch(() => {});
+          };
+
+          mediaRecorder.start(500);
+          document.getElementById('goLiveBtn').classList.add('hidden');
+          document.getElementById('stopLiveBtn').classList.remove('hidden');
+          FXSync.emit('stream:state', { live: true, ingest: data.ingest });
+          showAlert(testLocal ? '🧪 Prueba local FFmpeg activa (sin emitir a Internet).' : `🔴 Emitiendo EN VIVO hacia ${data.ingest} (${data.encoder})`, 'ok');
+          pollStreamStatus();
+        } catch (err) {
+          showAlert(`Error conectando al puente de transmisión: ${err.message}`, 'error');
+        }
+      }
+
+      async function stopRestream(notifyBackend = true) {
+        isStreaming = false;
+        activeStreamId = '';
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          try { mediaRecorder.stop(); } catch (_) {}
+        }
+        mediaRecorder = null;
+        document.getElementById('goLiveBtn').classList.remove('hidden');
+        document.getElementById('stopLiveBtn').classList.add('hidden');
+        FXSync.emit('stream:state', { live: false });
+        if (notifyBackend) {
+          try { await FXSync.apiFetch('/api/stream/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (_) {}
+        }
+        pollStreamStatus();
+      }
+
+      document.getElementById('goLiveBtn').addEventListener('click', startRestream);
+      document.getElementById('stopLiveBtn').addEventListener('click', () => stopRestream(true));
+
+      // Grabación local directa en navegador (.webm) — funciona siempre incluso sin FFmpeg
+      document.getElementById('localRecBtn').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        if (localRecorder && localRecorder.state === 'recording') {
+          localRecorder.stop();
+          btn.textContent = '⏺ Grabar Local (.webm)';
+          btn.style.borderColor = 'var(--border)';
+          return;
+        }
+        const q = parseQuality();
+        const combined = buildCombinedMediaStream(q.fps);
+        const mime = pickMimeType();
+        localRecChunks = [];
+        localRecorder = new MediaRecorder(combined, { mimeType: mime || undefined, videoBitsPerSecond: q.kbps * 1000 });
+        localRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) localRecChunks.push(ev.data); };
+        localRecorder.onstop = () => {
+          const blob = new Blob(localRecChunks, { type: mime || 'video/webm' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `FXStudio_LiveSet_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+          showAlert('✓ Grabación local guardada en Descargas (.webm).', 'ok');
+        };
+        localRecorder.start(500);
+        btn.textContent = '■ Detener Grabación';
+        btn.style.borderColor = '#ef4444';
+        showAlert('⏺ Grabando set de video localmente (.webm)...', 'info');
+      });
+
+      function fmtHms(sec) {
+        const s = Math.max(0, Math.floor(sec || 0));
+        const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+        const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+        const ss = String(s % 60).padStart(2, '0');
+        return `${hh}:${mm}:${ss}`;
+      }
+
+      async function pollStreamStatus() {
+        try {
+          const resp = await FXSync.apiFetch('/api/stream/status');
+          const st = await resp.json();
+          if (!st.ok) return;
+
+          const encInfo = document.getElementById('encoderInfoLine');
+          if (st.ffmpegAvailable) {
+            encInfo.textContent = `✓ Motor FFmpeg RTMP listo · Encoders: ${(st.encoders || ['libx264']).join(', ')} · Destino: Restream.io`;
+          } else {
+            encInfo.textContent = '⚠ FFmpeg no detectado en este equipo (Grabación local .webm activa; instala FFmpeg para emitir RTMP a Restream.io)';
+          }
+
+          const pill = document.getElementById('liveStatusPill');
+          const dot = document.getElementById('liveDot');
+          const txt = document.getElementById('livePillTxt');
+          if (st.active) {
+            pill.className = 'px-2.5 py-0.5 rounded-md bg-rose-600/25 border border-rose-500 font-mono font-black text-rose-300 flex items-center gap-1.5';
+            dot.className = 'w-2 h-2 rounded-full bg-rose-500 live-dot inline-block';
+            txt.textContent = st.state === 'live' ? 'EN VIVO' : 'CONECTANDO...';
+          } else if (st.state === 'error' && st.error) {
+            pill.className = 'px-2.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-500 font-mono font-black text-amber-200 flex items-center gap-1.5';
+            dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
+            txt.textContent = 'ERROR RTMP';
+            showAlert(st.error, 'error');
+          } else {
+            pill.className = 'px-2.5 py-0.5 rounded-md bg-slate-800 border border-[var(--border)] font-mono font-black text-slate-300 flex items-center gap-1.5';
+            dot.className = 'w-2 h-2 rounded-full bg-slate-400 inline-block';
+            txt.textContent = 'OFFLINE';
+          }
+
+          document.getElementById('streamTimer').textContent = fmtHms(st.elapsedSec || 0);
+          document.getElementById('statFps').textContent = `FPS: ${Number(st.fps || 0).toFixed(1)}`;
+          document.getElementById('statBitrate').textContent = `${Math.round(st.bitrateKbps || 0)} kbps`;
+          document.getElementById('statSent').textContent = `${((st.bytesSent || 0) / (1024 * 1024)).toFixed(1)} MB`;
+        } catch (_) {}
+      }
+
+      // Escuchar qué canción está sonando en los 6 Decks
+      FXSync.on((msg) => {
+        if (msg && msg.type === 'deck:now-playing' && msg.payload) {
+          nowPlaying = Object.assign(nowPlaying, msg.payload);
+        }
+      });
+
+      window.addEventListener('beforeunload', () => {
+        if (isStreaming) stopRestream(true);
+      });
+
+      refreshDevices();
+      pollStreamStatus();
+      setInterval(pollStreamStatus, 1000);
+      requestAnimationFrame(renderFrame);
+    })();
+  </script>
+</body>
+</html>

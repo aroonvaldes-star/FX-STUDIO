@@ -1,0 +1,724 @@
+{
+  "soundfont": "/usr/share/sounds/sf2/MuseScore_General_Full.sf2",
+  "soundfontName": "MuseScore General Full HQ (467 MB Lossless)",
+  "multiSample": true,
+  "count": 25,
+  "totalZones": 85,
+  "instruments": [
+    {
+      "id": "marimba",
+      "name": "Marimba",
+      "aliases": [
+        "marimba"
+      ],
+      "program": 12,
+      "release": 0.26,
+      "isPerc": true,
+      "gain": 1.1,
+      "baseMidi": 72,
+      "file": "samples/hq/marimba_72.mp3",
+      "zones": [
+        {
+          "midi": 48,
+          "file": "samples/hq/marimba_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/marimba_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/marimba_72.mp3"
+        },
+        {
+          "midi": 84,
+          "file": "samples/hq/marimba_84.mp3"
+        }
+      ]
+    },
+    {
+      "id": "piano",
+      "name": "Piano Clásico",
+      "aliases": [
+        "piano_clasico"
+      ],
+      "program": 0,
+      "release": 0.4,
+      "isPerc": true,
+      "gain": 1.05,
+      "baseMidi": 60,
+      "file": "samples/hq/piano_60.mp3",
+      "zones": [
+        {
+          "midi": 36,
+          "file": "samples/hq/piano_36.mp3"
+        },
+        {
+          "midi": 48,
+          "file": "samples/hq/piano_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/piano_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/piano_72.mp3"
+        },
+        {
+          "midi": 84,
+          "file": "samples/hq/piano_84.mp3"
+        }
+      ]
+    },
+    {
+      "id": "epiano",
+      "name": "Piano EP",
+      "aliases": [
+        "piano_ep"
+      ],
+      "program": 4,
+      "release": 0.35,
+      "isPerc": true,
+      "gain": 1.05,
+      "baseMidi": 60,
+      "file": "samples/hq/epiano_60.mp3",
+      "zones": [
+        {
+          "midi": 36,
+          "file": "samples/hq/epiano_36.mp3"
+        },
+        {
+          "midi": 48,
+          "file": "samples/hq/epiano_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/epiano_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/epiano_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "pad",
+      "name": "Synth Pad",
+      "aliases": [
+        "pad"
+      ],
+      "program": 89,
+      "release": 0.55,
+      "isPerc": false,
+      "gain": 0.95,
+      "baseMidi": 60,
+      "file": "samples/hq/pad_60.mp3",
+      "zones": [
+        {
+          "midi": 48,
+          "file": "samples/hq/pad_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/pad_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/pad_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "lead",
+      "name": "Lead Saw",
+      "aliases": [
+        "lead"
+      ],
+      "program": 81,
+      "release": 0.2,
+      "isPerc": false,
+      "gain": 0.95,
+      "baseMidi": 60,
+      "file": "samples/hq/lead_60.mp3",
+      "zones": [
+        {
+          "midi": 48,
+          "file": "samples/hq/lead_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/lead_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/lead_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "pluck",
+      "name": "Pluck EDM",
+      "aliases": [
+        "pluck"
+      ],
+      "program": 45,
+      "release": 0.22,
+      "isPerc": true,
+      "gain": 1.1,
+      "baseMidi": 60,
+      "file": "samples/hq/pluck_60.mp3",
+      "zones": [
+        {
+          "midi": 48,
+          "file": "samples/hq/pluck_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/pluck_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/pluck_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "sub",
+      "name": "Sub Bass",
+      "aliases": [
+        "sub_bass"
+      ],
+      "program": 38,
+      "release": 0.22,
+      "isPerc": false,
+      "gain": 1.15,
+      "baseMidi": 36,
+      "file": "samples/hq/sub_36.mp3",
+      "zones": [
+        {
+          "midi": 24,
+          "file": "samples/hq/sub_24.mp3"
+        },
+        {
+          "midi": 36,
+          "file": "samples/hq/sub_36.mp3"
+        },
+        {
+          "midi": 48,
+          "file": "samples/hq/sub_48.mp3"
+        }
+      ]
+    },
+    {
+      "id": "acid",
+      "name": "Acid 303",
+      "aliases": [
+        "acid"
+      ],
+      "program": 39,
+      "release": 0.18,
+      "isPerc": false,
+      "gain": 1.05,
+      "baseMidi": 48,
+      "file": "samples/hq/acid_48.mp3",
+      "zones": [
+        {
+          "midi": 36,
+          "file": "samples/hq/acid_36.mp3"
+        },
+        {
+          "midi": 48,
+          "file": "samples/hq/acid_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/acid_60.mp3"
+        }
+      ]
+    },
+    {
+      "id": "organ",
+      "name": "Órgano",
+      "aliases": [
+        "organo"
+      ],
+      "program": 19,
+      "release": 0.25,
+      "isPerc": false,
+      "gain": 0.95,
+      "baseMidi": 60,
+      "file": "samples/hq/organ_60.mp3",
+      "zones": [
+        {
+          "midi": 36,
+          "file": "samples/hq/organ_36.mp3"
+        },
+        {
+          "midi": 48,
+          "file": "samples/hq/organ_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/organ_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/organ_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "bell",
+      "name": "Campana",
+      "aliases": [
+        "campana"
+      ],
+      "program": 14,
+      "release": 0.55,
+      "isPerc": true,
+      "gain": 1.0,
+      "baseMidi": 60,
+      "file": "samples/hq/bell_60.mp3",
+      "zones": [
+        {
+          "midi": 48,
+          "file": "samples/hq/bell_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/bell_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/bell_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "strings",
+      "name": "Strings",
+      "aliases": [
+        "strings"
+      ],
+      "program": 48,
+      "release": 0.5,
+      "isPerc": false,
+      "gain": 0.95,
+      "baseMidi": 60,
+      "file": "samples/hq/strings_60.mp3",
+      "zones": [
+        {
+          "midi": 36,
+          "file": "samples/hq/strings_36.mp3"
+        },
+        {
+          "midi": 48,
+          "file": "samples/hq/strings_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/strings_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/strings_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "brass",
+      "name": "Brass",
+      "aliases": [
+        "brass"
+      ],
+      "program": 61,
+      "release": 0.25,
+      "isPerc": false,
+      "gain": 0.95,
+      "baseMidi": 60,
+      "file": "samples/hq/brass_60.mp3",
+      "zones": [
+        {
+          "midi": 36,
+          "file": "samples/hq/brass_36.mp3"
+        },
+        {
+          "midi": 48,
+          "file": "samples/hq/brass_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/brass_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/brass_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "sax",
+      "name": "Saxofón",
+      "aliases": [
+        "saxofon"
+      ],
+      "program": 65,
+      "release": 0.24,
+      "isPerc": false,
+      "gain": 1.05,
+      "baseMidi": 60,
+      "file": "samples/hq/sax_60.mp3",
+      "zones": [
+        {
+          "midi": 48,
+          "file": "samples/hq/sax_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/sax_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/sax_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "trumpet",
+      "name": "Trompeta",
+      "aliases": [
+        "trompeta"
+      ],
+      "program": 56,
+      "release": 0.22,
+      "isPerc": false,
+      "gain": 1.0,
+      "baseMidi": 64,
+      "file": "samples/hq/trumpet_64.mp3",
+      "zones": [
+        {
+          "midi": 52,
+          "file": "samples/hq/trumpet_52.mp3"
+        },
+        {
+          "midi": 64,
+          "file": "samples/hq/trumpet_64.mp3"
+        },
+        {
+          "midi": 76,
+          "file": "samples/hq/trumpet_76.mp3"
+        }
+      ]
+    },
+    {
+      "id": "flute",
+      "name": "Flauta",
+      "aliases": [
+        "flauta"
+      ],
+      "program": 73,
+      "release": 0.26,
+      "isPerc": false,
+      "gain": 1.05,
+      "baseMidi": 72,
+      "file": "samples/hq/flute_72.mp3",
+      "zones": [
+        {
+          "midi": 60,
+          "file": "samples/hq/flute_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/flute_72.mp3"
+        },
+        {
+          "midi": 84,
+          "file": "samples/hq/flute_84.mp3"
+        }
+      ]
+    },
+    {
+      "id": "violin",
+      "name": "Violín",
+      "aliases": [
+        "violin"
+      ],
+      "program": 40,
+      "release": 0.34,
+      "isPerc": false,
+      "gain": 1.05,
+      "baseMidi": 67,
+      "file": "samples/hq/violin_67.mp3",
+      "zones": [
+        {
+          "midi": 55,
+          "file": "samples/hq/violin_55.mp3"
+        },
+        {
+          "midi": 67,
+          "file": "samples/hq/violin_67.mp3"
+        },
+        {
+          "midi": 79,
+          "file": "samples/hq/violin_79.mp3"
+        }
+      ]
+    },
+    {
+      "id": "cello",
+      "name": "Violonchelo",
+      "aliases": [
+        "violonchelo"
+      ],
+      "program": 42,
+      "release": 0.36,
+      "isPerc": false,
+      "gain": 1.05,
+      "baseMidi": 48,
+      "file": "samples/hq/cello_48.mp3",
+      "zones": [
+        {
+          "midi": 36,
+          "file": "samples/hq/cello_36.mp3"
+        },
+        {
+          "midi": 48,
+          "file": "samples/hq/cello_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/cello_60.mp3"
+        }
+      ]
+    },
+    {
+      "id": "acoustic",
+      "name": "Guitarra Acúst",
+      "aliases": [
+        "guitarra_acustica"
+      ],
+      "program": 24,
+      "release": 0.32,
+      "isPerc": true,
+      "gain": 1.1,
+      "baseMidi": 64,
+      "file": "samples/hq/acoustic_64.mp3",
+      "zones": [
+        {
+          "midi": 40,
+          "file": "samples/hq/acoustic_40.mp3"
+        },
+        {
+          "midi": 52,
+          "file": "samples/hq/acoustic_52.mp3"
+        },
+        {
+          "midi": 64,
+          "file": "samples/hq/acoustic_64.mp3"
+        },
+        {
+          "midi": 76,
+          "file": "samples/hq/acoustic_76.mp3"
+        }
+      ]
+    },
+    {
+      "id": "eguitar",
+      "name": "Guitarra Eléc",
+      "aliases": [
+        "guitarra_electrica"
+      ],
+      "program": 27,
+      "release": 0.28,
+      "isPerc": true,
+      "gain": 1.05,
+      "baseMidi": 64,
+      "file": "samples/hq/eguitar_64.mp3",
+      "zones": [
+        {
+          "midi": 40,
+          "file": "samples/hq/eguitar_40.mp3"
+        },
+        {
+          "midi": 52,
+          "file": "samples/hq/eguitar_52.mp3"
+        },
+        {
+          "midi": 64,
+          "file": "samples/hq/eguitar_64.mp3"
+        },
+        {
+          "midi": 76,
+          "file": "samples/hq/eguitar_76.mp3"
+        }
+      ]
+    },
+    {
+      "id": "harp",
+      "name": "Arpa",
+      "aliases": [
+        "arpa"
+      ],
+      "program": 46,
+      "release": 0.45,
+      "isPerc": true,
+      "gain": 1.1,
+      "baseMidi": 60,
+      "file": "samples/hq/harp_60.mp3",
+      "zones": [
+        {
+          "midi": 36,
+          "file": "samples/hq/harp_36.mp3"
+        },
+        {
+          "midi": 48,
+          "file": "samples/hq/harp_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/harp_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/harp_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "accord",
+      "name": "Acordeón",
+      "aliases": [
+        "acordeon"
+      ],
+      "program": 21,
+      "release": 0.22,
+      "isPerc": false,
+      "gain": 1.0,
+      "baseMidi": 60,
+      "file": "samples/hq/accord_60.mp3",
+      "zones": [
+        {
+          "midi": 48,
+          "file": "samples/hq/accord_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/accord_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/accord_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "xylo",
+      "name": "Xilófono",
+      "aliases": [
+        "xilofono"
+      ],
+      "program": 13,
+      "release": 0.18,
+      "isPerc": true,
+      "gain": 1.1,
+      "baseMidi": 72,
+      "file": "samples/hq/xylo_72.mp3",
+      "zones": [
+        {
+          "midi": 60,
+          "file": "samples/hq/xylo_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/xylo_72.mp3"
+        },
+        {
+          "midi": 84,
+          "file": "samples/hq/xylo_84.mp3"
+        }
+      ]
+    },
+    {
+      "id": "kalimba",
+      "name": "Kalimba",
+      "aliases": [
+        "kalimba"
+      ],
+      "program": 108,
+      "release": 0.32,
+      "isPerc": true,
+      "gain": 1.12,
+      "baseMidi": 60,
+      "file": "samples/hq/kalimba_60.mp3",
+      "zones": [
+        {
+          "midi": 48,
+          "file": "samples/hq/kalimba_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/kalimba_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/kalimba_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "chip",
+      "name": "Chiptune",
+      "aliases": [
+        "chip"
+      ],
+      "program": 80,
+      "release": 0.14,
+      "isPerc": false,
+      "gain": 0.9,
+      "baseMidi": 60,
+      "file": "samples/hq/chip_60.mp3",
+      "zones": [
+        {
+          "midi": 48,
+          "file": "samples/hq/chip_48.mp3"
+        },
+        {
+          "midi": 60,
+          "file": "samples/hq/chip_60.mp3"
+        },
+        {
+          "midi": 72,
+          "file": "samples/hq/chip_72.mp3"
+        }
+      ]
+    },
+    {
+      "id": "bajo_acustico",
+      "name": "Bajo Acústico",
+      "aliases": [
+        "abass"
+      ],
+      "program": 32,
+      "release": 0.28,
+      "isPerc": true,
+      "gain": 1.15,
+      "baseMidi": 40,
+      "file": "samples/hq/bajo_acustico_40.mp3",
+      "zones": [
+        {
+          "midi": 28,
+          "file": "samples/hq/bajo_acustico_28.mp3"
+        },
+        {
+          "midi": 40,
+          "file": "samples/hq/bajo_acustico_40.mp3"
+        },
+        {
+          "midi": 52,
+          "file": "samples/hq/bajo_acustico_52.mp3"
+        }
+      ]
+    }
+  ]
+}

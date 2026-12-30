@@ -1,0 +1,2173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX Studio · 6 Decks · Versión Final</title>
+  <link rel="icon" type="image/svg+xml" href="./panel-fx-vdj.svg" />
+  <script src="./tailwindcss.min.js"></script>
+  <script src="./fx_sync.js"></script>
+  <script src="./vdj_waveforms.js"></script>
+  <style>
+    .knob-dial {
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      border: 2px solid var(--border);
+      background: var(--background);
+      position: relative;
+      cursor: ns-resize;
+      user-select: none;
+      touch-action: none;
+    }
+    .knob-dial:hover {
+      border-color: var(--primary);
+    }
+    .knob-needle {
+      position: absolute;
+      left: 50%;
+      top: 4px;
+      width: 2px;
+      height: 12px;
+      background: var(--primary);
+      border-radius: 2px;
+      transform-origin: 50% 13px;
+      margin-left: -1px;
+    }
+    .deck-card {
+      border-width: 1px;
+      border-style: solid;
+      border-color: var(--card-border);
+      background: var(--card);
+    }
+    .accent-pill[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .theme-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      border: 2px solid var(--border);
+      cursor: pointer;
+    }
+    .theme-dot[data-active="true"] {
+      border-color: var(--foreground);
+      transform: scale(1.14);
+    }
+    body.sketch-mode .deck-card {
+      border-width: 2px !important;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.18);
+    }
+    body.obs-mode {
+      background: #060910 !important;
+    }
+    body.obs-mode * {
+      transition: none !important;
+    }
+  </style>
+  <style id="fxstudio-standalone-theme">
+    :root {
+      --background: #0b0f17;
+      --content: #0f172a;
+      --card: #111827;
+      --sidebar: #0f172a;
+      --card-border: #1e293b;
+      --border: #334155;
+      --foreground: #f8fafc;
+      --muted-foreground: #cbd5e1;
+      --placeholder: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #020617;
+      --secondary: #1e293b;
+      --secondary-foreground: #f8fafc;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+    html, body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-4 space-y-3">
+  <!-- Barra superior de ventanas independientes (todas abren en pestaña/ventana aparte) -->
+  <header class="flex flex-wrap gap-2 items-center justify-between bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-xs">
+    <div class="flex flex-wrap items-center gap-2">
+      <img src="./panel-fx-vdj.svg" alt="FX Studio" class="w-7 h-7 rounded-md bg-white/95 p-0.5 object-contain shadow-sm" />
+      <span class="bg-[var(--primary)] text-[var(--primary-foreground)] font-black px-2 py-0.5 rounded-md font-mono tracking-wider">FX STUDIO</span>
+      <strong class="text-sm text-[var(--foreground)]">6 Decks · 4×4 FX</strong>
+      <button id="appVersionBadge" type="button" title="Clic para comprobar actualizaciones en GitHub" class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30 font-mono text-[10px] font-bold cursor-pointer">v3.2.1 · ↻</button>
+      <span id="demucsTopBadge" class="px-2 py-0.5 rounded bg-slate-800 border border-[var(--border)] font-mono text-[10px] text-[var(--muted-foreground)]">Demucs: verificando...</span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button id="btnPopPiano" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer bg-amber-400 hover:bg-amber-300 text-slate-950">Piano + Samples ↗</button>
+      <button id="btnPopMidi" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer bg-violet-400 hover:bg-violet-300 text-slate-950">MIDI C1–C6 ↗</button>
+      <button id="btnPopMic" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer bg-pink-400 hover:bg-pink-300 text-slate-950">Micrófono FX ↗</button>
+      <button id="btnPopDemucs" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer bg-emerald-400 hover:bg-emerald-300 text-slate-950">Demucs IA ↗</button>
+      <button id="btnPopConnect" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer bg-sky-400 hover:bg-sky-300 text-slate-950 flex items-center gap-1.5">
+        <span id="connDot" class="w-2 h-2 rounded-full bg-slate-900/70 inline-block"></span>
+        <span>Conectar ↗</span>
+      </button>
+      <button id="btnPopBarra" type="button" class="px-2.5 py-1.5 rounded-md font-semibold cursor-pointer border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]">Barra Master ↗</button>
+      <button id="btnPopConfig" type="button" class="px-2.5 py-1.5 rounded-md font-bold cursor-pointer border border-[var(--primary)] bg-[var(--background)] text-[var(--primary)] hover:opacity-90">Config ↗</button>
+      <button id="btnPopClassic" type="button" class="px-2.5 py-1.5 rounded-md font-semibold cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600">Clásico VDJ ↗</button>
+    </div>
+  </header>
+
+  <!-- Aviso automático de nueva versión disponible (GitHub Releases) -->
+  <div id="updateBanner" class="hidden rounded-xl border border-emerald-400/70 bg-emerald-500/15 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 font-mono font-black text-[10px]">NUEVA VERSIÓN</span>
+      <span id="updateBannerText" class="font-bold text-emerald-100">Hay una nueva actualización disponible de FX Studio.</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <a id="updateDownloadLink" href="https://github.com/aroonvaldes-star/FX-STUDIO/releases/latest" target="_blank" rel="noopener" class="px-3 py-1 rounded-md bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold no-underline">⬇ Descargar Windows (.zip)</a>
+      <button id="updateApplyBtn" type="button" class="px-3 py-1 rounded-md border border-emerald-300 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/35 font-bold cursor-pointer">⚡ Actualizar ahora</button>
+      <a id="updateReleaseLink" href="https://github.com/aroonvaldes-star/FX-STUDIO/releases" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-semibold no-underline">Ver Release ↗</a>
+      <button id="updateDismissBtn" type="button" class="px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] font-bold cursor-pointer">✕</button>
+    </div>
+  </div>
+
+  <!-- Controles rápidos de consola -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="font-bold text-[var(--muted-foreground)] uppercase">Modo FX:</span>
+      <button type="button" data-fxmode="multi" data-active="true" class="fxmode-btn accent-pill px-2 py-1 rounded border border-[var(--border)] font-semibold" title="Varios efectos activos al mismo tiempo">Multi</button>
+      <button type="button" data-fxmode="col" class="fxmode-btn accent-pill px-2 py-1 rounded border border-[var(--border)] font-semibold" title="Solo 1 efecto activo por columna">1/Col</button>
+      <button type="button" data-fxmode="single" class="fxmode-btn accent-pill px-2 py-1 rounded border border-[var(--border)] font-semibold" title="Solo 1 efecto activo en todo el deck">Solo 1</button>
+      <button type="button" data-fxmode="hold" class="fxmode-btn accent-pill px-2 py-1 rounded border border-[var(--border)] font-semibold" title="Activa el efecto solo mientras mantienes presionado">Hold ⚡</button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="font-bold text-[var(--muted-foreground)] uppercase">Decks visibles:</span>
+      <button type="button" data-vis="1" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold">1</button>
+      <button type="button" data-vis="2" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold">2</button>
+      <button type="button" data-vis="3" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold">3</button>
+      <button type="button" data-vis="4" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold">4</button>
+      <button type="button" data-vis="5" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold" title="Incluye Deck 5 dedicado a MIDI">5</button>
+      <button type="button" data-vis="6" data-active="true" class="vis-btn accent-pill px-2.5 py-1 rounded border border-[var(--border)] font-semibold" title="Incluye Deck 5 (MIDI) y Deck 6 (Piano)">6</button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-bold text-[var(--muted-foreground)] uppercase">Acento:</span>
+      <button type="button" data-accent="cyber" data-active="true" class="theme-dot" style="background:#38bdf8" title="Cyber"></button>
+      <button type="button" data-accent="neon" class="theme-dot" style="background:#ec4899" title="Neon"></button>
+      <button type="button" data-accent="amber" class="theme-dot" style="background:#f59e0b" title="Amber"></button>
+      <button type="button" data-accent="emerald" class="theme-dot" style="background:#10b981" title="Emerald"></button>
+      <button type="button" data-accent="crimson" class="theme-dot" style="background:#ef4444" title="Crimson"></button>
+      <button type="button" data-accent="violet" class="theme-dot" style="background:#a855f7" title="Violet"></button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="assignModeBtn" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold" title="Activa para reasignar cualquier slot de FX o haz clic derecho en un slot">
+        Asignar FX: OFF
+      </button>
+      <button id="killAllBtn" type="button" class="px-2.5 py-1 rounded border border-rose-500/70 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 font-bold" title="Apagar todos los FX de los 6 Decks">
+        Kill All FX
+      </button>
+      <label class="flex items-center gap-1.5 cursor-pointer select-none">
+        <input id="toggleWaveChk" type="checkbox" checked class="accent-[var(--primary)]" />
+        <span>Ondas VDJ</span>
+      </label>
+      <label class="flex items-center gap-1.5 cursor-pointer select-none">
+        <input id="toggleMidiChk" type="checkbox" checked class="accent-[var(--primary)]" />
+        <span>Caja MIDI</span>
+      </label>
+    </div>
+  </section>
+
+  <!-- Visor Doble de Formas de Onda en Tiempo Real estilo VirtualDJ (Beat-Match Cian / Rojo) -->
+  <section id="vdjWavePanel" class="bg-[#05070b] border border-[var(--border)] rounded-xl overflow-hidden shadow-xl">
+    <div class="px-3 py-1.5 bg-[var(--card)] border-b border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-mono font-black text-[10px]">VDJ WAVE</span>
+        <span class="font-bold text-[var(--foreground)]">Ondas Sincronizadas Beat-Match</span>
+        <label class="flex items-center gap-1 font-mono text-[10px] text-[var(--muted-foreground)] ml-1">
+          <span>Arriba:</span>
+          <select id="waveTopDeckSel" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-sky-300 font-bold">
+            <option value="A" selected>DECK A</option>
+            <option value="B">DECK B</option>
+            <option value="C">DECK C</option>
+            <option value="D">DECK D</option>
+            <option value="5">DECK 5</option>
+            <option value="6">DECK 6</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-1 font-mono text-[10px] text-[var(--muted-foreground)]">
+          <span>Abajo:</span>
+          <select id="waveBotDeckSel" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-rose-300 font-bold">
+            <option value="A">DECK A</option>
+            <option value="B" selected>DECK B</option>
+            <option value="C">DECK C</option>
+            <option value="D">DECK D</option>
+            <option value="5">DECK 5</option>
+            <option value="6">DECK 6</option>
+          </select>
+        </label>
+      </div>
+      <div class="flex items-center gap-1.5 font-mono text-[10px]">
+        <span class="text-[var(--muted-foreground)]">Zoom:</span>
+        <button id="waveZoomOutBtn" type="button" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-bold" title="Alejar onda">−</button>
+        <span id="waveZoomLbl" class="w-9 text-center font-bold text-[var(--primary)]">1.0×</span>
+        <button id="waveZoomInBtn" type="button" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-bold" title="Acercar onda">+</button>
+        <span class="text-[var(--muted-foreground)] hidden sm:inline ml-1">Arrastra la onda para Scratch / Seek</span>
+      </div>
+    </div>
+    <div class="relative select-none">
+      <canvas id="vdjDualWaveCanvas" class="w-full h-28 sm:h-32 block cursor-ew-resize"></canvas>
+    </div>
+  </section>
+
+  <!-- Consola Principal de 6 Decks -->
+  <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+    <main class="p-3 space-y-3">
+      <div id="decksGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+
+      <!-- Caja MIDI inferior interactiva (sincronizada en vivo con ventana_midi.html) -->
+      <div id="midiBoxPreview" class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span class="px-1.5 py-0.5 rounded bg-violet-500 text-slate-950 font-mono font-black text-[10px]">MIDI</span>
+          <span class="font-bold uppercase tracking-wide">Caja MIDI de Melodías</span>
+          <button id="midiBarPlayBtn" type="button" class="px-2.5 py-1 rounded bg-violet-500 text-slate-950 font-extrabold">▶ PLAY MIDI</button>
+          <div class="flex items-center gap-1 font-mono">
+            <button id="midiBpmDownBtn" type="button" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-violet-400 font-bold">−</button>
+            <span id="midiBarBpm" class="px-1.5 font-bold text-violet-300">124 BPM</span>
+            <button id="midiBpmUpBtn" type="button" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-violet-400 font-bold">+</button>
+          </div>
+          <span id="midiBarStatus" class="text-[var(--muted-foreground)] font-mono">4 pistas · sincronizada con Deck 5</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="midiBarOpenMidiBtn" type="button" class="px-2.5 py-1 rounded border border-violet-400/70 text-violet-200 hover:bg-violet-500/20 font-bold">Abrir MIDI C1–C6 ↗</button>
+          <button id="midiBarOpenPianoBtn" type="button" class="px-2.5 py-1 rounded border border-amber-400/70 text-amber-200 hover:bg-amber-500/20 font-bold">Abrir Piano ↗</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Barra de estado e inspector en vivo -->
+  <footer class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--muted-foreground)]">
+    <div class="flex flex-wrap items-center gap-3">
+      <span id="footBridge">Puente: verificando...</span>
+      <span id="footVdj">VDJ: OFF</span>
+      <span id="footMixxx">Mixxx: OFF</span>
+      <span id="footMic">Mic: OFF</span>
+    </div>
+    <div id="footInspector" class="truncate max-w-xl text-[var(--primary)]">Listo · Todos los 6 Decks, Demucs IA y ventanas separadas activas.</div>
+  </footer>
+
+  <!-- Selector rápido para Asignar FX / Plugin VST3 a cualquier slot -->
+  <div id="assignFxModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-md p-4 space-y-3 text-xs shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+        <span id="assignModalTitle" class="font-bold uppercase">Asignar Efecto al Slot</span>
+        <button id="closeAssignModalBtn" type="button" class="px-2 py-0.5 rounded border border-[var(--border)] font-bold">✕</button>
+      </div>
+      <input id="assignSearchInput" type="text" placeholder="Buscar efecto DSP, VDJ nativo o plugin VST3/DLL..." class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-mono" />
+      <div id="assignList" class="max-h-72 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--background)] divide-y divide-[var(--card-border)]"></div>
+    </div>
+  </div>
+
+  <!-- Input oculto para cargar audio local en cualquier Deck -->
+  <input id="deckAudioFileInput" type="file" accept="audio/*" class="hidden" />
+
+  <script>
+    (() => {
+      const DEFAULT_FX_GRID = [
+        [
+          { name: 'Low Cut Echo', vdjName: 'Echo',         params: ['Strength', 'Length', 'Feedback'] },
+          { name: 'Ducking Echo', vdjName: 'Echo',         params: ['Feedback', 'Length', 'Color'] },
+          { name: 'Reverb',       vdjName: 'Reverb',       params: ['Strength', 'Decay', 'Room Size'] },
+          { name: 'Delay',        vdjName: 'Delay',        params: ['Strength', 'Length', 'Swing'] }
+        ],
+        [
+          { name: 'Flanger',      vdjName: 'Flanger',      params: ['Strength', 'Speed', 'Feedback'] },
+          { name: 'Enigma Jet',   vdjName: 'Jet',          params: ['Strength', 'Speed'] },
+          { name: 'Mobius',       vdjName: 'Mobius',       params: ['Strength', 'Length', 'Echo'] },
+          { name: 'Phaser',       vdjName: 'Phaser',       params: ['Strength', 'Speed', 'Feedback'] }
+        ],
+        [
+          { name: 'LFO Filter',   vdjName: 'Filter',       params: ['Strength', 'Length', 'Resonance'] },
+          { name: 'Noise',        vdjName: 'Noise',        params: ['Position', 'Wet/Dry'] },
+          { name: 'Wahwah',       vdjName: 'Wahwah',       params: ['Strength', 'Speed', 'Frequency'] },
+          { name: 'Pitch',        vdjName: 'Pitch',        params: ['Strength', 'Pitch'] }
+        ],
+        [
+          { name: 'Loop Roll',    vdjName: 'Loop Roll',    params: ['Strength', 'Length', 'Duty'] },
+          { name: 'Cut',          vdjName: 'Cut',          params: ['Strength', 'Length', 'Duty'] },
+          { name: 'Choppa',       vdjName: 'Choppa',       params: ['Strength', 'Length', 'Invert'] },
+          { name: 'Backspin',     vdjName: 'Backspin',     params: ['Strength', 'Length'] }
+        ]
+      ];
+
+      const EXTRA_FX_CATALOG = [
+        { name: 'Distortion',   vdjName: 'Distortion',   params: ['Strength', 'Drive', 'Tone'] },
+        { name: 'Bitcrusher',   vdjName: 'Bitcrusher',   params: ['Strength', 'Downsample', 'Bits'] },
+        { name: 'Brake',        vdjName: 'Brake',        params: ['Strength', 'Speed'] },
+        { name: 'Spinback',     vdjName: 'Spinback',     params: ['Strength', 'Speed'] },
+        { name: 'Spiral',       vdjName: 'Spiral',       params: ['Strength', 'Length', 'Feedback'] },
+        { name: 'Trans',        vdjName: 'Trans',        params: ['Strength', 'Length', 'Duty'] },
+        { name: 'Beat Grid',    vdjName: 'BeatGrid',     params: ['Strength', 'Length'] },
+        { name: 'Auto Gate',    vdjName: 'Gate',         params: ['Strength', 'Length', 'Depth'] },
+        { name: 'Vinyl Brake',  vdjName: 'BrakeStart',   params: ['Strength', 'Length'] },
+        { name: 'Filter Roll',  vdjName: 'Filter Roll',  params: ['Strength', 'Length', 'Resonance'] },
+        { name: 'High Pass',    vdjName: 'Filter HP',    params: ['Strength', 'Resonance'] },
+        { name: 'Low Pass',     vdjName: 'Filter LP',    params: ['Strength', 'Resonance'] },
+        { name: 'Slicer',       vdjName: 'Slicer',       params: ['Strength', 'Length', 'Pattern'] },
+        { name: 'Stutter',      vdjName: 'Stutter',      params: ['Strength', 'Length'] },
+        { name: 'Chorus',       vdjName: 'Chorus',       params: ['Strength', 'Rate', 'Depth'] },
+        { name: 'Tremolo',      vdjName: 'Tremolo',      params: ['Strength', 'Speed', 'Depth'] },
+        { name: 'Ring Mod',     vdjName: 'RingMod',      params: ['Strength', 'Freq', 'Mix'] },
+        { name: 'Tape Echo',    vdjName: 'TapeEcho',     params: ['Strength', 'Length', 'Feedback'] },
+        { name: 'Space Reverb', vdjName: 'Reverb',       params: ['Strength', 'Decay', 'Shimmer'] },
+        { name: 'Dub Echo',     vdjName: 'Echo',         params: ['Strength', 'Length', 'Feedback'] },
+        { name: 'Sweep',        vdjName: 'Sweep',        params: ['Strength', 'Resonance'] }
+      ];
+
+      let fullFxCatalog = [...DEFAULT_FX_GRID.flat(), ...EXTRA_FX_CATALOG];
+
+      function makeDefaultFxMatrix(withActiveFirst) {
+        return DEFAULT_FX_GRID.map((col, cIdx) =>
+          col.map((fx, rIdx) => ({
+            name: fx.name,
+            vdjName: fx.vdjName || fx.name,
+            params: fx.params.slice(),
+            active: withActiveFirst && cIdx === 0 && rIdx === 0,
+            knobs: fx.params.map((_, i) => (i === 0 ? 65 : 50))
+          }))
+        );
+      }
+
+      const makeStems = () => ({ VOZ: false, INST: false, BASS: false, KICK: false, HAT: false });
+      const STEM_TO_VDJ = { VOZ: 'vocal', INST: 'instru', BASS: 'bass', KICK: 'kick', HAT: 'hihat' };
+      const STEM_TO_KEY = { VOZ: 'vocal', INST: 'instru', BASS: 'bass', KICK: 'kick', HAT: 'hat' };
+
+      function createDefaultDecks() {
+        return [
+          { id: 1, letter: 'A', color: '#38bdf8', tint: 'rgba(56,189,248,0.16)', name: 'DECK A', bpm: 138.0, baseBpm: 138.0, song: 'Sin pista local (carga audio 📂 o conecta VirtualDJ)', playing: false, synced: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 80, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(true), fxStems: makeStems(), mutes: makeStems(), demucs: null },
+          { id: 2, letter: 'B', color: '#f43f5e', tint: 'rgba(244,63,94,0.16)',  name: 'DECK B', bpm: 131.2, baseBpm: 131.2, song: 'Sin pista local (carga audio 📂 o conecta VirtualDJ)', playing: false, synced: false, loopOpen: false, loopSize: 8, loopOn: false, fxVolume: 75, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null },
+          { id: 3, letter: 'C', color: '#10b981', tint: 'rgba(16,185,129,0.16)', name: 'DECK C', bpm: 138.0, baseBpm: 138.0, song: 'Sin pista local (carga audio 📂 o conecta VirtualDJ)', playing: false, synced: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 75, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null },
+          { id: 4, letter: 'D', color: '#f59e0b', tint: 'rgba(245,158,11,0.16)', name: 'DECK D', bpm: 124.0, baseBpm: 124.0, song: 'Sin pista local (carga audio 📂 o conecta VirtualDJ)', playing: false, synced: false, loopOpen: false, loopSize: 16, loopOn: false, fxVolume: 75, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null },
+          { id: 5, letter: '5', color: '#a855f7', tint: 'rgba(168,85,247,0.16)', name: 'DECK 5 · MIDI', bpm: 124.0, baseBpm: 124.0, song: 'Canal MIDI dedicado (Secuenciador C1–C6 / CC)', playing: false, synced: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 85, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null },
+          { id: 6, letter: '6', color: '#fb923c', tint: 'rgba(251,146,60,0.16)', name: 'DECK 6 · PIANO', bpm: 124.0, baseBpm: 124.0, song: 'Canal Piano dedicado (25 instrumentos HD reales / Teclado C1–C6)', playing: false, synced: false, loopOpen: false, loopSize: 4, loopOn: false, fxVolume: 85, deckVolume: 100, eq: { BAJOS: 50, MEDIOS: 50, ALTOS: 50 }, fxMatrix: makeDefaultFxMatrix(false), fxStems: makeStems(), mutes: makeStems(), demucs: null }
+        ];
+      }
+
+      let settings = FXSync.getSettings();
+      let decks = (() => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(FXSync.DECKS_KEY) || 'null');
+          if (Array.isArray(saved) && saved.length === 6) {
+            return saved.map((d, i) => Object.assign(createDefaultDecks()[i], d, { playing: false }));
+          }
+        } catch (_) {}
+        return createDefaultDecks();
+      })();
+
+      function persistDecks() {
+        try {
+          const clean = decks.map((d) => ({
+            id: d.id, letter: d.letter, color: d.color, tint: d.tint, name: d.name,
+            bpm: d.bpm, baseBpm: d.baseBpm, song: d.song, loopSize: d.loopSize,
+            fxVolume: d.fxVolume, deckVolume: d.deckVolume, eq: d.eq,
+            fxMatrix: d.fxMatrix, fxStems: d.fxStems, mutes: d.mutes, demucs: d.demucs
+          }));
+          localStorage.setItem(FXSync.DECKS_KEY, JSON.stringify(clean));
+        } catch (_) {}
+      }
+
+      function setInspector(msg) {
+        const el = document.getElementById('footInspector');
+        if (el) el.textContent = msg;
+      }
+
+      // =====================================================================
+      // MOTOR DE AUDIO REAL WEB AUDIO (6 DECKS: Audio local + 5 Stems Demucs + 3-Band EQ + DSP FX)
+      // =====================================================================
+      let audioCtx = null;
+      let masterGain = null;
+      let reverbImpulse = null;
+      const deckAudio = new Map(); // deck.id -> engine nodes & buffers
+
+      function ensureAudioCtx() {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = (settings.masterVol ?? 85) / 100;
+          masterGain.connect(audioCtx.destination);
+          // Impulse response reverb
+          const len = Math.floor(audioCtx.sampleRate * 2.2);
+          reverbImpulse = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+          for (let ch = 0; ch < 2; ch++) {
+            const d = reverbImpulse.getChannelData(ch);
+            for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4);
+          }
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      }
+
+      function getOrCreateDeckEngine(deckId) {
+        if (deckAudio.has(deckId)) return deckAudio.get(deckId);
+        const ctx = ensureAudioCtx();
+        const inputGain = ctx.createGain();
+        const eqLow = ctx.createBiquadFilter(); eqLow.type = 'lowshelf'; eqLow.frequency.value = 250;
+        const eqMid = ctx.createBiquadFilter(); eqMid.type = 'peaking'; eqMid.frequency.value = 1100; eqMid.Q.value = 1.0;
+        const eqHigh = ctx.createBiquadFilter(); eqHigh.type = 'highshelf'; eqHigh.frequency.value = 3800;
+
+        const fxFilter = ctx.createBiquadFilter(); fxFilter.type = 'lowpass'; fxFilter.frequency.value = 20000; fxFilter.Q.value = 1;
+        const fxDelay = ctx.createDelay(2.0); fxDelay.delayTime.value = 0.32;
+        const fxDelayFb = ctx.createGain(); fxDelayFb.gain.value = 0.35;
+        const fxDelayWet = ctx.createGain(); fxDelayWet.gain.value = 0;
+        fxDelay.connect(fxDelayFb); fxDelayFb.connect(fxDelay); fxDelay.connect(fxDelayWet);
+
+        const fxReverb = ctx.createConvolver(); fxReverb.buffer = reverbImpulse;
+        const fxReverbWet = ctx.createGain(); fxReverbWet.gain.value = 0;
+        fxReverb.connect(fxReverbWet);
+
+        const fxDry = ctx.createGain(); fxDry.gain.value = 1;
+        const chopGain = ctx.createGain(); chopGain.gain.value = 1;
+        const deckOut = ctx.createGain(); deckOut.gain.value = 1;
+
+        inputGain.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh); eqHigh.connect(fxFilter);
+        fxFilter.connect(fxDry);
+        fxFilter.connect(fxDelay);
+        fxFilter.connect(fxReverb);
+
+        fxDry.connect(chopGain);
+        fxDelayWet.connect(chopGain);
+        fxReverbWet.connect(chopGain);
+        chopGain.connect(deckOut);
+        deckOut.connect(masterGain);
+
+        const eng = {
+          inputGain, eqLow, eqMid, eqHigh, fxFilter,
+          fxDelay, fxDelayFb, fxDelayWet, fxReverb, fxReverbWet,
+          fxDry, chopGain, deckOut,
+          singleBuffer: null,
+          stemBuffers: null, // { vocal, instru, bass, kick, hat }
+          waveData: null,
+          activeSources: [],
+          stemGains: {},
+          offset: 0,
+          startedAt: 0,
+          duration: 0,
+          playbackRate: 1,
+          lfoTimer: null,
+          fileObj: null
+        };
+        deckAudio.set(deckId, eng);
+        return eng;
+      }
+
+      function applyDeckDSP(deck) {
+        const eng = deckAudio.get(deck.id);
+        if (!eng || !audioCtx) return;
+
+        // 3-band EQ (-18dB .. +12dB)
+        const eqToDb = (v) => v <= 50 ? ((v - 50) / 50) * 18 : ((v - 50) / 50) * 12;
+        eng.eqLow.gain.setTargetAtTime(eqToDb(deck.eq.BAJOS), audioCtx.currentTime, 0.02);
+        eng.eqMid.gain.setTargetAtTime(eqToDb(deck.eq.MEDIOS), audioCtx.currentTime, 0.02);
+        eng.eqHigh.gain.setTargetAtTime(eqToDb(deck.eq.ALTOS), audioCtx.currentTime, 0.02);
+
+        eng.deckOut.gain.setTargetAtTime((deck.deckVolume ?? 100) / 100, audioCtx.currentTime, 0.02);
+
+        // Stem mutes (when Demucs 5 stems loaded)
+        if (eng.stemGains && Object.keys(eng.stemGains).length) {
+          Object.entries(STEM_TO_KEY).forEach(([uiKey, stemKey]) => {
+            const g = eng.stemGains[stemKey];
+            if (g) g.gain.setTargetAtTime(deck.mutes[uiKey] ? 0 : 1, audioCtx.currentTime, 0.015);
+          });
+        } else {
+          // Multi-band approximation when single audio file is loaded
+          let lowBoost = eqToDb(deck.eq.BAJOS);
+          let midBoost = eqToDb(deck.eq.MEDIOS);
+          let hiBoost = eqToDb(deck.eq.ALTOS);
+          if (deck.mutes.BASS || deck.mutes.KICK) lowBoost = -24;
+          if (deck.mutes.VOZ || deck.mutes.INST) midBoost = -18;
+          if (deck.mutes.HAT) hiBoost = -22;
+          eng.eqLow.gain.setTargetAtTime(lowBoost, audioCtx.currentTime, 0.02);
+          eng.eqMid.gain.setTargetAtTime(midBoost, audioCtx.currentTime, 0.02);
+          eng.eqHigh.gain.setTargetAtTime(hiBoost, audioCtx.currentTime, 0.02);
+        }
+
+        // Active FX DSP parameters
+        const fxScale = (deck.fxVolume ?? 75) / 100;
+        const activeSlots = deck.fxMatrix.flat().filter((s) => s.active);
+        const findFx = (re) => activeSlots.find((s) => re.test(s.name));
+
+        const echo = findFx(/echo|delay|spiral/i);
+        if (echo) {
+          eng.fxDelayWet.gain.setTargetAtTime(((echo.knobs[0] ?? 65) / 100) * 0.75 * fxScale, audioCtx.currentTime, 0.02);
+          eng.fxDelay.delayTime.setTargetAtTime(0.08 + ((echo.knobs[1] ?? 45) / 100) * 0.72, audioCtx.currentTime, 0.02);
+          eng.fxDelayFb.gain.setTargetAtTime(Math.min(0.84, ((echo.knobs[2] ?? 45) / 100) * 0.85), audioCtx.currentTime, 0.02);
+        } else {
+          eng.fxDelayWet.gain.setTargetAtTime(0, audioCtx.currentTime, 0.02);
+        }
+
+        const rev = findFx(/reverb|space/i);
+        eng.fxReverbWet.gain.setTargetAtTime(rev ? ((rev.knobs[0] ?? 60) / 100) * 0.85 * fxScale : 0, audioCtx.currentTime, 0.02);
+
+        const filt = findFx(/filter|wah|sweep|flanger|phaser|jet|mobius/i);
+        if (filt) {
+          const strength = (filt.knobs[0] ?? 60) / 100;
+          const freq = /high/i.test(filt.name) ? (200 + strength * 4000) : (250 + (1 - strength * 0.85) * 14000);
+          eng.fxFilter.type = /high/i.test(filt.name) ? 'highpass' : /wah|phaser|flanger/i.test(filt.name) ? 'bandpass' : 'lowpass';
+          eng.fxFilter.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.02);
+          eng.fxFilter.Q.setTargetAtTime(1 + ((filt.knobs[2] ?? 40) / 100) * 10, audioCtx.currentTime, 0.02);
+        } else {
+          eng.fxFilter.type = 'lowpass';
+          eng.fxFilter.frequency.setTargetAtTime(20000, audioCtx.currentTime, 0.02);
+          eng.fxFilter.Q.setTargetAtTime(0.7, audioCtx.currentTime, 0.02);
+        }
+
+        // Chopper / Cut / Trans / Loop Roll LFO modulation
+        const chop = findFx(/choppa|cut|trans|gate|slicer|tremolo/i);
+        if (eng.lfoTimer) { clearInterval(eng.lfoTimer); eng.lfoTimer = null; }
+        if (chop && deck.playing) {
+          const rateMs = Math.max(45, Math.round(320 - ((chop.knobs[1] ?? 50) / 100) * 240));
+          let gateOn = true;
+          eng.lfoTimer = setInterval(() => {
+            gateOn = !gateOn;
+            const depth = ((chop.knobs[0] ?? 65) / 100) * fxScale;
+            eng.chopGain.gain.setTargetAtTime(gateOn ? 1 : Math.max(0.05, 1 - depth), audioCtx.currentTime, 0.008);
+          }, rateMs);
+        } else {
+          eng.chopGain.gain.setTargetAtTime(1, audioCtx.currentTime, 0.015);
+        }
+
+        // Pitch / Backspin rate adjustment
+        const pitchFx = findFx(/pitch|backspin|brake/i);
+        let rate = (deck.bpm / (deck.baseBpm || deck.bpm || 124));
+        if (pitchFx) {
+          const p = ((pitchFx.knobs[1] ?? 50) - 50) / 100;
+          rate = Math.max(0.5, Math.min(1.6, rate * (1 + p * 0.45)));
+        }
+        if (deck.playing && audioCtx && eng.activeSources.length && Math.abs((eng.playbackRate || 1) - rate) > 0.0005) {
+          eng.offset = Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * (eng.playbackRate || 1));
+          eng.startedAt = audioCtx.currentTime;
+        }
+        eng.playbackRate = rate;
+        eng.activeSources.forEach((src) => {
+          try { src.playbackRate.setTargetAtTime(rate, audioCtx.currentTime, 0.03); } catch (_) {}
+        });
+      }
+
+      function stopLocalDeckAudio(deck, resetPos = false) {
+        const eng = deckAudio.get(deck.id);
+        if (!eng) return;
+        if (eng.lfoTimer) { clearInterval(eng.lfoTimer); eng.lfoTimer = null; }
+        if (deck.playing && audioCtx && eng.activeSources.length) {
+          eng.offset = Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * eng.playbackRate);
+        }
+        eng.activeSources.forEach((src) => { try { src.stop(); } catch (_) {} });
+        eng.activeSources = [];
+        eng.stemGains = {};
+        if (resetPos) eng.offset = 0;
+      }
+
+      function startLocalDeckAudio(deck, seekSec) {
+        const eng = deckAudio.get(deck.id);
+        if (!eng || (!eng.singleBuffer && !eng.stemBuffers)) return;
+        ensureAudioCtx();
+        stopLocalDeckAudio(deck, false);
+        if (typeof seekSec === 'number') eng.offset = Math.max(0, Math.min(eng.duration, seekSec));
+        if (eng.offset >= eng.duration && eng.duration > 0) eng.offset = 0;
+        eng.startedAt = audioCtx.currentTime;
+        const rate = deck.bpm / (deck.baseBpm || deck.bpm || 124);
+        eng.playbackRate = rate;
+
+        const beatSec = 60 / Math.max(60, deck.bpm || 124);
+        const loopLen = deck.loopOn ? beatSec * (deck.loopSize || 4) : 0;
+
+        if (eng.stemBuffers) {
+          Object.entries(eng.stemBuffers).forEach(([stemKey, buf]) => {
+            const src = audioCtx.createBufferSource();
+            src.buffer = buf;
+            src.playbackRate.value = rate;
+            if (deck.loopOn && loopLen > 0.1) {
+              src.loop = true;
+              src.loopStart = eng.offset;
+              src.loopEnd = Math.min(buf.duration, eng.offset + loopLen);
+            }
+            const g = audioCtx.createGain();
+            src.connect(g);
+            g.connect(eng.inputGain);
+            eng.stemGains[stemKey] = g;
+            eng.activeSources.push(src);
+          });
+        } else if (eng.singleBuffer) {
+          const src = audioCtx.createBufferSource();
+          src.buffer = eng.singleBuffer;
+          src.playbackRate.value = rate;
+          if (deck.loopOn && loopLen > 0.1) {
+            src.loop = true;
+            src.loopStart = eng.offset;
+            src.loopEnd = Math.min(eng.singleBuffer.duration, eng.offset + loopLen);
+          }
+          src.connect(eng.inputGain);
+          eng.activeSources.push(src);
+        }
+        applyDeckDSP(deck);
+        eng.activeSources.forEach((src) => {
+          try { src.start(0, eng.offset); } catch (_) {}
+        });
+      }
+
+      async function loadLocalFileIntoDeck(deck, file) {
+        const ctx = ensureAudioCtx();
+        const eng = getOrCreateDeckEngine(deck.id);
+        stopLocalDeckAudio(deck, true);
+        deck.playing = false;
+        deck.song = `Cargando ${file.name}...`;
+        renderDecks();
+        try {
+          const ab = await file.arrayBuffer();
+          const buf = await ctx.decodeAudioData(ab);
+          eng.singleBuffer = buf;
+          eng.stemBuffers = null;
+          eng.waveData = window.VDJWaveforms ? VDJWaveforms.extractFromAudioBuffer(buf, 1800) : null;
+          eng.duration = buf.duration;
+          eng.offset = 0;
+          eng.fileObj = file;
+          deck.song = file.name.replace(/\.[^.]+$/, '');
+          deck.demucs = null;
+          persistDecks();
+          setInspector(`✓ Audio cargado en ${deck.name}: "${file.name}" (${Math.round(buf.duration)}s). Pulsa ▶ o Demucs.`);
+          renderDecks();
+        } catch (err) {
+          deck.song = `Error al cargar ${file.name}`;
+          setInspector(`Error decodificando audio: ${err.message}`);
+          renderDecks();
+        }
+      }
+
+      async function bindDemucsStemsToDeck(deck, payload) {
+        const ctx = ensureAudioCtx();
+        const eng = getOrCreateDeckEngine(deck.id);
+        const wasPlaying = deck.playing;
+        stopLocalDeckAudio(deck, true);
+        deck.song = `[Demucs] Cargando 5 Stems: ${payload.name}...`;
+        renderDecks();
+        try {
+          const base = await FXSync.resolveApiBase();
+          const stemBufs = {};
+          let maxDur = 0;
+          await Promise.all(['vocal', 'instru', 'bass', 'kick', 'hat'].map(async (k) => {
+            const u = payload.urls && payload.urls[k];
+            if (!u) return;
+            const resp = await fetch(base + u);
+            if (!resp.ok) return;
+            const ab = await resp.arrayBuffer();
+            const b = await ctx.decodeAudioData(ab);
+            stemBufs[k] = b;
+            maxDur = Math.max(maxDur, b.duration);
+          }));
+          eng.stemBuffers = stemBufs;
+          eng.singleBuffer = null;
+          eng.waveData = window.VDJWaveforms ? VDJWaveforms.extractFromAudioBuffer(stemBufs, 1800) : null;
+          eng.duration = maxDur;
+          eng.offset = 0;
+          deck.song = payload.name;
+          deck.demucs = { trackId: payload.trackId, name: payload.name, urls: payload.urls };
+          persistDecks();
+          if (wasPlaying) {
+            deck.playing = true;
+            startLocalDeckAudio(deck, 0);
+          }
+          setInspector(`✓ 5 Stems Demucs activos en ${deck.name}: "${payload.name}" (VOZ/INST/BASS/KICK/HAT listos).`);
+          renderDecks();
+        } catch (err) {
+          setInspector(`Error cargando Stems Demucs: ${err.message}`);
+        }
+      }
+
+      // =====================================================================
+      // PUENTE VIRTUALDJ + MIXXX WEB MIDI
+      // =====================================================================
+      let mixxxOut = null;
+      const vdjQuote = (s) => `"${String(s || '').replace(/"/g, '').trim()}"`;
+
+      async function initMixxxMidiIfNeeded() {
+        if (!settings.mixxxConnected || !navigator.requestMIDIAccess) {
+          mixxxOut = null;
+          return;
+        }
+        try {
+          const access = await navigator.requestMIDIAccess({ sysex: false });
+          const outs = Array.from(access.outputs.values());
+          mixxxOut = outs.find((o) => (o.name || o.id) === settings.mixxxPortName)
+            || outs.find((o) => /fx master|loopmidi|midi through/i.test(o.name || ''))
+            || outs[0] || null;
+        } catch (_) { mixxxOut = null; }
+      }
+
+      function sendMixxx(b0, b1, b2) {
+        if (!settings.mixxxConnected || !mixxxOut) return;
+        try { mixxxOut.send([b0 & 0xFF, b1 & 0x7F, b2 & 0x7F]); } catch (_) {}
+      }
+
+      const throttleMap = new Map();
+      function sendVdj(key, script, immediate = false) {
+        setInspector(script);
+        if (!settings.vdjConnected) return;
+        const existing = throttleMap.get(key);
+        if (immediate) {
+          if (existing?.t) clearTimeout(existing.t);
+          throttleMap.delete(key);
+          FXSync.sendVdj('execute', script).then((r) => {
+            if (r.ok) document.getElementById('footVdj').textContent = `VDJ: ON (${r.ms}ms)`;
+          });
+          return;
+        }
+        const now = performance.now();
+        if (!existing || now - existing.last >= 35) {
+          if (existing?.t) clearTimeout(existing.t);
+          throttleMap.set(key, { last: now, t: null });
+          FXSync.sendVdj('execute', script);
+        } else {
+          if (existing.t) clearTimeout(existing.t);
+          existing.t = setTimeout(() => {
+            throttleMap.set(key, { last: performance.now(), t: null });
+            FXSync.sendVdj('execute', script);
+          }, 35 - (now - existing.last));
+        }
+      }
+
+      function buildEffectStemsScript(deck) {
+        const active = Object.entries(deck.fxStems).filter(([, on]) => on).map(([k]) => STEM_TO_VDJ[k]);
+        if (!active.length || active.length === 5) return `deck ${deck.id} effect_stems off`;
+        return `deck ${deck.id} effect_stems off & ` + active.map((v) => `deck ${deck.id} effect_stems '${v}' on`).join(' & ');
+      }
+
+      // =====================================================================
+      // KNOBS + ASSIGN FX MODAL
+      // =====================================================================
+      let activeAccent = FXSync.ACCENTS[settings.accent] || '#38bdf8';
+
+      function createKnob(val, label, onChange, accentHex) {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col items-center gap-0.5';
+        const dial = document.createElement('div');
+        dial.className = 'knob-dial';
+        const needle = document.createElement('div');
+        needle.className = 'knob-needle';
+        needle.style.background = accentHex || activeAccent;
+        const pct = document.createElement('span');
+        pct.className = 'text-[11px] font-mono tabular-nums text-[var(--muted-foreground)]';
+
+        let current = Math.round(val);
+        const update = (v, emitChange = false) => {
+          current = Math.max(0, Math.min(100, Math.round(v)));
+          const deg = -135 + (current / 100) * 270;
+          needle.style.transform = `rotate(${deg}deg)`;
+          pct.textContent = `${current}%`;
+          if (emitChange && onChange) onChange(current);
+        };
+        update(current, false);
+
+        dial.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          const startY = e.clientY;
+          const startVal = current;
+          const move = (ev) => update(startVal + (startY - ev.clientY) * 0.65, true);
+          const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            persistDecks();
+          };
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', up);
+        });
+        dial.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          update(current + (e.deltaY < 0 ? 4 : -4), true);
+          persistDecks();
+        }, { passive: false });
+        dial.addEventListener('dblclick', () => {
+          update(50, true);
+          persistDecks();
+        });
+
+        dial.appendChild(needle);
+        const lbl = document.createElement('span');
+        lbl.className = 'text-[11px] font-semibold text-[var(--foreground)]';
+        lbl.textContent = label;
+        wrap.appendChild(dial);
+        wrap.appendChild(lbl);
+        wrap.appendChild(pct);
+        return wrap;
+      }
+
+      let assignTarget = null; // { deck, colIdx, rowIdx }
+      const assignModal = document.getElementById('assignFxModal');
+      const assignSearch = document.getElementById('assignSearchInput');
+      const assignList = document.getElementById('assignList');
+
+      function renderAssignList() {
+        const q = (assignSearch.value || '').trim().toLowerCase();
+        const items = fullFxCatalog.filter((it) => !q || it.name.toLowerCase().includes(q) || (it.vdjName || '').toLowerCase().includes(q));
+        assignList.innerHTML = '';
+        items.forEach((it) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full px-3 py-2 text-left hover:bg-[var(--card)] flex items-center justify-between gap-2';
+          btn.innerHTML = `<span class="font-bold text-[var(--foreground)]"></span><span class="font-mono text-[10px] text-[var(--muted-foreground)]"></span>`;
+          btn.firstChild.textContent = it.name;
+          btn.lastChild.textContent = `${it.category || 'DSP/VDJ'} · ${(it.params || []).join('/')}`;
+          btn.onclick = () => {
+            if (!assignTarget) return;
+            const { deck, colIdx, rowIdx } = assignTarget;
+            const slot = deck.fxMatrix[colIdx][rowIdx];
+            slot.name = it.name;
+            slot.vdjName = it.vdjName || it.name;
+            slot.params = (it.params && it.params.length ? it.params : ['Strength', 'Length', 'Feedback']).slice(0, 3);
+            slot.knobs = slot.params.map((_, i) => (i === 0 ? 65 : 50));
+            persistDecks();
+            assignModal.classList.add('hidden');
+            assignModal.classList.remove('flex');
+            setInspector(`✓ Slot asignado en ${deck.name}: "${slot.name}" (VDJ: ${slot.vdjName})`);
+            renderDecks();
+          };
+          assignList.appendChild(btn);
+        });
+      }
+
+      function openAssignModal(deck, colIdx, rowIdx) {
+        assignTarget = { deck, colIdx, rowIdx };
+        document.getElementById('assignModalTitle').textContent = `Asignar FX · ${deck.name} (Col ${colIdx + 1}, Fila ${rowIdx + 1})`;
+        assignSearch.value = '';
+        renderAssignList();
+        assignModal.classList.remove('hidden');
+        assignModal.classList.add('flex');
+        assignSearch.focus();
+      }
+      assignSearch.addEventListener('input', renderAssignList);
+      document.getElementById('closeAssignModalBtn').addEventListener('click', () => {
+        assignModal.classList.add('hidden');
+        assignModal.classList.remove('flex');
+      });
+
+      // =====================================================================
+      // RENDER PRINCIPAL DE LOS 6 DECKS
+      // =====================================================================
+      let draggingDeckIdx = null;
+      let pendingFileDeck = null;
+      const hiddenFileInput = document.getElementById('deckAudioFileInput');
+      hiddenFileInput.addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f && pendingFileDeck) loadLocalFileIntoDeck(pendingFileDeck, f);
+        pendingFileDeck = null;
+        e.target.value = '';
+      });
+
+      function createDeckEqStrip(deck) {
+        const color = deck.color || activeAccent;
+        const box = document.createElement('div');
+        box.className = 'px-2.5 py-2 border-b border-[var(--card-border)] bg-[var(--background)] space-y-2';
+
+        const eqLine = document.createElement('div');
+        eqLine.className = 'flex items-center justify-between gap-2';
+        const tag = document.createElement('span');
+        tag.className = 'text-xs font-bold uppercase text-[var(--muted-foreground)] shrink-0';
+        tag.textContent = 'Mixer EQ';
+        eqLine.appendChild(tag);
+
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-3 gap-3 flex-1 justify-items-center';
+        const eqMap = [
+          { band: 'BAJOS',  verb: 'eq_low',  cc: 10 },
+          { band: 'MEDIOS', verb: 'eq_mid',  cc: 11 },
+          { band: 'ALTOS',  verb: 'eq_high', cc: 12 }
+        ];
+        eqMap.forEach(({ band, verb, cc }) => {
+          row.appendChild(createKnob(deck.eq[band], band, (v) => {
+            deck.eq[band] = v;
+            applyDeckDSP(deck);
+            if (deck.id <= 4) {
+              sendVdj(`eq_${deck.id}_${verb}`, `deck ${deck.id} ${verb} ${v}%`);
+              sendMixxx(0xB0 + (deck.id - 1), cc, Math.round((v / 100) * 127));
+            }
+          }, color));
+        });
+        eqLine.appendChild(row);
+        box.appendChild(eqLine);
+
+        // Vol FX + Vol Deck
+        const volLine = document.createElement('div');
+        volLine.className = 'grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5 border-t border-[var(--card-border)] text-xs';
+
+        const mkSlider = (label, val, onInput) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'flex items-center gap-1.5';
+          const lbl = document.createElement('span');
+          lbl.className = 'font-bold uppercase text-[var(--muted-foreground)] shrink-0 text-[11px]';
+          lbl.textContent = label;
+          const sl = document.createElement('input');
+          sl.type = 'range'; sl.min = '0'; sl.max = '100'; sl.value = String(val);
+          sl.className = 'flex-1 h-1.5 cursor-pointer';
+          sl.style.accentColor = color;
+          const vl = document.createElement('span');
+          vl.className = 'font-mono tabular-nums font-bold w-9 text-right shrink-0 text-[11px]';
+          vl.textContent = `${val}%`;
+          sl.addEventListener('input', () => {
+            const nv = Number(sl.value);
+            vl.textContent = `${nv}%`;
+            onInput(nv);
+          });
+          sl.addEventListener('change', persistDecks);
+          wrap.appendChild(lbl); wrap.appendChild(sl); wrap.appendChild(vl);
+          return wrap;
+        };
+
+        volLine.appendChild(mkSlider('Vol FX', deck.fxVolume ?? 75, (v) => {
+          deck.fxVolume = v;
+          applyDeckDSP(deck);
+          if (deck.id <= 4) {
+            const firstAct = deck.fxMatrix.flat().find((s) => s.active);
+            if (firstAct) sendVdj(`fxvol_${deck.id}`, `deck ${deck.id} effect_slider ${vdjQuote(firstAct.vdjName)} 1 ${v}%`);
+          }
+        }));
+        volLine.appendChild(mkSlider('Vol Deck', deck.deckVolume ?? 100, (v) => {
+          deck.deckVolume = v;
+          applyDeckDSP(deck);
+          if (deck.id <= 4) {
+            sendVdj(`vol_${deck.id}`, `deck ${deck.id} volume ${v}%`);
+            sendMixxx(0xB0 + (deck.id - 1), 7, Math.round((v / 100) * 127));
+          } else {
+            FXSync.emit('deck:volume', { deck: deck.letter, value: v });
+          }
+        }));
+        box.appendChild(volLine);
+        return box;
+      }
+
+      function renderDecks() {
+        const grid = document.getElementById('decksGrid');
+        grid.innerHTML = '';
+        const visibleDecks = Number(settings.visibleDecks) || 6;
+        const fxRows = Number(settings.fxRows) === 3 ? 3 : 4;
+        const fxSelectMode = settings.fxMode || 'multi';
+        const assignMode = Boolean(settings.assignMode);
+
+        grid.className = visibleDecks === 1
+          ? 'grid grid-cols-1 gap-3'
+          : 'grid grid-cols-1 md:grid-cols-2 gap-3';
+
+        decks.slice(0, visibleDecks).forEach((deck, idx) => {
+          const color = deck.color || activeAccent;
+          const eng = deckAudio.get(deck.id);
+          const hasLocalAudio = Boolean(eng && (eng.singleBuffer || eng.stemBuffers));
+
+          const card = document.createElement('section');
+          card.className = 'deck-card rounded-lg overflow-hidden flex flex-col transition-all';
+          card.dataset.deckIdx = String(idx);
+          card.style.borderColor = color;
+          card.style.borderWidth = deck.playing ? '2px' : '1px';
+
+          // Drag & Drop reordenar decks
+          card.addEventListener('dragover', (e) => {
+            if (draggingDeckIdx === null || draggingDeckIdx === idx) return;
+            e.preventDefault();
+            card.style.outline = `2px dashed ${color}`;
+            card.style.outlineOffset = '-2px';
+          });
+          card.addEventListener('dragleave', () => { card.style.outline = ''; card.style.outlineOffset = ''; });
+          card.addEventListener('drop', (e) => {
+            e.preventDefault();
+            card.style.outline = ''; card.style.outlineOffset = '';
+            if (draggingDeckIdx === null || draggingDeckIdx === idx) return;
+            const [moved] = decks.splice(draggingDeckIdx, 1);
+            decks.splice(idx, 0, moved);
+            draggingDeckIdx = null;
+            persistDecks();
+            renderDecks();
+          });
+
+          // Header
+          const hdr = document.createElement('div');
+          hdr.draggable = true;
+          hdr.title = 'Arrastra este encabezado para reordenar el Deck';
+          hdr.className = 'px-3 py-2 flex items-center justify-between gap-2 border-b border-[var(--card-border)] cursor-grab active:cursor-grabbing select-none';
+          hdr.style.background = deck.tint || 'transparent';
+          hdr.addEventListener('dragstart', (e) => {
+            draggingDeckIdx = idx;
+            card.style.opacity = '0.55';
+            if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); }
+          });
+          hdr.addEventListener('dragend', () => { draggingDeckIdx = null; card.style.opacity = ''; });
+
+          const left = document.createElement('div');
+          left.className = 'flex items-center gap-2 min-w-0';
+          const grip = document.createElement('span');
+          grip.className = 'text-[var(--muted-foreground)] font-mono text-sm leading-none';
+          grip.textContent = '⋮⋮';
+          const badge = document.createElement('span');
+          badge.className = 'px-1.5 py-0.5 rounded font-mono text-xs font-black';
+          badge.style.background = color;
+          badge.style.color = '#020617';
+          badge.textContent = deck.letter;
+          const title = document.createElement('h2');
+          title.className = 'text-sm sm:text-base font-extrabold tracking-wide truncate';
+          title.textContent = deck.name;
+
+          const bpmWrap = document.createElement('div');
+          bpmWrap.className = 'flex items-center gap-1 font-mono text-xs';
+          const bpmMinus = document.createElement('button');
+          bpmMinus.type = 'button'; bpmMinus.className = 'px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold'; bpmMinus.textContent = '−';
+          bpmMinus.title = 'Bajar BPM (-0.5)';
+          bpmMinus.onclick = (e) => {
+            e.stopPropagation();
+            deck.bpm = Math.max(60, Number((deck.bpm - 0.5).toFixed(1)));
+            applyDeckDSP(deck);
+            if (deck.id <= 4) sendVdj(`bpm_${deck.id}`, `deck ${deck.id} pitch -0.5%`, true);
+            else FXSync.emit('deck:bpm', { deck: deck.letter, bpm: deck.bpm });
+            persistDecks(); renderDecks();
+          };
+          const bpmLbl = document.createElement('span');
+          bpmLbl.className = 'font-bold tabular-nums px-1';
+          bpmLbl.textContent = deck.bpm.toFixed(1);
+          const bpmPlus = document.createElement('button');
+          bpmPlus.type = 'button'; bpmPlus.className = 'px-1 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold'; bpmPlus.textContent = '+';
+          bpmPlus.title = 'Subir BPM (+0.5)';
+          bpmPlus.onclick = (e) => {
+            e.stopPropagation();
+            deck.bpm = Math.min(200, Number((deck.bpm + 0.5).toFixed(1)));
+            applyDeckDSP(deck);
+            if (deck.id <= 4) sendVdj(`bpm_${deck.id}`, `deck ${deck.id} pitch +0.5%`, true);
+            else FXSync.emit('deck:bpm', { deck: deck.letter, bpm: deck.bpm });
+            persistDecks(); renderDecks();
+          };
+          bpmWrap.appendChild(bpmMinus); bpmWrap.appendChild(bpmLbl); bpmWrap.appendChild(bpmPlus);
+
+          left.appendChild(grip); left.appendChild(badge); left.appendChild(title); left.appendChild(bpmWrap);
+
+          const rightBtns = document.createElement('div');
+          rightBtns.className = 'flex items-center gap-1 text-xs shrink-0';
+
+          const loadAudioBtn = document.createElement('button');
+          loadAudioBtn.type = 'button';
+          loadAudioBtn.className = 'px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold';
+          loadAudioBtn.textContent = '📂 Audio';
+          loadAudioBtn.title = 'Cargar archivo MP3/WAV/FLAC local en este Deck';
+          loadAudioBtn.onclick = () => { pendingFileDeck = deck; hiddenFileInput.click(); };
+
+          const moveLeft = document.createElement('button');
+          moveLeft.type = 'button'; moveLeft.className = 'px-1.5 py-0.5 rounded border border-[var(--border)] font-bold'; moveLeft.textContent = '◀';
+          moveLeft.disabled = idx === 0;
+          moveLeft.onclick = () => { if (idx > 0) { [decks[idx - 1], decks[idx]] = [decks[idx], decks[idx - 1]]; persistDecks(); renderDecks(); } };
+
+          const moveRight = document.createElement('button');
+          moveRight.type = 'button'; moveRight.className = 'px-1.5 py-0.5 rounded border border-[var(--border)] font-bold'; moveRight.textContent = '▶';
+          moveRight.disabled = idx >= visibleDecks - 1;
+          moveRight.onclick = () => { if (idx < visibleDecks - 1) { [decks[idx + 1], decks[idx]] = [decks[idx], decks[idx + 1]]; persistDecks(); renderDecks(); } };
+
+          rightBtns.appendChild(loadAudioBtn);
+          rightBtns.appendChild(moveLeft);
+          rightBtns.appendChild(moveRight);
+          hdr.appendChild(left);
+          hdr.appendChild(rightBtns);
+          card.appendChild(hdr);
+
+          // Song bar + Demucs badge + Seek bar (si hay audio local)
+          const songBar = document.createElement('div');
+          songBar.className = 'px-3 py-1.5 text-xs font-semibold border-b border-[var(--card-border)] flex items-center justify-between gap-2';
+          const songTxt = document.createElement('span');
+          songTxt.className = 'truncate';
+          songTxt.textContent = `🎵 ${deck.song}`;
+          songBar.appendChild(songTxt);
+          if (deck.demucs) {
+            const dTag = document.createElement('span');
+            dTag.className = 'px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-mono text-[10px] font-bold shrink-0';
+            dTag.textContent = '5 STEMS ✓';
+            songBar.appendChild(dTag);
+          } else if (deck.id === 5) {
+            const oBtn = document.createElement('button');
+            oBtn.type = 'button'; oBtn.className = 'px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400 text-violet-200 font-mono text-[10px] font-bold shrink-0';
+            oBtn.textContent = 'Abrir MIDI ↗';
+            oBtn.onclick = () => FXSync.openSeparateWindow('ventana_midi.html', 'fx_midi', { width: 1320, height: 860, title: 'MIDI C1–C6' });
+            songBar.appendChild(oBtn);
+          } else if (deck.id === 6) {
+            const oBtn = document.createElement('button');
+            oBtn.type = 'button'; oBtn.className = 'px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400 text-amber-200 font-mono text-[10px] font-bold shrink-0';
+            oBtn.textContent = 'Abrir Piano ↗';
+            oBtn.onclick = () => FXSync.openSeparateWindow('ventana_piano.html', 'fx_piano', { width: 1320, height: 860, title: 'Piano + Samples' });
+            songBar.appendChild(oBtn);
+          }
+          card.appendChild(songBar);
+
+          // Barra Overview de Onda Completa estilo VirtualDJ (con clic / arrastre para saltar en la canción)
+          const waveStripWrap = document.createElement('div');
+          waveStripWrap.className = 'px-2.5 py-1.5 bg-[#05070b] border-b border-[var(--card-border)] space-y-1';
+          const waveCanvas = document.createElement('canvas');
+          waveCanvas.className = 'deck-wave-overview w-full h-9 rounded border border-slate-800/90 block cursor-pointer';
+          waveCanvas.dataset.deckId = String(deck.id);
+          waveCanvas.title = 'Clic o arrastra para saltar a cualquier punto de la canción (Needle Drop)';
+
+          const seekOnOverview = (clientX) => {
+            const rect = waveCanvas.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+            const dur = (hasLocalAudio && eng.duration > 0) ? eng.duration : (deck.vdjTotalSec || 0);
+            if (hasLocalAudio && dur > 0) {
+              const targetSec = ratio * dur;
+              if (deck.playing) startLocalDeckAudio(deck, targetSec);
+              else eng.offset = targetSec;
+            }
+            if (deck.id <= 4 && settings.vdjConnected) {
+              deck.vdjElapsedSec = ratio * (deck.vdjTotalSec || 180);
+              deck.vdjUpdatedAt = performance.now();
+              sendVdj(`seek_${deck.id}`, `deck ${deck.id} goto ${(ratio * 100).toFixed(1)}%`);
+            }
+          };
+
+          waveCanvas.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            seekOnOverview(ev.clientX);
+            const mv = (me) => seekOnOverview(me.clientX);
+            const up = () => {
+              window.removeEventListener('pointermove', mv);
+              window.removeEventListener('pointerup', up);
+            };
+            window.addEventListener('pointermove', mv);
+            window.addEventListener('pointerup', up);
+          });
+          waveStripWrap.appendChild(waveCanvas);
+
+          const timeMetaRow = document.createElement('div');
+          timeMetaRow.className = 'flex items-center justify-between font-mono text-[10px] text-[var(--muted-foreground)] px-0.5';
+          const curInitial = (hasLocalAudio && eng.duration > 0)
+            ? (deck.playing && audioCtx ? Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * eng.playbackRate) : eng.offset)
+            : (deck.vdjElapsedSec || 0);
+          const durInitial = (hasLocalAudio && eng.duration > 0) ? eng.duration : (deck.vdjTotalSec || 0);
+          const fmtSec = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.floor((s || 0) % 60)).padStart(2, '0')}`;
+          const tCurSpan = document.createElement('span');
+          tCurSpan.className = 'deck-time-cur font-bold';
+          tCurSpan.style.color = color;
+          tCurSpan.dataset.deckId = String(deck.id);
+          tCurSpan.textContent = fmtSec(curInitial);
+
+          const sendToWaveBtn = document.createElement('button');
+          sendToWaveBtn.type = 'button';
+          sendToWaveBtn.className = 'px-1.5 py-0.2 rounded border border-slate-700 hover:border-[var(--primary)] text-[9px] text-slate-300 cursor-pointer';
+          sendToWaveBtn.textContent = `Onda Master ▴`;
+          sendToWaveBtn.title = 'Mostrar este Deck en el visor doble Beat-Match superior (clic izq = Arriba, clic der = Abajo)';
+          sendToWaveBtn.onclick = () => {
+            settings = FXSync.saveSettings({ waveTopDeck: deck.letter, showWaveforms: true });
+            syncToolbarUI();
+          };
+          sendToWaveBtn.oncontextmenu = (ev) => {
+            ev.preventDefault();
+            settings = FXSync.saveSettings({ waveBottomDeck: deck.letter, showWaveforms: true });
+            syncToolbarUI();
+          };
+
+          const tDurSpan = document.createElement('span');
+          tDurSpan.className = 'deck-time-dur';
+          tDurSpan.dataset.deckId = String(deck.id);
+          tDurSpan.textContent = durInitial > 0 ? `-${fmtSec(Math.max(0, durInitial - curInitial))} / ${fmtSec(durInitial)}` : '0:00';
+
+          timeMetaRow.appendChild(tCurSpan);
+          timeMetaRow.appendChild(sendToWaveBtn);
+          timeMetaRow.appendChild(tDurSpan);
+          waveStripWrap.appendChild(timeMetaRow);
+          card.appendChild(waveStripWrap);
+
+          // Transport row (6 botones 100% funcionales)
+          const transport = document.createElement('div');
+          transport.className = 'grid grid-cols-6 gap-1 p-2 border-b border-[var(--card-border)] text-xs';
+
+          const mkBtn = (text, active, onClick, titleTxt = '') => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'py-1.5 rounded border border-[var(--border)] font-bold text-center cursor-pointer';
+            b.textContent = text;
+            if (titleTxt) b.title = titleTxt;
+            if (active) {
+              b.style.background = color;
+              b.style.color = '#020617';
+              b.style.borderColor = color;
+            }
+            b.addEventListener('click', onClick);
+            return b;
+          };
+
+          const anyFxActive = deck.fxMatrix.some((col) => col.some((s) => s.active));
+          transport.appendChild(mkBtn(anyFxActive ? 'FX ON' : 'FX OFF', anyFxActive, () => {
+            if (anyFxActive) {
+              deck.fxMatrix.forEach((col) => col.forEach((s) => { s.active = false; }));
+              if (deck.id <= 4) {
+                sendVdj(`fxoff_${deck.id}`, `deck ${deck.id} effect_disable_all`, true);
+                sendMixxx(0x90 + (deck.id - 1), 127, 127);
+              }
+            } else {
+              const first = deck.fxMatrix[0][0];
+              first.active = true;
+              if (deck.id <= 4) {
+                sendVdj(`fxon_${deck.id}`, `deck ${deck.id} effect_active ${vdjQuote(first.vdjName)} on`, true);
+                sendMixxx(0x90 + (deck.id - 1), 1, 127);
+              }
+            }
+            applyDeckDSP(deck);
+            persistDecks();
+            renderDecks();
+          }, 'Encender / apagar todos los FX del Deck'));
+
+          transport.appendChild(mkBtn(deck.playing ? '❚❚' : '▶', deck.playing, () => {
+            deck.playing = !deck.playing;
+            if (hasLocalAudio) {
+              if (deck.playing) startLocalDeckAudio(deck);
+              else stopLocalDeckAudio(deck, false);
+            }
+            if (deck.id <= 4) {
+              sendVdj(`play_${deck.id}`, `deck ${deck.id} play_pause`, true);
+              sendMixxx(0x90 + (deck.id - 1), 60, 127);
+            } else {
+              FXSync.emit('deck:transport', { deck: deck.letter, action: deck.playing ? 'play' : 'pause' });
+            }
+            setInspector(`${deck.name}: ${deck.playing ? 'PLAY ▶' : 'PAUSA ❚❚'}`);
+            renderDecks();
+          }, 'Reproducir / Pausar Deck'));
+
+          transport.appendChild(mkBtn('■', false, () => {
+            deck.playing = false;
+            deck.loopOn = false;
+            if (hasLocalAudio) stopLocalDeckAudio(deck, true);
+            if (deck.id <= 4) sendVdj(`stop_${deck.id}`, `deck ${deck.id} pause & deck ${deck.id} goto 0%`, true);
+            else FXSync.emit('deck:transport', { deck: deck.letter, action: 'stop' });
+            setInspector(`${deck.name}: STOP ■ (0:00)`);
+            renderDecks();
+          }, 'Detener y volver al inicio'));
+
+          const loopLabel = `${deck.loopOn ? 'L' + deck.loopSize : 'LOOP'} ${deck.loopOpen ? '▴' : '▾'}`;
+          transport.appendChild(mkBtn(loopLabel, deck.loopOn, () => {
+            deck.loopOpen = !deck.loopOpen;
+            renderDecks();
+          }, 'Abrir selector de Loops (1 a 64 beats)'));
+
+          transport.appendChild(mkBtn('SYNC', deck.synced, () => {
+            const master = decks.find((d) => d.id !== deck.id && d.playing) || decks.find((d) => d.id !== deck.id) || decks[0];
+            deck.synced = !deck.synced;
+            if (deck.synced && master && master.id !== deck.id) {
+              deck.bpm = master.bpm;
+              if (hasLocalAudio && eng && eng.duration > 0) {
+                const mSnap = getDeckPlaybackSnapshot(master);
+                const sSnap = getDeckPlaybackSnapshot(deck);
+                const mGridBpm = (mSnap && mSnap.playbackRate !== 1) ? (mSnap.baseBpm || master.bpm) : master.bpm;
+                const mBeatSec = 60 / Math.max(40, mGridBpm || 128);
+                const mOffset = mSnap && typeof mSnap.beatOffset === 'number' ? mSnap.beatOffset : 0;
+                const mCur = mSnap ? mSnap.curTime : 0;
+                const masterPhase = (((mCur - mOffset) / mBeatSec) % 1 + 1) % 1;
+
+                const sBaseBpm = deck.baseBpm || deck.bpm || 128;
+                const sBeatSec = 60 / Math.max(40, sBaseBpm);
+                const sOffset = sSnap && typeof sSnap.beatOffset === 'number' ? sSnap.beatOffset : 0;
+                const sCur = sSnap ? sSnap.curTime : eng.offset;
+                const curPhase = (((sCur - sOffset) / sBeatSec) % 1 + 1) % 1;
+                let diffBeats = masterPhase - curPhase;
+                if (diffBeats > 0.5) diffBeats -= 1;
+                if (diffBeats < -0.5) diffBeats += 1;
+                const alignedPos = Math.max(0, Math.min(eng.duration - 0.05, sCur + diffBeats * sBeatSec));
+                if (deck.playing) {
+                  startLocalDeckAudio(deck, alignedPos);
+                } else {
+                  eng.offset = alignedPos;
+                }
+              }
+              applyDeckDSP(deck);
+              if (deck.id <= 4) sendVdj(`sync_${deck.id}`, `deck ${deck.id} sync`, true);
+              else FXSync.emit('deck:bpm', { deck: deck.letter, bpm: deck.bpm });
+              setInspector(`✓ ${deck.name} sincronizado en BPM y fase con ${master.name} (${deck.bpm.toFixed(1)} BPM)`);
+            } else {
+              setInspector(`${deck.name}: SYNC desactivado`);
+            }
+            persistDecks();
+            renderDecks();
+          }, 'Sincronizar BPM y fase de beat con el Deck maestro'));
+
+          transport.appendChild(mkBtn(deck.demucs ? 'Demucs ✓' : 'Demucs', Boolean(deck.demucs), () => {
+            FXSync.openSeparateWindow(`ventana_demucs.html?deck=${encodeURIComponent(deck.letter)}`, 'fx_demucs', {
+              width: 1280, height: 860, title: `Demucs IA (${deck.name})`, reloadUrl: true
+            });
+          }, 'Abrir ventana separada de Demucs IA para este Deck'));
+
+          card.appendChild(transport);
+
+          // Collapsible LOOP strip (1 | 2 | 4 | 8 | 16 | 32 | 64 | EXIT)
+          if (deck.loopOpen) {
+            const loopRow = document.createElement('div');
+            loopRow.className = 'px-2 py-1.5 border-b border-[var(--card-border)] flex items-center gap-1 flex-wrap bg-[var(--background)] text-xs';
+            const lbl = document.createElement('span');
+            lbl.className = 'font-bold text-[var(--muted-foreground)] mr-1';
+            lbl.textContent = 'LOOPS:';
+            loopRow.appendChild(lbl);
+            [1, 2, 4, 8, 16, 32, 64].forEach((sz) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'px-2 py-0.5 rounded border border-[var(--border)] font-mono font-bold cursor-pointer';
+              b.textContent = String(sz);
+              if (deck.loopOn && deck.loopSize === sz) {
+                b.style.background = color;
+                b.style.color = '#020617';
+                b.style.borderColor = color;
+              }
+              b.addEventListener('click', () => {
+                if (deck.loopOn && deck.loopSize === sz) {
+                  deck.loopOn = false;
+                  if (deck.id <= 4) sendVdj(`loop_${deck.id}`, `deck ${deck.id} loop off`, true);
+                } else {
+                  deck.loopOn = true;
+                  deck.loopSize = sz;
+                  if (deck.id <= 4) sendVdj(`loop_${deck.id}`, `deck ${deck.id} loop ${sz}`, true);
+                }
+                if (deck.playing && hasLocalAudio) startLocalDeckAudio(deck);
+                setInspector(`${deck.name}: ${deck.loopOn ? `LOOP ${sz} beats ON` : 'LOOP OFF'}`);
+                persistDecks();
+                renderDecks();
+              });
+              loopRow.appendChild(b);
+            });
+            const exitBtn = document.createElement('button');
+            exitBtn.type = 'button';
+            exitBtn.className = 'px-2 py-0.5 rounded border border-rose-500/60 text-rose-300 font-mono font-bold ml-auto';
+            exitBtn.textContent = 'EXIT';
+            exitBtn.onclick = () => {
+              deck.loopOn = false;
+              if (deck.id <= 4) sendVdj(`loop_${deck.id}`, `deck ${deck.id} loop off`, true);
+              if (deck.playing && hasLocalAudio) startLocalDeckAudio(deck);
+              renderDecks();
+            };
+            loopRow.appendChild(exitBtn);
+            card.appendChild(loopRow);
+          }
+
+          // Mixer EQ + Vol FX + Vol Deck
+          card.appendChild(createDeckEqStrip(deck));
+
+          // FX STEMS + MUTE STEMS (VOZ | INST | BASS | KICK | HAT)
+          const stemsSplit = document.createElement('div');
+          stemsSplit.className = 'px-2 py-1.5 border-b border-[var(--card-border)] space-y-1.5 text-xs';
+
+          // FX STEMS
+          const fxWrap = document.createElement('div');
+          fxWrap.className = 'space-y-1';
+          const fxHdr = document.createElement('div');
+          fxHdr.className = 'flex items-center justify-between';
+          const fxLbl = document.createElement('span');
+          fxLbl.className = 'font-bold text-[var(--muted-foreground)] uppercase';
+          fxLbl.textContent = 'FX Stems';
+          const allBtn = document.createElement('button');
+          allBtn.type = 'button';
+          const anyFxStem = Object.values(deck.fxStems).some(Boolean);
+          allBtn.className = 'px-1.5 py-0.5 rounded border font-mono font-bold text-xs cursor-pointer';
+          allBtn.textContent = 'ALL';
+          allBtn.style.borderColor = anyFxStem ? 'var(--border)' : color;
+          allBtn.style.color = anyFxStem ? 'var(--muted-foreground)' : color;
+          allBtn.addEventListener('click', () => {
+            Object.keys(deck.fxStems).forEach((k) => { deck.fxStems[k] = false; });
+            if (deck.id <= 4) sendVdj(`fxstems_${deck.id}`, `deck ${deck.id} effect_stems off`, true);
+            persistDecks();
+            renderDecks();
+          });
+          fxHdr.appendChild(fxLbl); fxHdr.appendChild(allBtn);
+
+          const fxRow = document.createElement('div');
+          fxRow.className = 'grid grid-cols-5 gap-1';
+          Object.keys(deck.fxStems).forEach((st) => {
+            const on = deck.fxStems[st];
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'py-1 rounded border font-bold cursor-pointer';
+            b.textContent = st;
+            if (on) { b.style.background = color; b.style.color = '#020617'; b.style.borderColor = color; }
+            else { b.style.borderColor = 'var(--border)'; }
+            b.addEventListener('click', () => {
+              deck.fxStems[st] = !deck.fxStems[st];
+              if (deck.id <= 4) sendVdj(`fxstems_${deck.id}`, buildEffectStemsScript(deck), true);
+              persistDecks();
+              renderDecks();
+            });
+            fxRow.appendChild(b);
+          });
+          fxWrap.appendChild(fxHdr); fxWrap.appendChild(fxRow);
+
+          // MUTE STEMS
+          const muteWrap = document.createElement('div');
+          muteWrap.className = 'space-y-1';
+          const muteHdr = document.createElement('div');
+          muteHdr.className = 'flex items-center justify-between';
+          const muteLbl = document.createElement('span');
+          muteLbl.className = 'font-bold text-[var(--muted-foreground)] uppercase';
+          muteLbl.textContent = 'Mute Stems (Demucs / VDJ)';
+          const unmuteAllBtn = document.createElement('button');
+          unmuteAllBtn.type = 'button';
+          unmuteAllBtn.className = 'px-1.5 py-0.5 rounded border border-[var(--border)] font-mono text-[10px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+          unmuteAllBtn.textContent = '100% ALL';
+          unmuteAllBtn.onclick = () => {
+            Object.keys(deck.mutes).forEach((k) => { deck.mutes[k] = false; });
+            applyDeckDSP(deck);
+            if (deck.id <= 4) {
+              const cmd = Object.values(STEM_TO_VDJ).map((v) => `deck ${deck.id} mute_stem '${v}' off`).join(' & ');
+              sendVdj(`mutestem_${deck.id}`, cmd, true);
+            }
+            persistDecks(); renderDecks();
+          };
+          muteHdr.appendChild(muteLbl); muteHdr.appendChild(unmuteAllBtn);
+
+          const muteRow = document.createElement('div');
+          muteRow.className = 'grid grid-cols-5 gap-1';
+          Object.keys(deck.mutes).forEach((st) => {
+            const muted = deck.mutes[st];
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'py-1 rounded border font-bold cursor-pointer';
+            b.textContent = muted ? `${st} 0%` : st;
+            if (muted) { b.style.borderColor = 'var(--error)'; b.style.color = 'var(--error)'; b.style.background = 'rgba(239,68,68,0.12)'; }
+            else { b.style.borderColor = 'var(--border)'; }
+            b.addEventListener('click', () => {
+              deck.mutes[st] = !deck.mutes[st];
+              applyDeckDSP(deck);
+              if (deck.id <= 4) {
+                sendVdj(`mute_${deck.id}_${st}`, `deck ${deck.id} mute_stem '${STEM_TO_VDJ[st]}' ${deck.mutes[st] ? 'on' : 'off'}`, true);
+              }
+              persistDecks();
+              renderDecks();
+            });
+            muteRow.appendChild(b);
+          });
+          muteWrap.appendChild(muteHdr); muteWrap.appendChild(muteRow);
+
+          stemsSplit.appendChild(fxWrap);
+          stemsSplit.appendChild(muteWrap);
+          card.appendChild(stemsSplit);
+
+          // Matriz 4x4 (o 3x4) FX con perillas debajo de cada caja activa
+          const fxGrid = document.createElement('div');
+          fxGrid.className = 'p-2 grid grid-cols-4 gap-1.5 bg-[var(--background)] items-start';
+          deck.fxMatrix.forEach((col, cIdx) => {
+            const colWrap = document.createElement('div');
+            colWrap.className = 'flex flex-col gap-1.5';
+            col.slice(0, fxRows).forEach((slot, rIdx) => {
+              const slotBox = document.createElement('div');
+              slotBox.className = 'rounded border overflow-hidden transition-colors';
+              slotBox.style.borderColor = assignMode ? '#facc15' : (slot.active ? color : 'var(--border)');
+              slotBox.style.background = 'var(--card)';
+
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'w-full px-1.5 py-1.5 text-xs font-semibold truncate text-left block cursor-pointer';
+              btn.textContent = assignMode ? `✎ ${slot.name}` : slot.name;
+              btn.title = `${slot.name} (clic derecho para asignar otro FX/VST)`;
+              if (slot.active && !assignMode) {
+                btn.style.background = color;
+                btn.style.color = '#020617';
+              } else {
+                btn.style.background = 'var(--card)';
+                btn.style.color = 'var(--foreground)';
+              }
+
+              btn.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                openAssignModal(deck, cIdx, rIdx);
+              });
+
+              const triggerSlot = (willEnable) => {
+                if (willEnable && fxSelectMode === 'col') {
+                  col.forEach((s) => { s.active = false; });
+                } else if (willEnable && fxSelectMode === 'single') {
+                  deck.fxMatrix.forEach((c) => c.forEach((s) => { s.active = false; }));
+                }
+                slot.active = willEnable;
+                applyDeckDSP(deck);
+                if (deck.id <= 4) {
+                  const note = 1 + cIdx * 4 + rIdx;
+                  sendVdj(`fx_${deck.id}_${cIdx}_${rIdx}`, `deck ${deck.id} effect_active ${vdjQuote(slot.vdjName || slot.name)} ${willEnable ? 'on' : 'off'}`, true);
+                  sendMixxx((willEnable ? 0x90 : 0x80) + (deck.id - 1), note, willEnable ? 127 : 0);
+                } else {
+                  FXSync.emit('deck:fx-toggle', { deck: deck.letter, fxName: slot.name, active: willEnable });
+                }
+                persistDecks();
+              };
+
+              if (assignMode) {
+                btn.addEventListener('click', () => openAssignModal(deck, cIdx, rIdx));
+              } else if (fxSelectMode === 'hold') {
+                btn.addEventListener('pointerdown', (e) => {
+                  e.preventDefault();
+                  triggerSlot(true);
+                  slotBox.style.borderColor = color;
+                  btn.style.background = color;
+                  btn.style.color = '#020617';
+                  const release = () => {
+                    triggerSlot(false);
+                    slotBox.style.borderColor = 'var(--border)';
+                    btn.style.background = 'var(--card)';
+                    btn.style.color = 'var(--foreground)';
+                    window.removeEventListener('pointerup', release);
+                    window.removeEventListener('pointercancel', release);
+                  };
+                  window.addEventListener('pointerup', release);
+                  window.addEventListener('pointercancel', release);
+                });
+              } else {
+                btn.addEventListener('click', () => {
+                  triggerSlot(!slot.active);
+                  renderDecks();
+                });
+              }
+              slotBox.appendChild(btn);
+
+              if (slot.active) {
+                const knobsWrap = document.createElement('div');
+                const colsCls = slot.params.length === 2 ? 'grid-cols-2' : 'grid-cols-3';
+                knobsWrap.className = `p-1.5 grid ${colsCls} gap-1 justify-items-center bg-[var(--background)] border-t border-[var(--card-border)]`;
+                slot.params.forEach((label, kIdx) => {
+                  knobsWrap.appendChild(createKnob(slot.knobs[kIdx] ?? 50, label, (v) => {
+                    slot.knobs[kIdx] = v;
+                    applyDeckDSP(deck);
+                    if (deck.id <= 4) {
+                      const cc = 20 + (cIdx * 4 + rIdx) * 3 + kIdx;
+                      sendVdj(`knob_${deck.id}_${cIdx}_${rIdx}_${kIdx}`, `deck ${deck.id} effect_slider ${vdjQuote(slot.vdjName || slot.name)} ${kIdx + 1} ${v}%`);
+                      sendMixxx(0xB0 + (deck.id - 1), cc, Math.round((v / 100) * 127));
+                    }
+                  }, color));
+                });
+                slotBox.appendChild(knobsWrap);
+              }
+
+              colWrap.appendChild(slotBox);
+            });
+            fxGrid.appendChild(colWrap);
+          });
+          card.appendChild(fxGrid);
+          grid.appendChild(card);
+        });
+      }
+
+      // =====================================================================
+      // SINCRONIZACIÓN DE BARRA SUPERIOR, CONTROLES RÁPIDOS Y VENTANAS APARTE
+      // =====================================================================
+      function syncToolbarUI() {
+        activeAccent = FXSync.ACCENTS[settings.accent] || '#38bdf8';
+        FXSync.applyTheme(settings.accent);
+        document.body.classList.toggle('obs-mode', Boolean(settings.obsMode));
+        document.body.classList.toggle('sketch-mode', Boolean(settings.sketchMode));
+
+        document.querySelectorAll('.fxmode-btn').forEach((b) => {
+          b.dataset.active = String(b.dataset.fxmode === settings.fxMode);
+        });
+        document.querySelectorAll('.vis-btn').forEach((b) => {
+          b.dataset.active = String(Number(b.dataset.vis) === Number(settings.visibleDecks));
+        });
+        document.querySelectorAll('.theme-dot').forEach((d) => {
+          d.dataset.active = String(d.dataset.accent === settings.accent);
+        });
+        document.getElementById('toggleMidiChk').checked = settings.showMidiBox !== false;
+        document.getElementById('midiBoxPreview').classList.toggle('hidden', settings.showMidiBox === false);
+        const waveChk = document.getElementById('toggleWaveChk');
+        if (waveChk) waveChk.checked = settings.showWaveforms !== false;
+        const wavePanel = document.getElementById('vdjWavePanel');
+        if (wavePanel) wavePanel.classList.toggle('hidden', settings.showWaveforms === false);
+        const topSel = document.getElementById('waveTopDeckSel');
+        const botSel = document.getElementById('waveBotDeckSel');
+        if (topSel && settings.waveTopDeck) topSel.value = settings.waveTopDeck;
+        if (botSel && settings.waveBottomDeck) botSel.value = settings.waveBottomDeck;
+        const zLbl = document.getElementById('waveZoomLbl');
+        if (zLbl) zLbl.textContent = `${Number(settings.waveZoom || 1).toFixed(1)}×`;
+
+        const aBtn = document.getElementById('assignModeBtn');
+        aBtn.textContent = `Asignar FX: ${settings.assignMode ? 'ON' : 'OFF'}`;
+        aBtn.style.borderColor = settings.assignMode ? '#facc15' : 'var(--border)';
+        aBtn.style.color = settings.assignMode ? '#fde047' : 'var(--foreground)';
+
+        const connDot = document.getElementById('connDot');
+        const connectedAny = settings.vdjConnected || settings.mixxxConnected;
+        connDot.style.background = connectedAny ? '#059669' : '#0f172a';
+        document.getElementById('footVdj').textContent = settings.vdjConnected ? 'VDJ: ON' : 'VDJ: OFF';
+        document.getElementById('footMixxx').textContent = settings.mixxxConnected ? `Mixxx: ON (${settings.mixxxPortName || 'MIDI'})` : 'Mixxx: OFF';
+        if (masterGain && audioCtx) {
+          masterGain.gain.setTargetAtTime((settings.masterVol ?? 85) / 100, audioCtx.currentTime, 0.02);
+        }
+        initMixxxMidiIfNeeded();
+      }
+
+      // Botones de pestañas que abren en ventanas aparte (0 comillas rotas!)
+      document.getElementById('btnPopPiano').addEventListener('click', () => FXSync.openSeparateWindow('ventana_piano.html', 'fx_piano', { width: 1320, height: 860, title: 'Piano + Samples' }));
+      document.getElementById('btnPopMidi').addEventListener('click', () => FXSync.openSeparateWindow('ventana_midi.html', 'fx_midi', { width: 1320, height: 860, title: 'MIDI C1–C6' }));
+      document.getElementById('btnPopMic').addEventListener('click', () => FXSync.openSeparateWindow('ventana_microfono.html', 'fx_mic', { width: 920, height: 680, title: 'Micrófono FX' }));
+      document.getElementById('btnPopDemucs').addEventListener('click', () => FXSync.openSeparateWindow('ventana_demucs.html', 'fx_demucs', { width: 1280, height: 860, title: 'Demucs IA 5-Stems' }));
+      document.getElementById('btnPopConnect').addEventListener('click', () => FXSync.openSeparateWindow('ventana_conectar.html', 'fx_connect', { width: 980, height: 700, title: 'Conectar VDJ / Mixxx' }));
+      document.getElementById('btnPopBarra').addEventListener('click', () => FXSync.openSeparateWindow('ventana_barra.html', 'fx_barra', { width: 960, height: 640, title: 'Barra Master' }));
+      document.getElementById('btnPopConfig').addEventListener('click', () => FXSync.openSeparateWindow('ventana_config.html', 'fx_config', { width: 980, height: 740, title: 'Configuración' }));
+      document.getElementById('btnPopClassic').addEventListener('click', () => FXSync.openSeparateWindow('panel_efectos_dj.html', 'fx_vdj', { width: 1380, height: 880, title: 'Clásico VirtualDJ' }));
+
+      document.querySelectorAll('.fxmode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          settings = FXSync.saveSettings({ fxMode: btn.dataset.fxmode || 'multi' });
+          syncToolbarUI(); renderDecks();
+        });
+      });
+      document.querySelectorAll('.vis-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          settings = FXSync.saveSettings({ visibleDecks: Number(btn.dataset.vis) || 6 });
+          syncToolbarUI(); renderDecks();
+        });
+      });
+      document.querySelectorAll('.theme-dot').forEach((dot) => {
+        dot.addEventListener('click', () => {
+          settings = FXSync.saveSettings({ accent: dot.dataset.accent || 'cyber' });
+          syncToolbarUI(); renderDecks();
+        });
+      });
+      document.getElementById('toggleMidiChk').addEventListener('change', (e) => {
+        settings = FXSync.saveSettings({ showMidiBox: e.target.checked });
+        syncToolbarUI();
+      });
+      document.getElementById('toggleWaveChk')?.addEventListener('change', (e) => {
+        settings = FXSync.saveSettings({ showWaveforms: e.target.checked });
+        syncToolbarUI();
+      });
+      document.getElementById('waveTopDeckSel')?.addEventListener('change', (e) => {
+        settings = FXSync.saveSettings({ waveTopDeck: e.target.value });
+      });
+      document.getElementById('waveBotDeckSel')?.addEventListener('change', (e) => {
+        settings = FXSync.saveSettings({ waveBottomDeck: e.target.value });
+      });
+      document.getElementById('waveZoomOutBtn')?.addEventListener('click', () => {
+        const cur = Number(settings.waveZoom || 1);
+        settings = FXSync.saveSettings({ waveZoom: Math.max(0.5, Number((cur - 0.25).toFixed(2))) });
+        syncToolbarUI();
+      });
+      document.getElementById('waveZoomInBtn')?.addEventListener('click', () => {
+        const cur = Number(settings.waveZoom || 1);
+        settings = FXSync.saveSettings({ waveZoom: Math.min(3.5, Number((cur + 0.25).toFixed(2))) });
+        syncToolbarUI();
+      });
+      document.getElementById('assignModeBtn').addEventListener('click', () => {
+        settings = FXSync.saveSettings({ assignMode: !settings.assignMode });
+        syncToolbarUI(); renderDecks();
+      });
+      document.getElementById('killAllBtn').addEventListener('click', () => {
+        decks.forEach((d) => {
+          d.fxMatrix.forEach((col) => col.forEach((s) => { s.active = false; }));
+          applyDeckDSP(d);
+          if (d.id <= 4) {
+            sendVdj(`kill_${d.id}`, `deck ${d.id} effect_disable_all`, true);
+            sendMixxx(0x90 + (d.id - 1), 127, 127);
+          }
+        });
+        FXSync.emit('fx:kill-all', {});
+        persistDecks();
+        renderDecks();
+        setInspector('⚡ Todos los FX apagados en los 6 Decks.');
+      });
+
+      // Controles reales de Caja MIDI inferior
+      const midiBarPlayBtn = document.getElementById('midiBarPlayBtn');
+      const midiBarBpm = document.getElementById('midiBarBpm');
+      let midiBoxPlaying = false;
+      function updateMidiBarUI() {
+        const d5 = decks.find((d) => d.id === 5);
+        const bpm = d5 ? d5.bpm : 124;
+        midiBarBpm.textContent = `${Math.round(bpm)} BPM`;
+        midiBarPlayBtn.textContent = midiBoxPlaying ? '■ STOP MIDI' : '▶ PLAY MIDI';
+      }
+      midiBarPlayBtn.addEventListener('click', () => {
+        midiBoxPlaying = !midiBoxPlaying;
+        const d5 = decks.find((d) => d.id === 5);
+        if (d5) d5.playing = midiBoxPlaying;
+        FXSync.emit('deck:transport', { deck: '5', action: midiBoxPlaying ? 'play' : 'stop' });
+        updateMidiBarUI();
+        renderDecks();
+      });
+      document.getElementById('midiBpmDownBtn').addEventListener('click', () => {
+        const d5 = decks.find((d) => d.id === 5);
+        if (d5) { d5.bpm = Math.max(60, Math.round(d5.bpm - 1)); FXSync.emit('deck:bpm', { deck: '5', bpm: d5.bpm }); persistDecks(); updateMidiBarUI(); renderDecks(); }
+      });
+      document.getElementById('midiBpmUpBtn').addEventListener('click', () => {
+        const d5 = decks.find((d) => d.id === 5);
+        if (d5) { d5.bpm = Math.min(200, Math.round(d5.bpm + 1)); FXSync.emit('deck:bpm', { deck: '5', bpm: d5.bpm }); persistDecks(); updateMidiBarUI(); renderDecks(); }
+      });
+      document.getElementById('midiBarOpenMidiBtn').addEventListener('click', () => FXSync.openSeparateWindow('ventana_midi.html', 'fx_midi', { width: 1320, height: 860, title: 'MIDI C1–C6' }));
+      document.getElementById('midiBarOpenPianoBtn').addEventListener('click', () => FXSync.openSeparateWindow('ventana_piano.html', 'fx_piano', { width: 1320, height: 860, title: 'Piano + Samples' }));
+
+      // =====================================================================
+      // EVENTOS EN TIEMPO REAL DESDE OTRAS VENTANAS (FXSync BroadcastChannel)
+      // =====================================================================
+      FXSync.on((msg) => {
+        if (!msg) return;
+        if (msg.type === 'settings:changed') {
+          settings = FXSync.getSettings();
+          syncToolbarUI();
+          renderDecks();
+        } else if (msg.type === 'fx:kill-all') {
+          decks.forEach((d) => { d.fxMatrix.forEach((c) => c.forEach((s) => { s.active = false; })); applyDeckDSP(d); });
+          persistDecks();
+          renderDecks();
+        } else if (msg.type === 'demucs:stems-ready' && msg.payload) {
+          const target = decks.find((d) => d.letter === String(msg.payload.deck).toUpperCase()) || decks[0];
+          bindDemucsStemsToDeck(target, msg.payload);
+        } else if (msg.type === 'midi:state' && msg.payload) {
+          midiBoxPlaying = Boolean(msg.payload.playing);
+          const d5 = decks.find((d) => d.id === 5);
+          if (d5) {
+            d5.playing = midiBoxPlaying;
+            if (msg.payload.bpm) d5.bpm = Number(msg.payload.bpm);
+          }
+          document.getElementById('midiBarStatus').textContent = midiBoxPlaying ? '● Secuenciador reproduciendo en vivo' : '4 pistas · sincronizada con Deck 5';
+          updateMidiBarUI();
+          renderDecks();
+        } else if (msg.type === 'mic:state' && msg.payload) {
+          document.getElementById('footMic').textContent = msg.payload.active ? `Mic: ON (${msg.payload.preset || 'FX'})` : 'Mic: OFF';
+        } else if (msg.type === 'preset:loaded' && msg.payload) {
+          if (Array.isArray(msg.payload.decks) && msg.payload.decks.length === 6) {
+            decks = msg.payload.decks.map((d, i) => Object.assign(createDefaultDecks()[i], d, { playing: false }));
+          }
+          settings = FXSync.getSettings();
+          syncToolbarUI();
+          renderDecks();
+          setInspector('✓ Preset cargado y aplicado en los 6 Decks.');
+        } else if (msg.type === 'preset:reset') {
+          decks = createDefaultDecks();
+          settings = FXSync.getSettings();
+          syncToolbarUI();
+          renderDecks();
+          setInspector('✓ Valores de fábrica restaurados.');
+        }
+      });
+
+      // =====================================================================
+      // DIAGNÓSTICO DE PUENTE LOCAL, DEMUCS IA Y TELEMETRÍA VDJ (4 Hz)
+      // =====================================================================
+      async function probeBridgeAndDemucs() {
+        try {
+          const [infoResp, demResp] = await Promise.all([
+            FXSync.apiFetch('/api/info'),
+            FXSync.apiFetch('/api/demucs/status')
+          ]);
+          const info = await infoResp.json();
+          const dem = await demResp.json();
+
+          if (info.ok) {
+            document.getElementById('footBridge').textContent = `Puente: OK (${(info.plugins || []).length} VST/DLL)`;
+            if (Array.isArray(info.catalog) && info.catalog.length) {
+              const existingNames = new Set(fullFxCatalog.map((x) => x.name.toLowerCase()));
+              info.catalog.forEach((item) => {
+                if (item.name && !existingNames.has(item.name.toLowerCase())) {
+                  existingNames.add(item.name.toLowerCase());
+                  fullFxCatalog.push(item);
+                }
+              });
+            }
+          }
+          if (dem.ok) {
+            const badge = document.getElementById('demucsTopBadge');
+            if (dem.demucsAvailable) {
+              badge.className = 'px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/60 font-mono text-[10px] font-bold text-emerald-300';
+              badge.textContent = `Demucs ON (${dem.defaultModel} · ${dem.hasCuda ? 'CUDA' : 'CPU'} · ${dem.libraryCount} pistas)`;
+            } else if (dem.ffmpegAvailable) {
+              badge.className = 'px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 font-mono text-[10px] font-bold text-amber-200';
+              badge.textContent = `Stems 5-Bandas Activo (${dem.libraryCount} pistas)`;
+            } else {
+              badge.className = 'px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/60 font-mono text-[10px] text-rose-200';
+              badge.textContent = 'Demucs: instalar deps';
+            }
+          }
+        } catch (_) {
+          document.getElementById('footBridge').textContent = 'Puente: Modo Offline';
+        }
+      }
+
+      const TELEMETRY_SCRIPT =
+        'get_text "' +
+        [1, 2, 3, 4].map((d) =>
+          `\`deck ${d} play ? 1 : 0\`|\`deck ${d} get_bpm\`|\`deck ${d} get_title\`|\`deck ${d} get_artist\`|\`deck ${d} is_sync\`|\`deck ${d} loop\`|\`deck ${d} get_loop\`|\`deck ${d} get_time elapsed\`|\`deck ${d} get_time total\`|\`deck ${d} get_filepath\`|\`deck ${d} get_beat2\``
+        ).join('|') + '"';
+
+      function parseVdjTimeSec(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return 0;
+        if (s.includes(':')) {
+          const parts = s.split(':').map((x) => parseFloat(x) || 0);
+          if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+          return parts[0] * 60 + (parts[1] || 0);
+        }
+        const v = parseFloat(s);
+        return Number.isFinite(v) ? (v > 3600 ? v / 1000 : v) : 0;
+      }
+
+      const vdjWaveformCache = new Map(); // filepath -> waveData | 'loading'
+      async function ensureVdjRemoteWaveform(deck, filepath) {
+        const fp = String(filepath || '').trim();
+        if (!fp || !window.VDJWaveforms) return;
+        const cached = vdjWaveformCache.get(fp);
+        if (cached === 'loading') return;
+        if (cached) {
+          deck.vdjWave = cached;
+          return;
+        }
+        vdjWaveformCache.set(fp, 'loading');
+        try {
+          const resp = await FXSync.apiFetch(`/api/vdj-waveform?path=${encodeURIComponent(fp)}&bins=1800`);
+          if (resp.ok) {
+            const data = await resp.json();
+            const norm = VDJWaveforms.normalizePayload(data);
+            if (norm) {
+              vdjWaveformCache.set(fp, norm);
+              deck.vdjWave = norm;
+              if (!deck.vdjTotalSec && norm.duration > 0) deck.vdjTotalSec = norm.duration;
+              return;
+            }
+          }
+        } catch (_) {}
+        const fallback = VDJWaveforms.createSyntheticBeatWave(deck.bpm || 128, deck.vdjTotalSec || 180, fp);
+        vdjWaveformCache.set(fp, fallback);
+        deck.vdjWave = fallback;
+      }
+
+      let pollingVdj = false;
+      async function pollVdjOnce() {
+        if (!settings.vdjConnected || pollingVdj || document.hidden) return;
+        pollingVdj = true;
+        try {
+          const r = await FXSync.sendVdj('query', TELEMETRY_SCRIPT);
+          if (r.ok && r.result) {
+            document.getElementById('footVdj').textContent = `VDJ: ON (${r.ms}ms)`;
+            const parts = String(r.result).split('|');
+            let changed = false;
+            const FIELDS = 11;
+            for (let i = 0; i < 4; i++) {
+              const base = i * FIELDS;
+              if (parts.length < base + FIELDS) break;
+              const d = decks.find((x) => x.id === i + 1);
+              if (!d) continue;
+              const playing = parts[base].trim() === '1';
+              const bpm = parseFloat(parts[base + 1]);
+              const title = parts[base + 2].trim();
+              const artist = parts[base + 3].trim();
+              const synced = parts[base + 4].trim() === '1' || parts[base + 4].trim().toLowerCase() === 'on';
+              const loopOn = parts[base + 5].trim() === '1' || parts[base + 5].trim().toLowerCase() === 'on';
+              const loopSz = parseInt(parts[base + 6], 10);
+              const elapsedSec = parseVdjTimeSec(parts[base + 7]);
+              const totalSec = parseVdjTimeSec(parts[base + 8]);
+              const filepath = parts[base + 9].trim();
+              const beat2 = parseFloat(parts[base + 10]);
+              const songLbl = artist && title ? `${artist} — ${title}` : (title || artist || d.song);
+              if (d.playing !== playing) { d.playing = playing; changed = true; }
+              if (!Number.isNaN(bpm) && bpm > 40 && Math.abs(d.bpm - bpm) > 0.05) { d.bpm = bpm; changed = true; }
+              if (songLbl && d.song !== songLbl && !d.demucs) { d.song = songLbl; changed = true; }
+              if (d.synced !== synced) { d.synced = synced; changed = true; }
+              if (d.loopOn !== loopOn) { d.loopOn = loopOn; changed = true; }
+              if (!Number.isNaN(loopSz) && loopSz > 0 && d.loopSize !== loopSz) { d.loopSize = loopSz; changed = true; }
+              if (elapsedSec >= 0) {
+                d.vdjElapsedSec = elapsedSec;
+                d.vdjUpdatedAt = performance.now();
+                if (!Number.isNaN(beat2) && beat2 >= 0) {
+                  const effBpm = (!Number.isNaN(bpm) && bpm > 40) ? bpm : (d.bpm || 128);
+                  d.vdjBeatOffset = elapsedSec - beat2 * (60 / effBpm);
+                }
+              }
+              if (totalSec > 0) d.vdjTotalSec = totalSec;
+              if (filepath && filepath !== d.vdjFilepath) {
+                d.vdjFilepath = filepath;
+                ensureVdjRemoteWaveform(d, filepath);
+              } else if (filepath && !d.vdjWave) {
+                ensureVdjRemoteWaveform(d, filepath);
+              }
+            }
+            if (changed) renderDecks();
+          }
+        } catch (_) {}
+        pollingVdj = false;
+      }
+
+      // =====================================================================
+      // RENDER EN VIVO A 60 FPS DE LAS ONDAS ESTILO VIRTUALDJ (Dual Beat-Match + Decks)
+      // =====================================================================
+      function getDeckPlaybackSnapshot(deck) {
+        if (!deck) return null;
+        const eng = deckAudio.get(deck.id);
+        const hasLocal = Boolean(eng && (eng.singleBuffer || eng.stemBuffers) && eng.duration > 0);
+        let curTime = 0;
+        let duration = 0;
+        let wave = null;
+
+        if (hasLocal) {
+          duration = eng.duration;
+          curTime = deck.playing && audioCtx
+            ? Math.min(duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * eng.playbackRate)
+            : eng.offset;
+          if (!eng.waveData && window.VDJWaveforms) {
+            eng.waveData = VDJWaveforms.extractFromAudioBuffer(eng.stemBuffers || eng.singleBuffer, 1800);
+          }
+          wave = eng.waveData;
+        } else if (deck.vdjWave || (settings.vdjConnected && deck.vdjTotalSec > 0)) {
+          duration = deck.vdjTotalSec || (deck.vdjWave ? deck.vdjWave.duration : 180);
+          const dt = deck.playing && deck.vdjUpdatedAt ? Math.max(0, (performance.now() - deck.vdjUpdatedAt) / 1000) : 0;
+          curTime = Math.min(duration, (deck.vdjElapsedSec || 0) + dt);
+          wave = deck.vdjWave || (window.VDJWaveforms ? VDJWaveforms.createSyntheticBeatWave(deck.bpm, duration, deck.song) : null);
+        } else if (deck.playing && window.VDJWaveforms) {
+          // Canal MIDI / Piano reproduciendo en vivo
+          if (!deck._synthWave || deck._synthBpm !== deck.bpm) {
+            deck._synthWave = VDJWaveforms.createSyntheticBeatWave(deck.bpm, 120, deck.name);
+            deck._synthBpm = deck.bpm;
+            deck._synthStarted = performance.now();
+          }
+          duration = 120;
+          curTime = (((performance.now() - (deck._synthStarted || performance.now())) / 1000) % duration);
+          wave = deck._synthWave;
+        }
+
+        const baseBpm = deck.baseBpm || deck.bpm || 128;
+        const playbackRate = hasLocal ? (eng.playbackRate || (deck.bpm / baseBpm) || 1) : 1;
+        const beatGridBpm = hasLocal ? baseBpm : (deck.bpm || 128);
+        let beatOffset = 0;
+        if (!hasLocal && typeof deck.vdjBeatOffset === 'number' && Number.isFinite(deck.vdjBeatOffset)) {
+          beatOffset = deck.vdjBeatOffset;
+        } else if (wave && window.VDJWaveforms && typeof VDJWaveforms.estimateBeatOffsetSec === 'function') {
+          beatOffset = VDJWaveforms.estimateBeatOffsetSec(wave, beatGridBpm);
+        }
+
+        const beatSec = 60 / Math.max(60, beatGridBpm);
+        const loopLen = deck.loopOn ? beatSec * (deck.loopSize || 4) : 0;
+        const loopStart = hasLocal ? eng.offset : Math.floor(curTime / Math.max(0.2, beatSec)) * beatSec;
+
+        return {
+          id: deck.id,
+          letter: deck.letter,
+          title: deck.song,
+          bpm: deck.bpm,
+          baseBpm,
+          playbackRate,
+          beatOffset,
+          playing: deck.playing,
+          curTime,
+          duration,
+          wave,
+          loopOn: deck.loopOn,
+          loopStart,
+          loopLen
+        };
+      }
+
+      // Scratch / arrastre horizontal directo sobre el visor doble de ondas Beat-Match
+      (() => {
+        const dualCv = document.getElementById('vdjDualWaveCanvas');
+        if (!dualCv) return;
+        dualCv.addEventListener('pointerdown', (ev) => {
+          const rect = dualCv.getBoundingClientRect();
+          const isTop = (ev.clientY - rect.top) < rect.height * 0.5;
+          const targetLetter = isTop ? (settings.waveTopDeck || 'A') : (settings.waveBottomDeck || 'B');
+          const deck = decks.find((d) => d.letter === targetLetter);
+          if (!deck) return;
+          const eng = deckAudio.get(deck.id);
+          const hasLocal = Boolean(eng && (eng.singleBuffer || eng.stemBuffers) && eng.duration > 0);
+          let startX = ev.clientX;
+          const snap0 = getDeckPlaybackSnapshot(deck);
+          const baseTime = snap0 ? snap0.curTime : 0;
+          const zoom = Math.max(0.35, Number(settings.waveZoom) || 1);
+          const secPerPx = (14 / zoom) / Math.max(120, rect.width);
+
+          const onMove = (me) => {
+            const dx = me.clientX - startX;
+            const nextSec = Math.max(0, baseTime - dx * secPerPx);
+            if (hasLocal) {
+              const clamped = Math.min(eng.duration, nextSec);
+              if (deck.playing) startLocalDeckAudio(deck, clamped);
+              else eng.offset = clamped;
+            } else if (deck.id <= 4 && settings.vdjConnected && (deck.vdjTotalSec || 0) > 0) {
+              const clamped = Math.min(deck.vdjTotalSec, nextSec);
+              deck.vdjElapsedSec = clamped;
+              deck.vdjUpdatedAt = performance.now();
+              sendVdj(`scratch_${deck.id}`, `deck ${deck.id} goto ${((clamped / deck.vdjTotalSec) * 100).toFixed(2)}%`);
+            }
+          };
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+      })();
+
+      let lastBroadcastTs = 0;
+      function renderWaveformsFrame(now) {
+        if (!document.hidden && window.VDJWaveforms) {
+          const fmt = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.floor((s || 0) % 60)).padStart(2, '0')}`;
+          const snapsByLetter = {};
+          decks.forEach((d) => {
+            const snap = getDeckPlaybackSnapshot(d);
+            snapsByLetter[d.letter] = snap;
+            const cv = document.querySelector(`.deck-wave-overview[data-deck-id="${d.id}"]`);
+            if (cv) VDJWaveforms.renderDeckOverviewStrip(cv, snap);
+            const lblCur = document.querySelector(`.deck-time-cur[data-deck-id="${d.id}"]`);
+            const lblDur = document.querySelector(`.deck-time-dur[data-deck-id="${d.id}"]`);
+            if (lblCur && snap) lblCur.textContent = fmt(snap.curTime);
+            if (lblDur && snap) {
+              lblDur.textContent = snap.duration > 0
+                ? `-${fmt(Math.max(0, snap.duration - snap.curTime))} / ${fmt(snap.duration)}`
+                : '0:00';
+            }
+          });
+
+          if (settings.showWaveforms !== false) {
+            const dualCv = document.getElementById('vdjDualWaveCanvas');
+            if (dualCv) {
+              const topSnap = snapsByLetter[settings.waveTopDeck || 'A'] || snapsByLetter.A;
+              const botSnap = snapsByLetter[settings.waveBottomDeck || 'B'] || snapsByLetter.B;
+              VDJWaveforms.renderDualBeatVisualizer(dualCv, topSnap, botSnap, { zoom: settings.waveZoom || 1 });
+            }
+          }
+
+          // Sincronizar estado resumido de ondas con ventana_barra.html (10 Hz si algún deck reproduce)
+          if (now - lastBroadcastTs > 110 && decks.some((d) => d.playing)) {
+            lastBroadcastTs = now;
+            const topD = snapsByLetter[settings.waveTopDeck || 'A'] || snapsByLetter.A;
+            const botD = snapsByLetter[settings.waveBottomDeck || 'B'] || snapsByLetter.B;
+            FXSync.emit('waveforms:tick', {
+              zoom: settings.waveZoom || 1,
+              top: topD ? { letter: topD.letter, title: topD.title, bpm: topD.bpm, baseBpm: topD.baseBpm, playbackRate: topD.playbackRate, beatOffset: topD.beatOffset, playing: topD.playing, curTime: topD.curTime, duration: topD.duration, loopOn: topD.loopOn, loopStart: topD.loopStart, loopLen: topD.loopLen } : null,
+              bottom: botD ? { letter: botD.letter, title: botD.title, bpm: botD.bpm, baseBpm: botD.baseBpm, playbackRate: botD.playbackRate, beatOffset: botD.beatOffset, playing: botD.playing, curTime: botD.curTime, duration: botD.duration, loopOn: botD.loopOn, loopStart: botD.loopStart, loopLen: botD.loopLen } : null
+            });
+          }
+        }
+        requestAnimationFrame(renderWaveformsFrame);
+      }
+      requestAnimationFrame(renderWaveformsFrame);
+
+      // =====================================================================
+      // AVISO AUTOMÁTICO DE ACTUALIZACIONES (GitHub Releases + actualización directa)
+      // =====================================================================
+      const LOCAL_APP_VERSION = '3.2.1';
+      const DISMISSED_VER_KEY = 'fxstudio_dismissed_update_v1';
+      let latestCheckedInfo = null;
+
+      function cmpSemver(a, b) {
+        const pa = String(a || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+        const pb = String(b || '0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+        for (let i = 0; i < 3; i++) {
+          if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+        }
+        return 0;
+      }
+
+      async function checkAppUpdates(manual = false) {
+        const badge = document.getElementById('appVersionBadge');
+        if (manual && badge) badge.textContent = `v${LOCAL_APP_VERSION} · buscando...`;
+        let info = null;
+        try {
+          const resp = await FXSync.apiFetch('/api/update/check');
+          if (resp.ok) info = await resp.json();
+        } catch (_) {}
+
+        // Respaldo directo contra GitHub Releases API si el puente local no responde
+        if (!info || !info.ok) {
+          try {
+            const gr = await fetch('https://api.github.com/repos/aroonvaldes-star/FX-STUDIO/releases/latest', {
+              headers: { Accept: 'application/vnd.github+json' }
+            });
+            if (gr.ok) {
+              const rel = await gr.json();
+              const latest = String(rel.tag_name || '').replace(/^v/i, '');
+              let dl = rel.html_url || 'https://github.com/aroonvaldes-star/FX-STUDIO/releases/latest';
+              for (const a of (rel.assets || [])) {
+                if (/wpf.*\.zip$/i.test(a.name || '')) { dl = a.browser_download_url || dl; break; }
+              }
+              info = {
+                ok: true,
+                currentVersion: LOCAL_APP_VERSION,
+                latestVersion: latest || LOCAL_APP_VERSION,
+                updateAvailable: cmpSemver(latest, LOCAL_APP_VERSION) > 0,
+                releaseUrl: rel.html_url || 'https://github.com/aroonvaldes-star/FX-STUDIO/releases',
+                downloadUrl: dl,
+                releaseName: rel.name || `FX Studio v${latest}`
+              };
+            }
+          } catch (_) {}
+        }
+
+        if (!info || !info.ok) {
+          if (badge) badge.textContent = `v${LOCAL_APP_VERSION} · ↻`;
+          if (manual) setInspector('No se pudo consultar GitHub Releases (sin conexión a Internet).');
+          return;
+        }
+
+        latestCheckedInfo = info;
+        if (info.updateAvailable) {
+          const dismissed = localStorage.getItem(DISMISSED_VER_KEY) || '';
+          if (badge) {
+            badge.className = 'px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[10px] font-black cursor-pointer';
+            badge.textContent = `⬆ v${info.latestVersion} disponible`;
+          }
+          if (manual || dismissed !== info.latestVersion) {
+            document.getElementById('updateBannerText').textContent =
+              `Nueva versión disponible: v${info.latestVersion} (tienes v${info.currentVersion}). Descarga el nuevo paquete o actualiza en 1 clic.`;
+            document.getElementById('updateDownloadLink').href = info.downloadUrl || info.releaseUrl;
+            document.getElementById('updateReleaseLink').href = info.releaseUrl;
+            document.getElementById('updateBanner').classList.remove('hidden');
+          }
+          setInspector(`⬆ Nueva versión disponible en GitHub: FX Studio v${info.latestVersion}`);
+        } else {
+          if (badge) {
+            badge.className = 'px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30 font-mono text-[10px] font-bold cursor-pointer';
+            badge.textContent = `v${info.currentVersion || LOCAL_APP_VERSION} · ✓`;
+          }
+          if (manual) setInspector(`✓ FX Studio ya está actualizado en la última versión (v${info.currentVersion || LOCAL_APP_VERSION}).`);
+        }
+      }
+
+      document.getElementById('appVersionBadge')?.addEventListener('click', () => checkAppUpdates(true));
+      document.getElementById('updateDismissBtn')?.addEventListener('click', () => {
+        document.getElementById('updateBanner').classList.add('hidden');
+        if (latestCheckedInfo && latestCheckedInfo.latestVersion) {
+          try { localStorage.setItem(DISMISSED_VER_KEY, latestCheckedInfo.latestVersion); } catch (_) {}
+        }
+      });
+      document.getElementById('updateApplyBtn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Actualizando...';
+        try {
+          const resp = await FXSync.apiFetch('/api/update/apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}'
+          });
+          const data = await resp.json();
+          if (data.ok) {
+            setInspector(`✓ Actualizado a v${data.newVersion || ''}. Recargando FX Studio...`);
+            setTimeout(() => location.reload(), 1200);
+          } else {
+            setInspector(data.error || 'Descarga el paquete actualizado desde el botón Descargar Windows (.zip).');
+            btn.disabled = false;
+            btn.textContent = '⚡ Actualizar ahora';
+          }
+        } catch (_) {
+          setInspector('Usa "Descargar Windows (.zip)" para bajar la versión compilada más reciente.');
+          btn.disabled = false;
+          btn.textContent = '⚡ Actualizar ahora';
+        }
+      });
+
+      syncToolbarUI();
+      updateMidiBarUI();
+      renderDecks();
+      probeBridgeAndDemucs();
+      setTimeout(() => checkAppUpdates(false), 2500);
+      setInterval(() => { if (!document.hidden) checkAppUpdates(false); }, 30 * 60 * 1000);
+      setInterval(() => { if (!document.hidden) probeBridgeAndDemucs(); }, 12000);
+      (function scheduleVdjPoll() {
+        const delay = document.hidden ? 3000 : (settings.vdjConnected ? 450 : 2500);
+        setTimeout(async () => {
+          if (!document.hidden) await pollVdjOnce();
+          scheduleVdjPoll();
+        }, delay);
+      })();
+      window.addEventListener('pagehide', () => {
+        try { if (audioCtx) audioCtx.close(); } catch (_) {}
+      });
+    })();
+  </script>
+</body>
+</html>
