@@ -97,13 +97,87 @@
       transients[i] = Math.min(peaks[i], transients[i] * norm);
     }
 
+    const duration = maxLen / sr;
+    let kickOnsets = null;
+    if (bufferOrMap && typeof bufferOrMap === 'object' && typeof bufferOrMap.getChannelData !== 'function' && bufferOrMap.kick) {
+      kickOnsets = extractKickEnvelope(bufferOrMap.kick, actualBins);
+    }
+
     return {
-      duration: maxLen / sr,
+      duration,
       bins: actualBins,
       peaks,
       cores,
-      transients
+      transients,
+      kickOnsets
     };
+  }
+
+  function extractKickEnvelope(kickBuf, bins) {
+    if (!kickBuf || typeof kickBuf.getChannelData !== 'function') return null;
+    const ch0 = kickBuf.getChannelData(0);
+    const len = ch0.length;
+    if (!len) return null;
+    const env = new Float32Array(bins);
+    const step = Math.max(1, Math.floor(len / bins));
+    const stride = Math.max(1, Math.floor(step / 32));
+    let mxGlobal = 0.001;
+    for (let i = 0; i < bins; i++) {
+      const start = i * step;
+      const end = Math.min(len, start + step);
+      let mx = 0;
+      for (let s = start; s < end; s += stride) {
+        const av = ch0[s] < 0 ? -ch0[s] : ch0[s];
+        if (av > mx) mx = av;
+      }
+      env[i] = mx;
+      if (mx > mxGlobal) mxGlobal = mx;
+    }
+    const g = 1 / mxGlobal;
+    for (let i = 0; i < bins; i++) env[i] *= g;
+    return env;
+  }
+
+  /**
+   * Estima la fase del primer beat (beatOffset en segundos dentro de [0, beatSec))
+   * buscando el alineamiento que maximiza la energía de bombos/transientes en la rejilla del BPM.
+   */
+  function estimateBeatOffsetSec(wave, bpm) {
+    if (!wave || !wave.peaks || !wave.peaks.length || wave.duration <= 0) return 0;
+    const safeBpm = Number(bpm) > 40 ? Number(bpm) : 128;
+    const beatSec = 60 / safeBpm;
+    if (wave._cachedBeatBpm === safeBpm && typeof wave._cachedBeatOffset === 'number') {
+      return wave._cachedBeatOffset;
+    }
+    const src = wave.kickOnsets || wave.transients || wave.peaks;
+    const bins = src.length;
+    const dur = wave.duration;
+    const maxScanSec = Math.min(dur, Math.max(12, beatSec * 32));
+    const phases = 48;
+    let bestPhase = 0;
+    let bestScore = -1;
+
+    for (let p = 0; p < phases; p++) {
+      const offset = (p / phases) * beatSec;
+      let score = 0;
+      let count = 0;
+      for (let t = offset; t < maxScanSec; t += beatSec) {
+        const idx = Math.min(bins - 1, Math.max(0, Math.round((t / dur) * bins)));
+        const prevIdx = Math.max(0, idx - 1);
+        const val = src[idx];
+        const rise = Math.max(0, val - src[prevIdx] * 0.65);
+        score += val + rise * 0.9;
+        count++;
+      }
+      if (count > 0) score /= count;
+      if (score > bestScore) {
+        bestScore = score;
+        bestPhase = offset;
+      }
+    }
+    wave._cachedBeatBpm = safeBpm;
+    wave._cachedBeatOffset = bestPhase;
+    return bestPhase;
   }
 
   function normalizePayload(payload) {
@@ -177,7 +251,7 @@
   function drawScrollingLane(ctx, opts) {
     const {
       w, laneTop, laneH, playheadX,
-      wave, curTime, bpm, palette,
+      wave, curTime, bpm, baseBpm, playbackRate, beatOffset, palette,
       windowSec, loopOn, loopStart, loopLen,
       isTopLane, showBeatMarkers
     } = opts;
@@ -185,20 +259,29 @@
     const midY = laneTop + laneH * 0.5;
     const maxAmp = laneH * 0.44;
     const pxPerSec = w / Math.max(2, windowSec);
-    const startSec = curTime - (playheadX / pxPerSec);
-    const endSec = startSec + windowSec;
-
-    // 1. Beatgrid estilo VirtualDJ (líneas verticales + cuadritos de compás 1/4 entre pistas)
+    // rate convierte segundos reales de pantalla -> segundos del AudioBuffer original
     const safeBpm = Number(bpm) > 40 ? Number(bpm) : 128;
-    const beatSec = 60 / safeBpm;
-    const firstBeatIdx = Math.floor(startSec / beatSec) - 1;
-    const lastBeatIdx = Math.ceil(endSec / beatSec) + 1;
+    const safeBaseBpm = Number(baseBpm) > 40 ? Number(baseBpm) : safeBpm;
+    const rate = Math.max(0.25, Math.min(4, Number(playbackRate) || (safeBpm / safeBaseBpm) || 1));
+    const leftRealDt = -(playheadX / pxPerSec);
+    const rightRealDt = (w - playheadX) / pxPerSec;
+    const startSec = curTime + leftRealDt * rate;
+    const endSec = curTime + rightRealDt * rate;
+
+    // 1. Beatgrid estilo VirtualDJ alineado al tempo real y fase de beat (beatOffset)
+    const gridBpm = rate !== 1 ? safeBaseBpm : safeBpm;
+    const beatSecBuf = 60 / gridBpm;
+    const resolvedOffset = (typeof beatOffset === 'number' && Number.isFinite(beatOffset))
+      ? beatOffset
+      : (wave ? estimateBeatOffsetSec(wave, gridBpm) : 0);
+    const firstBeatIdx = Math.floor((startSec - resolvedOffset) / beatSecBuf) - 1;
+    const lastBeatIdx = Math.ceil((endSec - resolvedOffset) / beatSecBuf) + 1;
 
     for (let b = firstBeatIdx; b <= lastBeatIdx; b++) {
-      const bt = b * beatSec;
+      const bt = resolvedOffset + b * beatSecBuf;
       if (bt < -0.05) continue;
       if (wave && wave.duration > 0 && bt > wave.duration + 0.05) continue;
-      const x = Math.round(playheadX + (bt - curTime) * pxPerSec) + 0.5;
+      const x = Math.round(playheadX + ((bt - curTime) / rate) * pxPerSec) + 0.5;
       if (x < 0 || x > w) continue;
 
       const isDownbeat = ((b % 4) + 4) % 4 === 0;
@@ -223,8 +306,8 @@
 
     // 2. Región de Loop activa (barra azulada redondeada estilo VirtualDJ)
     if (loopOn && loopLen > 0.05) {
-      const lx1 = playheadX + (loopStart - curTime) * pxPerSec;
-      const lx2 = playheadX + (loopStart + loopLen - curTime) * pxPerSec;
+      const lx1 = playheadX + ((loopStart - curTime) / rate) * pxPerSec;
+      const lx2 = playheadX + ((loopStart + loopLen - curTime) / rate) * pxPerSec;
       const rx = Math.max(0, lx1);
       const rw = Math.min(w, lx2) - rx;
       if (rw > 1) {
@@ -254,7 +337,7 @@
     // 3. Capa exterior oscura (halo de graves/cuerpo)
     ctx.fillStyle = palette.halo;
     for (let x = 0; x < w; x += stepPx) {
-      const t = startSec + (x / pxPerSec);
+      const t = curTime + ((x - playheadX) / pxPerSec) * rate;
       if (t < 0 || t > dur) continue;
       const fIdx = (t / dur) * bins;
       const idx = Math.min(bins - 1, Math.max(0, fIdx | 0));
@@ -267,7 +350,7 @@
     // 4. Cuerpo principal de la forma de onda (color característico del Deck: Cian / Rojo / Esmeralda / Ámbar)
     ctx.fillStyle = palette.body;
     for (let x = 0; x < w; x += stepPx) {
-      const t = startSec + (x / pxPerSec);
+      const t = curTime + ((x - playheadX) / pxPerSec) * rate;
       if (t < 0 || t > dur) continue;
       const idx = Math.min(bins - 1, Math.max(0, ((t / dur) * bins) | 0));
       const amp = wave.peaks[idx] * maxAmp * 0.88;
@@ -279,7 +362,7 @@
     // 5. Núcleo interior brillante (energía RMS / frecuencias medias-altas) + picos verticales en ataques de beat
     ctx.fillStyle = palette.core;
     for (let x = 0; x < w; x += stepPx) {
-      const t = startSec + (x / pxPerSec);
+      const t = curTime + ((x - playheadX) / pxPerSec) * rate;
       if (t < 0 || t > dur) continue;
       const idx = Math.min(bins - 1, Math.max(0, ((t / dur) * bins) | 0));
       const coreAmp = wave.cores[idx] * maxAmp * 0.56;
@@ -292,7 +375,7 @@
     ctx.fillStyle = palette.spike;
     let lastSpikeX = -10;
     for (let x = 0; x < w; x += stepPx) {
-      const t = startSec + (x / pxPerSec);
+      const t = curTime + ((x - playheadX) / pxPerSec) * rate;
       if (t < 0 || t > dur) continue;
       const idx = Math.min(bins - 1, Math.max(0, ((t / dur) * bins) | 0));
       const prevPk = idx > 0 ? wave.peaks[idx - 1] : 0;
@@ -339,6 +422,9 @@
         wave: topTrack.wave,
         curTime: topTrack.curTime || 0,
         bpm: topTrack.bpm || 128,
+        baseBpm: topTrack.baseBpm || topTrack.bpm || 128,
+        playbackRate: topTrack.playbackRate || 1,
+        beatOffset: topTrack.beatOffset,
         palette: getPalette(topTrack.letter || 'A'),
         windowSec,
         loopOn: Boolean(topTrack.loopOn),
@@ -358,6 +444,9 @@
         wave: bottomTrack.wave,
         curTime: bottomTrack.curTime || 0,
         bpm: bottomTrack.bpm || 128,
+        baseBpm: bottomTrack.baseBpm || bottomTrack.bpm || 128,
+        playbackRate: bottomTrack.playbackRate || 1,
+        beatOffset: bottomTrack.beatOffset,
         palette: getPalette(bottomTrack.letter || 'B'),
         windowSec,
         loopOn: Boolean(bottomTrack.loopOn),
@@ -472,6 +561,7 @@
     DECK_PALETTES,
     getPalette,
     extractFromAudioBuffer,
+    estimateBeatOffsetSec,
     normalizePayload,
     createSyntheticBeatWave,
     renderDualBeatVisualizer,

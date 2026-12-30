@@ -33,6 +33,7 @@ namespace FxStudio
             "FXStudio.exe",
             "FxStudioUpgrade.exe",
             "fx-studio.ico",
+            "fx-studio-logo.png",
             "studio_tools.html",
             "phone_live.html",
             "padmaster_sampler.js",

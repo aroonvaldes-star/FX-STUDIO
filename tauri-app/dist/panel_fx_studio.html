@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FX Studio · 6 Decks · Versión Final</title>
+  <link rel="icon" type="image/svg+xml" href="./panel-fx-vdj.svg" />
   <script src="./tailwindcss.min.js"></script>
   <script src="./fx_sync.js"></script>
   <script src="./vdj_waveforms.js"></script>
@@ -93,6 +94,7 @@
   <!-- Barra superior de ventanas independientes (todas abren en pestaña/ventana aparte) -->
   <header class="flex flex-wrap gap-2 items-center justify-between bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-xs">
     <div class="flex flex-wrap items-center gap-2">
+      <img src="./panel-fx-vdj.svg" alt="FX Studio" class="w-7 h-7 rounded-md bg-white/95 p-0.5 object-contain shadow-sm" />
       <span class="bg-[var(--primary)] text-[var(--primary-foreground)] font-black px-2 py-0.5 rounded-md font-mono tracking-wider">FX STUDIO</span>
       <strong class="text-sm text-[var(--foreground)]">6 Decks · 4×4 FX</strong>
       <button id="appVersionBadge" type="button" title="Clic para comprobar actualizaciones en GitHub" class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30 font-mono text-[10px] font-bold cursor-pointer">v3.2.1 · ↻</button>
@@ -541,6 +543,10 @@
         if (pitchFx) {
           const p = ((pitchFx.knobs[1] ?? 50) - 50) / 100;
           rate = Math.max(0.5, Math.min(1.6, rate * (1 + p * 0.45)));
+        }
+        if (deck.playing && audioCtx && eng.activeSources.length && Math.abs((eng.playbackRate || 1) - rate) > 0.0005) {
+          eng.offset = Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * (eng.playbackRate || 1));
+          eng.startedAt = audioCtx.currentTime;
         }
         eng.playbackRate = rate;
         eng.activeSources.forEach((src) => {
@@ -1240,20 +1246,44 @@
           }, 'Abrir selector de Loops (1 a 64 beats)'));
 
           transport.appendChild(mkBtn('SYNC', deck.synced, () => {
-            const master = decks.find((d) => d.id !== deck.id && d.playing) || decks[0];
+            const master = decks.find((d) => d.id !== deck.id && d.playing) || decks.find((d) => d.id !== deck.id) || decks[0];
             deck.synced = !deck.synced;
             if (deck.synced && master && master.id !== deck.id) {
               deck.bpm = master.bpm;
+              if (hasLocalAudio && eng && eng.duration > 0) {
+                const mSnap = getDeckPlaybackSnapshot(master);
+                const sSnap = getDeckPlaybackSnapshot(deck);
+                const mGridBpm = (mSnap && mSnap.playbackRate !== 1) ? (mSnap.baseBpm || master.bpm) : master.bpm;
+                const mBeatSec = 60 / Math.max(40, mGridBpm || 128);
+                const mOffset = mSnap && typeof mSnap.beatOffset === 'number' ? mSnap.beatOffset : 0;
+                const mCur = mSnap ? mSnap.curTime : 0;
+                const masterPhase = (((mCur - mOffset) / mBeatSec) % 1 + 1) % 1;
+
+                const sBaseBpm = deck.baseBpm || deck.bpm || 128;
+                const sBeatSec = 60 / Math.max(40, sBaseBpm);
+                const sOffset = sSnap && typeof sSnap.beatOffset === 'number' ? sSnap.beatOffset : 0;
+                const sCur = sSnap ? sSnap.curTime : eng.offset;
+                const curPhase = (((sCur - sOffset) / sBeatSec) % 1 + 1) % 1;
+                let diffBeats = masterPhase - curPhase;
+                if (diffBeats > 0.5) diffBeats -= 1;
+                if (diffBeats < -0.5) diffBeats += 1;
+                const alignedPos = Math.max(0, Math.min(eng.duration - 0.05, sCur + diffBeats * sBeatSec));
+                if (deck.playing) {
+                  startLocalDeckAudio(deck, alignedPos);
+                } else {
+                  eng.offset = alignedPos;
+                }
+              }
               applyDeckDSP(deck);
               if (deck.id <= 4) sendVdj(`sync_${deck.id}`, `deck ${deck.id} sync`, true);
               else FXSync.emit('deck:bpm', { deck: deck.letter, bpm: deck.bpm });
-              setInspector(`✓ ${deck.name} sincronizado a ${master.name} (${deck.bpm.toFixed(1)} BPM)`);
+              setInspector(`✓ ${deck.name} sincronizado en BPM y fase con ${master.name} (${deck.bpm.toFixed(1)} BPM)`);
             } else {
               setInspector(`${deck.name}: SYNC desactivado`);
             }
             persistDecks();
             renderDecks();
-          }, 'Sincronizar BPM con el Deck maestro'));
+          }, 'Sincronizar BPM y fase de beat con el Deck maestro'));
 
           transport.appendChild(mkBtn(deck.demucs ? 'Demucs ✓' : 'Demucs', Boolean(deck.demucs), () => {
             FXSync.openSeparateWindow(`ventana_demucs.html?deck=${encodeURIComponent(deck.letter)}`, 'fx_demucs', {
@@ -1751,7 +1781,7 @@
       const TELEMETRY_SCRIPT =
         'get_text "' +
         [1, 2, 3, 4].map((d) =>
-          `\`deck ${d} play ? 1 : 0\`|\`deck ${d} get_bpm\`|\`deck ${d} get_title\`|\`deck ${d} get_artist\`|\`deck ${d} is_sync\`|\`deck ${d} loop\`|\`deck ${d} get_loop\`|\`deck ${d} get_time elapsed\`|\`deck ${d} get_time total\`|\`deck ${d} get_filepath\``
+          `\`deck ${d} play ? 1 : 0\`|\`deck ${d} get_bpm\`|\`deck ${d} get_title\`|\`deck ${d} get_artist\`|\`deck ${d} is_sync\`|\`deck ${d} loop\`|\`deck ${d} get_loop\`|\`deck ${d} get_time elapsed\`|\`deck ${d} get_time total\`|\`deck ${d} get_filepath\`|\`deck ${d} get_beat2\``
         ).join('|') + '"';
 
       function parseVdjTimeSec(raw) {
@@ -1805,7 +1835,7 @@
             document.getElementById('footVdj').textContent = `VDJ: ON (${r.ms}ms)`;
             const parts = String(r.result).split('|');
             let changed = false;
-            const FIELDS = 10;
+            const FIELDS = 11;
             for (let i = 0; i < 4; i++) {
               const base = i * FIELDS;
               if (parts.length < base + FIELDS) break;
@@ -1821,6 +1851,7 @@
               const elapsedSec = parseVdjTimeSec(parts[base + 7]);
               const totalSec = parseVdjTimeSec(parts[base + 8]);
               const filepath = parts[base + 9].trim();
+              const beat2 = parseFloat(parts[base + 10]);
               const songLbl = artist && title ? `${artist} — ${title}` : (title || artist || d.song);
               if (d.playing !== playing) { d.playing = playing; changed = true; }
               if (!Number.isNaN(bpm) && bpm > 40 && Math.abs(d.bpm - bpm) > 0.05) { d.bpm = bpm; changed = true; }
@@ -1831,6 +1862,10 @@
               if (elapsedSec >= 0) {
                 d.vdjElapsedSec = elapsedSec;
                 d.vdjUpdatedAt = performance.now();
+                if (!Number.isNaN(beat2) && beat2 >= 0) {
+                  const effBpm = (!Number.isNaN(bpm) && bpm > 40) ? bpm : (d.bpm || 128);
+                  d.vdjBeatOffset = elapsedSec - beat2 * (60 / effBpm);
+                }
               }
               if (totalSec > 0) d.vdjTotalSec = totalSec;
               if (filepath && filepath !== d.vdjFilepath) {
@@ -1883,7 +1918,17 @@
           wave = deck._synthWave;
         }
 
-        const beatSec = 60 / Math.max(60, deck.bpm || 128);
+        const baseBpm = deck.baseBpm || deck.bpm || 128;
+        const playbackRate = hasLocal ? (eng.playbackRate || (deck.bpm / baseBpm) || 1) : 1;
+        const beatGridBpm = hasLocal ? baseBpm : (deck.bpm || 128);
+        let beatOffset = 0;
+        if (!hasLocal && typeof deck.vdjBeatOffset === 'number' && Number.isFinite(deck.vdjBeatOffset)) {
+          beatOffset = deck.vdjBeatOffset;
+        } else if (wave && window.VDJWaveforms && typeof VDJWaveforms.estimateBeatOffsetSec === 'function') {
+          beatOffset = VDJWaveforms.estimateBeatOffsetSec(wave, beatGridBpm);
+        }
+
+        const beatSec = 60 / Math.max(60, beatGridBpm);
         const loopLen = deck.loopOn ? beatSec * (deck.loopSize || 4) : 0;
         const loopStart = hasLocal ? eng.offset : Math.floor(curTime / Math.max(0.2, beatSec)) * beatSec;
 
@@ -1892,6 +1937,9 @@
           letter: deck.letter,
           title: deck.song,
           bpm: deck.bpm,
+          baseBpm,
+          playbackRate,
+          beatOffset,
           playing: deck.playing,
           curTime,
           duration,
@@ -1979,8 +2027,8 @@
             const botD = snapsByLetter[settings.waveBottomDeck || 'B'] || snapsByLetter.B;
             FXSync.emit('waveforms:tick', {
               zoom: settings.waveZoom || 1,
-              top: topD ? { letter: topD.letter, title: topD.title, bpm: topD.bpm, curTime: topD.curTime, duration: topD.duration, loopOn: topD.loopOn, loopStart: topD.loopStart, loopLen: topD.loopLen } : null,
-              bottom: botD ? { letter: botD.letter, title: botD.title, bpm: botD.bpm, curTime: botD.curTime, duration: botD.duration, loopOn: botD.loopOn, loopStart: botD.loopStart, loopLen: botD.loopLen } : null
+              top: topD ? { letter: topD.letter, title: topD.title, bpm: topD.bpm, baseBpm: topD.baseBpm, playbackRate: topD.playbackRate, beatOffset: topD.beatOffset, playing: topD.playing, curTime: topD.curTime, duration: topD.duration, loopOn: topD.loopOn, loopStart: topD.loopStart, loopLen: topD.loopLen } : null,
+              bottom: botD ? { letter: botD.letter, title: botD.title, bpm: botD.bpm, baseBpm: botD.baseBpm, playbackRate: botD.playbackRate, beatOffset: botD.beatOffset, playing: botD.playing, curTime: botD.curTime, duration: botD.duration, loopOn: botD.loopOn, loopStart: botD.loopStart, loopLen: botD.loopLen } : null
             });
           }
         }

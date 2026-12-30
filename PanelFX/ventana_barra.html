@@ -138,9 +138,10 @@
 
       function getOrBuildWave(track) {
         if (!track || !window.VDJWaveforms) return null;
-        const key = `${track.letter}|${track.title}|${Math.round(track.bpm || 128)}`;
+        const waveBpm = track.baseBpm || track.bpm || 128;
+        const key = `${track.letter}|${track.title}|${Math.round(waveBpm)}`;
         if (!synthWaveByDeck.has(key)) {
-          synthWaveByDeck.set(key, VDJWaveforms.createSyntheticBeatWave(track.bpm || 128, track.duration || 180, key));
+          synthWaveByDeck.set(key, VDJWaveforms.createSyntheticBeatWave(waveBpm, track.duration || 180, key));
         }
         return synthWaveByDeck.get(key);
       }
@@ -150,8 +151,14 @@
         if (cv && window.VDJWaveforms) {
           const s = FXSync.getSettings();
           const dt = latestWaveState.updatedAt ? Math.min(0.25, (performance.now() - latestWaveState.updatedAt) / 1000) : 0;
-          const top = latestWaveState.top ? Object.assign({}, latestWaveState.top, { curTime: (latestWaveState.top.curTime || 0) + dt, wave: getOrBuildWave(latestWaveState.top) }) : { letter: s.waveTopDeck || 'A', title: 'Listo', bpm: 128, curTime: 0, wave: null };
-          const bot = latestWaveState.bottom ? Object.assign({}, latestWaveState.bottom, { curTime: (latestWaveState.bottom.curTime || 0) + dt, wave: getOrBuildWave(latestWaveState.bottom) }) : { letter: s.waveBottomDeck || 'B', title: 'Listo', bpm: 128, curTime: 0, wave: null };
+          const buildSnap = (tr, fallbackLetter) => {
+            if (!tr) return { letter: fallbackLetter, title: 'Listo', bpm: 128, curTime: 0, wave: null };
+            const rate = tr.playbackRate || 1;
+            const cur = (tr.curTime || 0) + (tr.playing ? dt * rate : 0);
+            return Object.assign({}, tr, { curTime: cur, wave: getOrBuildWave(tr) });
+          };
+          const top = buildSnap(latestWaveState.top, s.waveTopDeck || 'A');
+          const bot = buildSnap(latestWaveState.bottom, s.waveBottomDeck || 'B');
           VDJWaveforms.renderDualBeatVisualizer(cv, top, bot, { zoom: latestWaveState.zoom || s.waveZoom || 1 });
         }
         requestAnimationFrame(renderBarDualWave);

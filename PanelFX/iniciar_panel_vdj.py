@@ -2514,7 +2514,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self.end_headers()
             return
 
-        if parsed.path in ("/panel_fx.css", "/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg", "/fx_sync.js", "/instrument_sampler.js", "/vdj_waveforms.js"):
+        if parsed.path in ("/panel_fx.css", "/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg", "/fx-studio-logo.png", "/fx_sync.js", "/instrument_sampler.js", "/vdj_waveforms.js"):
             asset_file = _resolve_ui_asset(parsed.path.lstrip("/"))
             if asset_file and asset_file.is_file():
                 mime_map = {
