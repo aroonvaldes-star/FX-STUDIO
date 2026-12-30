@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 ARDESY61 Studio Stem Separator (soundfile + ffmpeg I/O — inmune a bugs de torchaudio/torchcodec/lameenc).
-Separa cualquier archivo de audio/video en 6 instrumentos (htdemucs_6s), 4 stems (htdemucs_ft) o 2 stems.
+Separa cualquier archivo de audio/video en 5 stems DJ (VOZ, INST, BASS, KICK, HAT), 4 stems, 6 instrumentos o 2 stems.
 """
 import os
 import sys
@@ -29,6 +29,24 @@ def decode_to_wav(input_path: Path, tmp_wav: Path, target_sr: int = 44100) -> No
     subprocess.run(cmd, check=True)
 
 
+def load_demucs_model_resilient(model_name: str):
+    """Carga el modelo de Demucs incluso sin Internet si los pesos ya están en caché local (HuggingFace o Torch Hub)."""
+    try:
+        return get_model(model_name)
+    except Exception as first_exc:
+        prev_offline = os.environ.get("HF_HUB_OFFLINE")
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        try:
+            return get_model(model_name)
+        except Exception:
+            raise first_exc
+        finally:
+            if prev_offline is None:
+                os.environ.pop("HF_HUB_OFFLINE", None)
+            else:
+                os.environ["HF_HUB_OFFLINE"] = prev_offline
+
+
 def split_drums_kick_hat(drums: np.ndarray, sr: int, cutoff_hz: float = 200.0, width_hz: float = 40.0):
     """Separa el stem de batería en KICK (grave <= cutoff) y HAT (agudo/percusión > cutoff) con cruce suave en fase lineal."""
     n_samples, n_ch = drums.shape
@@ -51,14 +69,15 @@ def split_drums_kick_hat(drums: np.ndarray, sr: int, cutoff_hz: float = 200.0, w
 
 def main() -> int:
     if len(sys.argv) < 4:
-        print("Uso: run_stems.py <archivo_audio> <modelo: htdemucs_6s|htdemucs_ft|htdemucs> <carpeta_salida> [vocals|5stems]")
+        print("Uso: run_stems.py <archivo_audio> <modelo: htdemucs_6s|htdemucs_ft|htdemucs> <carpeta_salida> [vocals|4stems|5stems]")
         return 1
 
     input_path = Path(sys.argv[1]).expanduser().resolve()
     model_name = sys.argv[2]
     out_dir = Path(sys.argv[3]).expanduser().resolve()
     mode = sys.argv[4].lower() if len(sys.argv) > 4 else ""
-    two_stems = mode == "vocals"
+    two_stems = mode in ("vocals", "2stems")
+    four_stems = mode == "4stems"
     five_stems = mode in ("5stems", "kickhat", "panel5")
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -86,7 +105,7 @@ def main() -> int:
             segment = 7
 
     print(f"[ARDESY61 Studio] Cargando modelo '{model_name}' en {device.upper()}...")
-    model = get_model(model_name)
+    model = load_demucs_model_resilient(model_name)
     model.to(device)
     model.eval()
     sr = getattr(model, "samplerate", 44100)
@@ -150,7 +169,7 @@ def main() -> int:
         sf.write(str(out_dir / "01_vocals.wav"), np.clip(vocals, -1.0, 1.0), file_sr, subtype="PCM_24")
         sf.write(str(out_dir / "02_instrumental.wav"), np.clip(no_vocals, -1.0, 1.0), file_sr, subtype="PCM_24")
         print(f"[ARDESY61 Studio] Guardado: 01_vocals.wav, 02_instrumental.wav en {out_dir}")
-    elif five_stems and "drums" in source_names:
+    elif (five_stems or four_stems) and "drums" in source_names:
         peak = float(sources.abs().max())
         if peak > 0.99:
             sources = sources * (0.99 / peak)
@@ -162,7 +181,7 @@ def main() -> int:
         vocals = _get("vocals")
         bass = _get("bass")
         drums = _get("drums")
-        # INST = suma de cualquier pista melódica/no vocal distinta de drums y bass
+        # INST = suma de cualquier pista melódica/no vocal distinta de drums y bass (soporta htdemucs_6s: guitar+piano+other)
         inst = np.zeros_like(vocals, dtype=np.float32)
         for idx, name in enumerate(source_names):
             if name not in ("vocals", "drums", "bass"):
@@ -175,11 +194,12 @@ def main() -> int:
             ("03_bass.wav", bass),
             ("04_kick.wav", kick),
             ("05_hat.wav", hat),
+            ("06_beat.wav", drums),
         ]
         for fname, arr in outputs:
             sf.write(str(out_dir / fname), np.clip(arr, -1.0, 1.0), file_sr, subtype="PCM_24")
             print(f"  -> {fname}")
-        print(f"[ARDESY61 Studio] 5 stems listos (VOZ, INST, BASS, KICK, HAT) en: {out_dir}")
+        print(f"[ARDESY61 Studio] Stems listos (VOZ, INST, BASS, KICK, HAT, BEAT) en: {out_dir}")
     else:
         peak = float(sources.abs().max())
         if peak > 0.99:

@@ -31,6 +31,12 @@ if exist "%VDJ_DIR%" (
 )
 
 echo [2/2] Iniciando FX MASTER...
+if exist "%SCRIPT_DIR%FXStudio.exe" (
+  start "" "%SCRIPT_DIR%FXStudio.exe"
+  endlocal
+  exit /b 0
+)
+
 where python >nul 2>&1
 if errorlevel 1 (
   echo [ERROR] Python 3 no esta instalado. Descargalo desde https://www.python.org/downloads/

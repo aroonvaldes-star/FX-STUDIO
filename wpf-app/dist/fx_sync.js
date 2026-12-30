@@ -33,6 +33,10 @@
     postFader: true,
     assignMode: false,
     showMidiBox: true,
+    showWaveforms: true,
+    waveTopDeck: 'A',
+    waveBottomDeck: 'B',
+    waveZoom: 1,
     masterVol: 85,
     demucsModel: 'htdemucs_ft',
     demucsMode: '5stems'

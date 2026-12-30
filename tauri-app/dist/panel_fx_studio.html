@@ -6,6 +6,7 @@
   <title>FX Studio · 6 Decks · Versión Final</title>
   <script src="./tailwindcss.min.js"></script>
   <script src="./fx_sync.js"></script>
+  <script src="./vdj_waveforms.js"></script>
   <style>
     .knob-dial {
       width: 34px;
@@ -165,9 +166,55 @@
         Kill All FX
       </button>
       <label class="flex items-center gap-1.5 cursor-pointer select-none">
+        <input id="toggleWaveChk" type="checkbox" checked class="accent-[var(--primary)]" />
+        <span>Ondas VDJ</span>
+      </label>
+      <label class="flex items-center gap-1.5 cursor-pointer select-none">
         <input id="toggleMidiChk" type="checkbox" checked class="accent-[var(--primary)]" />
         <span>Caja MIDI</span>
       </label>
+    </div>
+  </section>
+
+  <!-- Visor Doble de Formas de Onda en Tiempo Real estilo VirtualDJ (Beat-Match Cian / Rojo) -->
+  <section id="vdjWavePanel" class="bg-[#05070b] border border-[var(--border)] rounded-xl overflow-hidden shadow-xl">
+    <div class="px-3 py-1.5 bg-[var(--card)] border-b border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-mono font-black text-[10px]">VDJ WAVE</span>
+        <span class="font-bold text-[var(--foreground)]">Ondas Sincronizadas Beat-Match</span>
+        <label class="flex items-center gap-1 font-mono text-[10px] text-[var(--muted-foreground)] ml-1">
+          <span>Arriba:</span>
+          <select id="waveTopDeckSel" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-sky-300 font-bold">
+            <option value="A" selected>DECK A</option>
+            <option value="B">DECK B</option>
+            <option value="C">DECK C</option>
+            <option value="D">DECK D</option>
+            <option value="5">DECK 5</option>
+            <option value="6">DECK 6</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-1 font-mono text-[10px] text-[var(--muted-foreground)]">
+          <span>Abajo:</span>
+          <select id="waveBotDeckSel" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-rose-300 font-bold">
+            <option value="A">DECK A</option>
+            <option value="B" selected>DECK B</option>
+            <option value="C">DECK C</option>
+            <option value="D">DECK D</option>
+            <option value="5">DECK 5</option>
+            <option value="6">DECK 6</option>
+          </select>
+        </label>
+      </div>
+      <div class="flex items-center gap-1.5 font-mono text-[10px]">
+        <span class="text-[var(--muted-foreground)]">Zoom:</span>
+        <button id="waveZoomOutBtn" type="button" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-bold" title="Alejar onda">−</button>
+        <span id="waveZoomLbl" class="w-9 text-center font-bold text-[var(--primary)]">1.0×</span>
+        <button id="waveZoomInBtn" type="button" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-bold" title="Acercar onda">+</button>
+        <span class="text-[var(--muted-foreground)] hidden sm:inline ml-1">Arrastra la onda para Scratch / Seek</span>
+      </div>
+    </div>
+    <div class="relative select-none">
+      <canvas id="vdjDualWaveCanvas" class="w-full h-28 sm:h-32 block cursor-ew-resize"></canvas>
     </div>
   </section>
 
@@ -398,6 +445,7 @@
           fxDry, chopGain, deckOut,
           singleBuffer: null,
           stemBuffers: null, // { vocal, instru, bass, kick, hat }
+          waveData: null,
           activeSources: [],
           stemGains: {},
           offset: 0,
@@ -573,6 +621,7 @@
           const buf = await ctx.decodeAudioData(ab);
           eng.singleBuffer = buf;
           eng.stemBuffers = null;
+          eng.waveData = window.VDJWaveforms ? VDJWaveforms.extractFromAudioBuffer(buf, 1800) : null;
           eng.duration = buf.duration;
           eng.offset = 0;
           eng.fileObj = file;
@@ -611,6 +660,7 @@
           }));
           eng.stemBuffers = stemBufs;
           eng.singleBuffer = null;
+          eng.waveData = window.VDJWaveforms ? VDJWaveforms.extractFromAudioBuffer(stemBufs, 1800) : null;
           eng.duration = maxDur;
           eng.offset = 0;
           deck.song = payload.name;
@@ -1041,24 +1091,81 @@
           }
           card.appendChild(songBar);
 
-          if (hasLocalAudio && eng.duration > 0) {
-            const seekRow = document.createElement('div');
-            seekRow.className = 'px-3 py-1 bg-[var(--background)] border-b border-[var(--card-border)] flex items-center gap-2 font-mono text-[10px]';
-            const curSec = deck.playing && audioCtx ? Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * eng.playbackRate) : eng.offset;
-            const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-            const t1 = document.createElement('span'); t1.className = 'deck-time-cur text-[var(--muted-foreground)] w-9'; t1.dataset.deckId = String(deck.id); t1.textContent = fmt(curSec);
-            const sb = document.createElement('input'); sb.type = 'range'; sb.min = '0'; sb.max = '1000'; sb.value = String(Math.round((curSec / eng.duration) * 1000));
-            sb.className = 'deck-seek-bar flex-1 h-1 cursor-pointer'; sb.dataset.deckId = String(deck.id); sb.style.accentColor = color;
-            sb.oninput = () => {
-              const targetSec = (Number(sb.value) / 1000) * eng.duration;
-              t1.textContent = fmt(targetSec);
+          // Barra Overview de Onda Completa estilo VirtualDJ (con clic / arrastre para saltar en la canción)
+          const waveStripWrap = document.createElement('div');
+          waveStripWrap.className = 'px-2.5 py-1.5 bg-[#05070b] border-b border-[var(--card-border)] space-y-1';
+          const waveCanvas = document.createElement('canvas');
+          waveCanvas.className = 'deck-wave-overview w-full h-9 rounded border border-slate-800/90 block cursor-pointer';
+          waveCanvas.dataset.deckId = String(deck.id);
+          waveCanvas.title = 'Clic o arrastra para saltar a cualquier punto de la canción (Needle Drop)';
+
+          const seekOnOverview = (clientX) => {
+            const rect = waveCanvas.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+            const dur = (hasLocalAudio && eng.duration > 0) ? eng.duration : (deck.vdjTotalSec || 0);
+            if (hasLocalAudio && dur > 0) {
+              const targetSec = ratio * dur;
               if (deck.playing) startLocalDeckAudio(deck, targetSec);
               else eng.offset = targetSec;
+            }
+            if (deck.id <= 4 && settings.vdjConnected) {
+              deck.vdjElapsedSec = ratio * (deck.vdjTotalSec || 180);
+              deck.vdjUpdatedAt = performance.now();
+              sendVdj(`seek_${deck.id}`, `deck ${deck.id} goto ${(ratio * 100).toFixed(1)}%`);
+            }
+          };
+
+          waveCanvas.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            seekOnOverview(ev.clientX);
+            const mv = (me) => seekOnOverview(me.clientX);
+            const up = () => {
+              window.removeEventListener('pointermove', mv);
+              window.removeEventListener('pointerup', up);
             };
-            const t2 = document.createElement('span'); t2.className = 'text-[var(--muted-foreground)] w-9 text-right'; t2.textContent = fmt(eng.duration);
-            seekRow.appendChild(t1); seekRow.appendChild(sb); seekRow.appendChild(t2);
-            card.appendChild(seekRow);
-          }
+            window.addEventListener('pointermove', mv);
+            window.addEventListener('pointerup', up);
+          });
+          waveStripWrap.appendChild(waveCanvas);
+
+          const timeMetaRow = document.createElement('div');
+          timeMetaRow.className = 'flex items-center justify-between font-mono text-[10px] text-[var(--muted-foreground)] px-0.5';
+          const curInitial = (hasLocalAudio && eng.duration > 0)
+            ? (deck.playing && audioCtx ? Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * eng.playbackRate) : eng.offset)
+            : (deck.vdjElapsedSec || 0);
+          const durInitial = (hasLocalAudio && eng.duration > 0) ? eng.duration : (deck.vdjTotalSec || 0);
+          const fmtSec = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.floor((s || 0) % 60)).padStart(2, '0')}`;
+          const tCurSpan = document.createElement('span');
+          tCurSpan.className = 'deck-time-cur font-bold';
+          tCurSpan.style.color = color;
+          tCurSpan.dataset.deckId = String(deck.id);
+          tCurSpan.textContent = fmtSec(curInitial);
+
+          const sendToWaveBtn = document.createElement('button');
+          sendToWaveBtn.type = 'button';
+          sendToWaveBtn.className = 'px-1.5 py-0.2 rounded border border-slate-700 hover:border-[var(--primary)] text-[9px] text-slate-300 cursor-pointer';
+          sendToWaveBtn.textContent = `Onda Master ▴`;
+          sendToWaveBtn.title = 'Mostrar este Deck en el visor doble Beat-Match superior (clic izq = Arriba, clic der = Abajo)';
+          sendToWaveBtn.onclick = () => {
+            settings = FXSync.saveSettings({ waveTopDeck: deck.letter, showWaveforms: true });
+            syncToolbarUI();
+          };
+          sendToWaveBtn.oncontextmenu = (ev) => {
+            ev.preventDefault();
+            settings = FXSync.saveSettings({ waveBottomDeck: deck.letter, showWaveforms: true });
+            syncToolbarUI();
+          };
+
+          const tDurSpan = document.createElement('span');
+          tDurSpan.className = 'deck-time-dur';
+          tDurSpan.dataset.deckId = String(deck.id);
+          tDurSpan.textContent = durInitial > 0 ? `-${fmtSec(Math.max(0, durInitial - curInitial))} / ${fmtSec(durInitial)}` : '0:00';
+
+          timeMetaRow.appendChild(tCurSpan);
+          timeMetaRow.appendChild(sendToWaveBtn);
+          timeMetaRow.appendChild(tDurSpan);
+          waveStripWrap.appendChild(timeMetaRow);
+          card.appendChild(waveStripWrap);
 
           // Transport row (6 botones 100% funcionales)
           const transport = document.createElement('div');
@@ -1427,6 +1534,16 @@
         });
         document.getElementById('toggleMidiChk').checked = settings.showMidiBox !== false;
         document.getElementById('midiBoxPreview').classList.toggle('hidden', settings.showMidiBox === false);
+        const waveChk = document.getElementById('toggleWaveChk');
+        if (waveChk) waveChk.checked = settings.showWaveforms !== false;
+        const wavePanel = document.getElementById('vdjWavePanel');
+        if (wavePanel) wavePanel.classList.toggle('hidden', settings.showWaveforms === false);
+        const topSel = document.getElementById('waveTopDeckSel');
+        const botSel = document.getElementById('waveBotDeckSel');
+        if (topSel && settings.waveTopDeck) topSel.value = settings.waveTopDeck;
+        if (botSel && settings.waveBottomDeck) botSel.value = settings.waveBottomDeck;
+        const zLbl = document.getElementById('waveZoomLbl');
+        if (zLbl) zLbl.textContent = `${Number(settings.waveZoom || 1).toFixed(1)}×`;
 
         const aBtn = document.getElementById('assignModeBtn');
         aBtn.textContent = `Asignar FX: ${settings.assignMode ? 'ON' : 'OFF'}`;
@@ -1474,6 +1591,26 @@
       });
       document.getElementById('toggleMidiChk').addEventListener('change', (e) => {
         settings = FXSync.saveSettings({ showMidiBox: e.target.checked });
+        syncToolbarUI();
+      });
+      document.getElementById('toggleWaveChk')?.addEventListener('change', (e) => {
+        settings = FXSync.saveSettings({ showWaveforms: e.target.checked });
+        syncToolbarUI();
+      });
+      document.getElementById('waveTopDeckSel')?.addEventListener('change', (e) => {
+        settings = FXSync.saveSettings({ waveTopDeck: e.target.value });
+      });
+      document.getElementById('waveBotDeckSel')?.addEventListener('change', (e) => {
+        settings = FXSync.saveSettings({ waveBottomDeck: e.target.value });
+      });
+      document.getElementById('waveZoomOutBtn')?.addEventListener('click', () => {
+        const cur = Number(settings.waveZoom || 1);
+        settings = FXSync.saveSettings({ waveZoom: Math.max(0.5, Number((cur - 0.25).toFixed(2))) });
+        syncToolbarUI();
+      });
+      document.getElementById('waveZoomInBtn')?.addEventListener('click', () => {
+        const cur = Number(settings.waveZoom || 1);
+        settings = FXSync.saveSettings({ waveZoom: Math.min(3.5, Number((cur + 0.25).toFixed(2))) });
         syncToolbarUI();
       });
       document.getElementById('assignModeBtn').addEventListener('click', () => {
@@ -1614,8 +1751,49 @@
       const TELEMETRY_SCRIPT =
         'get_text "' +
         [1, 2, 3, 4].map((d) =>
-          `\`deck ${d} play ? 1 : 0\`|\`deck ${d} get_bpm\`|\`deck ${d} get_title\`|\`deck ${d} get_artist\`|\`deck ${d} is_sync\`|\`deck ${d} loop\`|\`deck ${d} get_loop\``
+          `\`deck ${d} play ? 1 : 0\`|\`deck ${d} get_bpm\`|\`deck ${d} get_title\`|\`deck ${d} get_artist\`|\`deck ${d} is_sync\`|\`deck ${d} loop\`|\`deck ${d} get_loop\`|\`deck ${d} get_time elapsed\`|\`deck ${d} get_time total\`|\`deck ${d} get_filepath\``
         ).join('|') + '"';
+
+      function parseVdjTimeSec(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return 0;
+        if (s.includes(':')) {
+          const parts = s.split(':').map((x) => parseFloat(x) || 0);
+          if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+          return parts[0] * 60 + (parts[1] || 0);
+        }
+        const v = parseFloat(s);
+        return Number.isFinite(v) ? (v > 3600 ? v / 1000 : v) : 0;
+      }
+
+      const vdjWaveformCache = new Map(); // filepath -> waveData | 'loading'
+      async function ensureVdjRemoteWaveform(deck, filepath) {
+        const fp = String(filepath || '').trim();
+        if (!fp || !window.VDJWaveforms) return;
+        const cached = vdjWaveformCache.get(fp);
+        if (cached === 'loading') return;
+        if (cached) {
+          deck.vdjWave = cached;
+          return;
+        }
+        vdjWaveformCache.set(fp, 'loading');
+        try {
+          const resp = await FXSync.apiFetch(`/api/vdj-waveform?path=${encodeURIComponent(fp)}&bins=1800`);
+          if (resp.ok) {
+            const data = await resp.json();
+            const norm = VDJWaveforms.normalizePayload(data);
+            if (norm) {
+              vdjWaveformCache.set(fp, norm);
+              deck.vdjWave = norm;
+              if (!deck.vdjTotalSec && norm.duration > 0) deck.vdjTotalSec = norm.duration;
+              return;
+            }
+          }
+        } catch (_) {}
+        const fallback = VDJWaveforms.createSyntheticBeatWave(deck.bpm || 128, deck.vdjTotalSec || 180, fp);
+        vdjWaveformCache.set(fp, fallback);
+        deck.vdjWave = fallback;
+      }
 
       let pollingVdj = false;
       async function pollVdjOnce() {
@@ -1627,9 +1805,10 @@
             document.getElementById('footVdj').textContent = `VDJ: ON (${r.ms}ms)`;
             const parts = String(r.result).split('|');
             let changed = false;
+            const FIELDS = 10;
             for (let i = 0; i < 4; i++) {
-              const base = i * 7;
-              if (parts.length < base + 7) break;
+              const base = i * FIELDS;
+              if (parts.length < base + FIELDS) break;
               const d = decks.find((x) => x.id === i + 1);
               if (!d) continue;
               const playing = parts[base].trim() === '1';
@@ -1639,6 +1818,9 @@
               const synced = parts[base + 4].trim() === '1' || parts[base + 4].trim().toLowerCase() === 'on';
               const loopOn = parts[base + 5].trim() === '1' || parts[base + 5].trim().toLowerCase() === 'on';
               const loopSz = parseInt(parts[base + 6], 10);
+              const elapsedSec = parseVdjTimeSec(parts[base + 7]);
+              const totalSec = parseVdjTimeSec(parts[base + 8]);
+              const filepath = parts[base + 9].trim();
               const songLbl = artist && title ? `${artist} — ${title}` : (title || artist || d.song);
               if (d.playing !== playing) { d.playing = playing; changed = true; }
               if (!Number.isNaN(bpm) && bpm > 40 && Math.abs(d.bpm - bpm) > 0.05) { d.bpm = bpm; changed = true; }
@@ -1646,6 +1828,17 @@
               if (d.synced !== synced) { d.synced = synced; changed = true; }
               if (d.loopOn !== loopOn) { d.loopOn = loopOn; changed = true; }
               if (!Number.isNaN(loopSz) && loopSz > 0 && d.loopSize !== loopSz) { d.loopSize = loopSz; changed = true; }
+              if (elapsedSec >= 0) {
+                d.vdjElapsedSec = elapsedSec;
+                d.vdjUpdatedAt = performance.now();
+              }
+              if (totalSec > 0) d.vdjTotalSec = totalSec;
+              if (filepath && filepath !== d.vdjFilepath) {
+                d.vdjFilepath = filepath;
+                ensureVdjRemoteWaveform(d, filepath);
+              } else if (filepath && !d.vdjWave) {
+                ensureVdjRemoteWaveform(d, filepath);
+              }
             }
             if (changed) renderDecks();
           }
@@ -1653,21 +1846,147 @@
         pollingVdj = false;
       }
 
-      // Actualización suave de barras de progreso de audio local (4 Hz)
-      setInterval(() => {
-        if (!audioCtx) return;
-        const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-        decks.forEach((d) => {
-          if (!d.playing) return;
-          const eng = deckAudio.get(d.id);
-          if (!eng || !eng.duration) return;
-          const cur = Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * eng.playbackRate);
-          const lbl = document.querySelector(`.deck-time-cur[data-deck-id="${d.id}"]`);
-          const sb = document.querySelector(`.deck-seek-bar[data-deck-id="${d.id}"]`);
-          if (lbl) lbl.textContent = fmt(cur);
-          if (sb) sb.value = String(Math.round((cur / eng.duration) * 1000));
+      // =====================================================================
+      // RENDER EN VIVO A 60 FPS DE LAS ONDAS ESTILO VIRTUALDJ (Dual Beat-Match + Decks)
+      // =====================================================================
+      function getDeckPlaybackSnapshot(deck) {
+        if (!deck) return null;
+        const eng = deckAudio.get(deck.id);
+        const hasLocal = Boolean(eng && (eng.singleBuffer || eng.stemBuffers) && eng.duration > 0);
+        let curTime = 0;
+        let duration = 0;
+        let wave = null;
+
+        if (hasLocal) {
+          duration = eng.duration;
+          curTime = deck.playing && audioCtx
+            ? Math.min(duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * eng.playbackRate)
+            : eng.offset;
+          if (!eng.waveData && window.VDJWaveforms) {
+            eng.waveData = VDJWaveforms.extractFromAudioBuffer(eng.stemBuffers || eng.singleBuffer, 1800);
+          }
+          wave = eng.waveData;
+        } else if (deck.vdjWave || (settings.vdjConnected && deck.vdjTotalSec > 0)) {
+          duration = deck.vdjTotalSec || (deck.vdjWave ? deck.vdjWave.duration : 180);
+          const dt = deck.playing && deck.vdjUpdatedAt ? Math.max(0, (performance.now() - deck.vdjUpdatedAt) / 1000) : 0;
+          curTime = Math.min(duration, (deck.vdjElapsedSec || 0) + dt);
+          wave = deck.vdjWave || (window.VDJWaveforms ? VDJWaveforms.createSyntheticBeatWave(deck.bpm, duration, deck.song) : null);
+        } else if (deck.playing && window.VDJWaveforms) {
+          // Canal MIDI / Piano reproduciendo en vivo
+          if (!deck._synthWave || deck._synthBpm !== deck.bpm) {
+            deck._synthWave = VDJWaveforms.createSyntheticBeatWave(deck.bpm, 120, deck.name);
+            deck._synthBpm = deck.bpm;
+            deck._synthStarted = performance.now();
+          }
+          duration = 120;
+          curTime = (((performance.now() - (deck._synthStarted || performance.now())) / 1000) % duration);
+          wave = deck._synthWave;
+        }
+
+        const beatSec = 60 / Math.max(60, deck.bpm || 128);
+        const loopLen = deck.loopOn ? beatSec * (deck.loopSize || 4) : 0;
+        const loopStart = hasLocal ? eng.offset : Math.floor(curTime / Math.max(0.2, beatSec)) * beatSec;
+
+        return {
+          id: deck.id,
+          letter: deck.letter,
+          title: deck.song,
+          bpm: deck.bpm,
+          playing: deck.playing,
+          curTime,
+          duration,
+          wave,
+          loopOn: deck.loopOn,
+          loopStart,
+          loopLen
+        };
+      }
+
+      // Scratch / arrastre horizontal directo sobre el visor doble de ondas Beat-Match
+      (() => {
+        const dualCv = document.getElementById('vdjDualWaveCanvas');
+        if (!dualCv) return;
+        dualCv.addEventListener('pointerdown', (ev) => {
+          const rect = dualCv.getBoundingClientRect();
+          const isTop = (ev.clientY - rect.top) < rect.height * 0.5;
+          const targetLetter = isTop ? (settings.waveTopDeck || 'A') : (settings.waveBottomDeck || 'B');
+          const deck = decks.find((d) => d.letter === targetLetter);
+          if (!deck) return;
+          const eng = deckAudio.get(deck.id);
+          const hasLocal = Boolean(eng && (eng.singleBuffer || eng.stemBuffers) && eng.duration > 0);
+          let startX = ev.clientX;
+          const snap0 = getDeckPlaybackSnapshot(deck);
+          const baseTime = snap0 ? snap0.curTime : 0;
+          const zoom = Math.max(0.35, Number(settings.waveZoom) || 1);
+          const secPerPx = (14 / zoom) / Math.max(120, rect.width);
+
+          const onMove = (me) => {
+            const dx = me.clientX - startX;
+            const nextSec = Math.max(0, baseTime - dx * secPerPx);
+            if (hasLocal) {
+              const clamped = Math.min(eng.duration, nextSec);
+              if (deck.playing) startLocalDeckAudio(deck, clamped);
+              else eng.offset = clamped;
+            } else if (deck.id <= 4 && settings.vdjConnected && (deck.vdjTotalSec || 0) > 0) {
+              const clamped = Math.min(deck.vdjTotalSec, nextSec);
+              deck.vdjElapsedSec = clamped;
+              deck.vdjUpdatedAt = performance.now();
+              sendVdj(`scratch_${deck.id}`, `deck ${deck.id} goto ${((clamped / deck.vdjTotalSec) * 100).toFixed(2)}%`);
+            }
+          };
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
         });
-      }, 250);
+      })();
+
+      let lastBroadcastTs = 0;
+      function renderWaveformsFrame(now) {
+        if (!document.hidden && window.VDJWaveforms) {
+          const fmt = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.floor((s || 0) % 60)).padStart(2, '0')}`;
+          const snapsByLetter = {};
+          decks.forEach((d) => {
+            const snap = getDeckPlaybackSnapshot(d);
+            snapsByLetter[d.letter] = snap;
+            const cv = document.querySelector(`.deck-wave-overview[data-deck-id="${d.id}"]`);
+            if (cv) VDJWaveforms.renderDeckOverviewStrip(cv, snap);
+            const lblCur = document.querySelector(`.deck-time-cur[data-deck-id="${d.id}"]`);
+            const lblDur = document.querySelector(`.deck-time-dur[data-deck-id="${d.id}"]`);
+            if (lblCur && snap) lblCur.textContent = fmt(snap.curTime);
+            if (lblDur && snap) {
+              lblDur.textContent = snap.duration > 0
+                ? `-${fmt(Math.max(0, snap.duration - snap.curTime))} / ${fmt(snap.duration)}`
+                : '0:00';
+            }
+          });
+
+          if (settings.showWaveforms !== false) {
+            const dualCv = document.getElementById('vdjDualWaveCanvas');
+            if (dualCv) {
+              const topSnap = snapsByLetter[settings.waveTopDeck || 'A'] || snapsByLetter.A;
+              const botSnap = snapsByLetter[settings.waveBottomDeck || 'B'] || snapsByLetter.B;
+              VDJWaveforms.renderDualBeatVisualizer(dualCv, topSnap, botSnap, { zoom: settings.waveZoom || 1 });
+            }
+          }
+
+          // Sincronizar estado resumido de ondas con ventana_barra.html (10 Hz si algún deck reproduce)
+          if (now - lastBroadcastTs > 110 && decks.some((d) => d.playing)) {
+            lastBroadcastTs = now;
+            const topD = snapsByLetter[settings.waveTopDeck || 'A'] || snapsByLetter.A;
+            const botD = snapsByLetter[settings.waveBottomDeck || 'B'] || snapsByLetter.B;
+            FXSync.emit('waveforms:tick', {
+              zoom: settings.waveZoom || 1,
+              top: topD ? { letter: topD.letter, title: topD.title, bpm: topD.bpm, curTime: topD.curTime, duration: topD.duration, loopOn: topD.loopOn, loopStart: topD.loopStart, loopLen: topD.loopLen } : null,
+              bottom: botD ? { letter: botD.letter, title: botD.title, bpm: botD.bpm, curTime: botD.curTime, duration: botD.duration, loopOn: botD.loopOn, loopStart: botD.loopStart, loopLen: botD.loopLen } : null
+            });
+          }
+        }
+        requestAnimationFrame(renderWaveformsFrame);
+      }
+      requestAnimationFrame(renderWaveformsFrame);
 
       // =====================================================================
       // AVISO AUTOMÁTICO DE ACTUALIZACIONES (GitHub Releases + actualización directa)

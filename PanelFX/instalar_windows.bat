@@ -35,17 +35,26 @@ if errorlevel 1 (
   exit /b 1
 )
 
-:: 3. Compilar FxStudioUpgrade.cs a FxStudioUpgrade.exe nativo (sin Visual Studio)
+:: 3. Compilar FXStudio.exe (lanzador principal) y FxStudioUpgrade.exe nativos (sin Visual Studio)
 set "CSC_EXE=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if not exist "%CSC_EXE%" set "CSC_EXE=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+set "ICON_ARG="
+if exist "%SRC_DIR%\fx-studio.ico" set "ICON_ARG=/win32icon:%SRC_DIR%\fx-studio.ico"
 if exist "%CSC_EXE%" (
+  if exist "%SRC_DIR%\FXStudioLauncher.cs" (
+    echo [INFO] Compilando FXStudio.exe nativo...
+    "%CSC_EXE%" /nologo /optimize /target:winexe %ICON_ARG% /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:"%INSTALL_DIR%\FXStudio.exe" "%SRC_DIR%\FXStudioLauncher.cs"
+    if exist "%INSTALL_DIR%\FXStudio.exe" (
+      echo   [OK] FXStudio.exe listo en %INSTALL_DIR%
+    )
+  )
   echo [INFO] Compilando FxStudioUpgrade.exe nativo...
-  "%CSC_EXE%" /nologo /optimize /out:"%INSTALL_DIR%\FxStudioUpgrade.exe" "%SRC_DIR%\FxStudioUpgrade.cs"
+  "%CSC_EXE%" /nologo /optimize %ICON_ARG% /out:"%INSTALL_DIR%\FxStudioUpgrade.exe" "%SRC_DIR%\FxStudioUpgrade.cs"
   if exist "%INSTALL_DIR%\FxStudioUpgrade.exe" (
     echo   [OK] FxStudioUpgrade.exe listo en %INSTALL_DIR%
   )
 ) else (
-  echo [INFO] csc.exe no encontrado; se usara fx_studio_upgrade.py como actualizador.
+  echo [INFO] csc.exe no encontrado; se copiara FXStudio.exe precompilado si existe.
 )
 
 :: 4. Instalar mapeo de Mixxx si existe
@@ -60,13 +69,16 @@ if exist "%LOCALAPPDATA%\Mixxx" (
 %PY_CMD% "%INSTALL_DIR%\actualizar_fx_studio.py" --install-auto --target "%INSTALL_DIR%"
 
 :: 5. Crear accesos directos en el Escritorio (FX Studio + Actualizar FX Studio)
+set "LAUNCH_TARGET=%INSTALL_DIR%\lanzar_windows.bat"
+if exist "%INSTALL_DIR%\FXStudio.exe" set "LAUNCH_TARGET=%INSTALL_DIR%\FXStudio.exe"
 set "DESKTOP=%USERPROFILE%\Desktop"
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ws = New-Object -ComObject WScript.Shell;" ^
   "$s1 = $ws.CreateShortcut('%DESKTOP%\FX Studio.lnk');" ^
-  "$s1.TargetPath = '%INSTALL_DIR%\lanzar_windows.bat';" ^
+  "$s1.TargetPath = '%LAUNCH_TARGET%';" ^
   "$s1.WorkingDirectory = '%INSTALL_DIR%';" ^
-  "$s1.Description = 'Consola DJ 4 Decks + Caja MIDI de Melodias';" ^
+  "if (Test-Path '%INSTALL_DIR%\fx-studio.ico') { $s1.IconLocation = '%INSTALL_DIR%\fx-studio.ico' };" ^
+  "$s1.Description = 'Consola DJ 6 Decks + VirtualDJ Bridge + MIDI + Stems';" ^
   "$s1.Save();" ^
   "$s2 = $ws.CreateShortcut('%DESKTOP%\Actualizar FX Studio.lnk');" ^
   "$s2.TargetPath = '%INSTALL_DIR%\actualizar_fx_studio.bat';" ^

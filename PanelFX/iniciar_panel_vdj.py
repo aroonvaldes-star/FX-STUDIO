@@ -81,6 +81,102 @@ MUSICA_DIRS = [
     if p.is_dir()
 ]
 STEM_CACHE_DIR = Path(tempfile.gettempdir()) / "padmaster_vdjstems_cache"
+WAVEFORM_CACHE_DIR = Path(tempfile.gettempdir()) / "fxstudio_waveforms_cache"
+
+
+def compute_audio_waveform_peaks(target_file: Path, bins: int = 1800) -> dict:
+    """
+    Extrae envolvente de picos exterior (graves/cuerpo) y núcleo de transientes agudos
+    estilo VirtualDJ usando FFmpeg PCM mono 16kHz + caché en disco.
+    """
+    WAVEFORM_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    stat = target_file.stat()
+    bins = max(256, min(4096, int(bins or 1800)))
+    cache_key = hashlib.sha1(f"{target_file}|{stat.st_mtime_ns}|{stat.st_size}|{bins}".encode("utf-8")).hexdigest()[:20]
+    cache_file = WAVEFORM_CACHE_DIR / f"{cache_key}.json"
+    if cache_file.is_file():
+        try:
+            return json.loads(cache_file.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+
+    ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+    sr = 12000
+    cmd = [
+        ffmpeg_bin, "-v", "error",
+        "-i", str(target_file),
+        "-vn", "-ac", "1", "-ar", str(sr),
+        "-f", "s16le", "-",
+    ]
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+    raw_pcm = subprocess.check_output(cmd, timeout=45, creationflags=creationflags)
+    usable = len(raw_pcm) - (len(raw_pcm) % 2)
+    samples = array.array("h")
+    samples.frombytes(raw_pcm[:usable])
+    n = len(samples)
+    if n <= 0:
+        return {"ok": False, "error": "Audio sin muestras"}
+
+    duration = round(n / float(sr), 3)
+    actual_bins = min(bins, max(64, n // 16))
+    step = max(1, n // actual_bins)
+    peaks: list[float] = []
+    cores: list[float] = []
+    transients: list[float] = []
+
+    stride = max(1, step // 48)
+    for b in range(actual_bins):
+        start = b * step
+        end = min(n, start + step)
+        if end <= start:
+            peaks.append(0.0)
+            cores.append(0.0)
+            transients.append(0.0)
+            continue
+        mx = 0
+        acc = 0
+        diff_acc = 0
+        cnt = 0
+        prev = samples[start]
+        for idx in range(start, end, stride):
+            val = samples[idx]
+            aval = -val if val < 0 else val
+            if aval > mx:
+                mx = aval
+            acc += aval
+            d = val - prev
+            diff_acc += -d if d < 0 else d
+            prev = val
+            cnt += 1
+        cnt = max(1, cnt)
+        pk = min(1.0, mx / 32768.0)
+        avg = min(1.0, (acc / cnt) / 32768.0)
+        hf = min(1.0, (diff_acc / cnt) / 16384.0)
+        peaks.append(round(pk, 3))
+        cores.append(round(min(pk, avg * 1.35), 3))
+        transients.append(round(min(pk, hf * 1.25), 3))
+
+    max_pk = max(peaks) if peaks else 1.0
+    if 0.02 < max_pk < 0.92:
+        gain = 0.96 / max_pk
+        peaks = [round(min(1.0, x * gain), 3) for x in peaks]
+        cores = [round(min(1.0, x * gain), 3) for x in cores]
+        transients = [round(min(1.0, x * gain), 3) for x in transients]
+
+    payload = {
+        "ok": True,
+        "filename": target_file.name,
+        "duration": duration,
+        "bins": actual_bins,
+        "peaks": peaks,
+        "cores": cores,
+        "transients": transients,
+    }
+    try:
+        cache_file.write_text(json.dumps(payload), encoding="utf-8")
+    except Exception:
+        pass
+    return payload
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 HTML_FILE = SCRIPT_DIR / "panel_efectos_dj.html"
@@ -88,9 +184,26 @@ STUDIO_HTML_FILE = SCRIPT_DIR / "panel_fx_studio.html"
 PHONE_HTML_FILE = SCRIPT_DIR / "phone_live.html"
 SAMPLES_SEARCH_DIRS = [
     SCRIPT_DIR / "samples",
+    SCRIPT_DIR.parent / "dist" / "samples",
     SCRIPT_DIR.parent / "samples",
     SCRIPT_DIR.parent / "wpf-app" / "dist" / "samples",
 ]
+DIST_SEARCH_DIRS = [
+    SCRIPT_DIR,
+    SCRIPT_DIR.parent / "dist",
+    SCRIPT_DIR.parent / "wpf-app" / "dist",
+    SCRIPT_DIR.parent / "tauri-app" / "dist",
+]
+
+
+def _resolve_ui_asset(fname: str) -> Path | None:
+    for d in DIST_SEARCH_DIRS:
+        cand = d / fname
+        if cand.is_file():
+            return cand
+    return None
+
+
 STUDIO_PAGE_ROUTES = {
     "/": "panel_fx_studio.html",
     "/index.html": "panel_fx_studio.html",
@@ -113,6 +226,8 @@ STUDIO_PAGE_ROUTES = {
     "/ventana_barra.html": "ventana_barra.html",
     "/config": "ventana_config.html",
     "/ventana_config.html": "ventana_config.html",
+    "/stream": "ventana_stream.html",
+    "/ventana_stream.html": "ventana_stream.html",
     "/studio_tools.html": "studio_tools.html",
     "/phone": "phone_live.html",
     "/phone.html": "phone_live.html",
@@ -880,9 +995,11 @@ def _wine_path_to_linux(win_path: str) -> Path | None:
     p = (win_path or "").strip().strip('"')
     if not p:
         return None
+    direct = Path(p)
+    if direct.is_file():
+        return direct
     if p.startswith("/"):
-        cand = Path(p)
-        return cand if cand.is_file() else None
+        return direct if direct.is_file() else None
     if len(p) >= 3 and p[1:3] in (":\\", ":/"):
         drive = p[0].lower()
         rest = p[2:].replace("\\", "/").lstrip("/")
@@ -1123,7 +1240,15 @@ def _save_demucs_config(cfg: dict) -> None:
 def _resolve_demucs_library_dir(music_dir: Path | None = None) -> Path:
     base = music_dir if music_dir is not None else _default_music_dir()
     if base.is_dir():
-        return base / "Stems_Demucs"
+        cand = base / "Stems_Demucs"
+        try:
+            cand.mkdir(parents=True, exist_ok=True)
+            probe = cand / f".write_test_{os.getpid()}"
+            probe.write_bytes(b"ok")
+            probe.unlink(missing_ok=True)
+            return cand
+        except Exception:
+            pass
     fallback = SCRIPT_DIR / "stems_cache"
     fallback.mkdir(parents=True, exist_ok=True)
     return fallback
@@ -1178,6 +1303,7 @@ def _free_vram_mib() -> int | None:
 
 
 def _find_demucs_bin() -> str | None:
+    local_app = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
     candidates = [
         Path.home() / "stems-env" / "bin" / "demucs",
         Path.home() / "stems-env" / "Scripts" / "demucs.exe",
@@ -1186,38 +1312,82 @@ def _find_demucs_bin() -> str | None:
         SCRIPT_DIR.parent / "stems-env" / "bin" / "demucs",
         SCRIPT_DIR.parent / "stems-env" / "Scripts" / "demucs.exe",
     ]
+    if local_app.is_dir():
+        for py_root in (local_app / "Python", local_app / "Programs" / "Python"):
+            if py_root.is_dir():
+                for d_exe in sorted(py_root.glob("*/Scripts/demucs.exe"), reverse=True):
+                    candidates.append(d_exe)
+    roaming = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming")))
+    if (roaming / "Python").is_dir():
+        for d_exe in sorted((roaming / "Python").glob("*/Scripts/demucs.exe"), reverse=True):
+            candidates.append(d_exe)
     for c in candidates:
         if c.is_file():
             return str(c)
     return shutil.which("demucs")
 
 
-def _find_demucs_python() -> str | None:
-    py_candidates = [
+def _probe_python_demucs(py_bin: str) -> tuple[bool, bool]:
+    """Devuelve (tiene_demucs, tiene_torch_cuda) para un ejecutable Python."""
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+    try:
+        r = subprocess.run(
+            [py_bin, "-c", "import demucs, torch; print('1' if torch.cuda.is_available() else '0')"],
+            capture_output=True,
+            text=True,
+            timeout=6,
+            creationflags=creationflags,
+        )
+        if r.returncode == 0:
+            has_cuda = (r.stdout or "").strip().splitlines()[-1].strip() == "1"
+            return True, has_cuda
+    except Exception:
+        pass
+    return False, False
+
+
+def _find_demucs_python() -> tuple[str | None, bool]:
+    local_app = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+    py_candidates: list[Path] = [
         Path.home() / "stems-env" / "bin" / "python",
         Path.home() / "stems-env" / "Scripts" / "python.exe",
         SCRIPT_DIR / "stems-env" / "bin" / "python",
         SCRIPT_DIR / "stems-env" / "Scripts" / "python.exe",
+        SCRIPT_DIR.parent / "stems-env" / "bin" / "python",
+        SCRIPT_DIR.parent / "stems-env" / "Scripts" / "python.exe",
         Path(sys.executable),
     ]
+    if local_app.is_dir():
+        py_candidates.append(local_app / "Python" / "bin" / "python.exe")
+        for py_root in (local_app / "Python", local_app / "Programs" / "Python"):
+            if py_root.is_dir():
+                for p_exe in sorted(py_root.glob("python*/python.exe"), reverse=True):
+                    py_candidates.append(p_exe)
+                for p_exe in sorted(py_root.glob("Python*/python.exe"), reverse=True):
+                    py_candidates.append(p_exe)
+    for sys_py in sorted(Path("C:/").glob("Python*/python.exe"), reverse=True) if sys.platform == "win32" else []:
+        py_candidates.append(sys_py)
+
     seen: set[str] = set()
+    cpu_fallback: str | None = None
     for p in py_candidates:
-        sp = str(p)
-        if sp in seen or not p.is_file():
-            continue
-        seen.add(sp)
         try:
-            r = subprocess.run(
-                [sp, "-c", "import demucs"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=4,
-            )
-            if r.returncode == 0:
-                return sp
+            sp = str(p.resolve()) if p.exists() else str(p)
         except Exception:
-            pass
-    return None
+            sp = str(p)
+        key = sp.lower() if sys.platform == "win32" else sp
+        if key in seen or not Path(sp).is_file():
+            continue
+        seen.add(key)
+        ok, has_cuda = _probe_python_demucs(sp)
+        if ok:
+            if has_cuda:
+                return sp, True
+            if cpu_fallback is None:
+                cpu_fallback = sp
+    if cpu_fallback:
+        return cpu_fallback, False
+    return None, False
 
 
 def _find_run_stems_script() -> Path | None:
@@ -1236,11 +1406,19 @@ class AIStemManager:
         self._gpu_sem = threading.Semaphore(1)
         self._jobs: dict[str, dict] = {}
         self._index: dict[str, Path] = {}
+        self.demucs_python, self.has_torch_cuda = _find_demucs_python()
         self.demucs_bin = _find_demucs_bin()
-        self.demucs_python = _find_demucs_python()
+        if self.demucs_python:
+            cand_bin = Path(self.demucs_python).parent / ("demucs.exe" if sys.platform == "win32" else "demucs")
+            cand_scripts_bin = Path(self.demucs_python).parent / "Scripts" / ("demucs.exe" if sys.platform == "win32" else "demucs")
+            if cand_bin.is_file():
+                self.demucs_bin = str(cand_bin)
+            elif cand_scripts_bin.is_file():
+                self.demucs_bin = str(cand_scripts_bin)
         self.run_stems_script = _find_run_stems_script()
         self.ffmpeg_bin = shutil.which("ffmpeg")
-        self.has_cuda = bool(shutil.which("nvidia-smi"))
+        self.has_nvidia_gpu = bool(shutil.which("nvidia-smi"))
+        self.has_cuda = bool(self.has_torch_cuda)
         self.config = _load_demucs_config()
         self.music_dir = Path(self.config["musicDir"]).expanduser()
         self.library_dir = _resolve_demucs_library_dir(self.music_dir)
@@ -2008,23 +2186,23 @@ class AIStemManager:
                         "message": f"Ejecutando Demucs ({chosen_model} · {device.upper()})...",
                     }
 
-                # Priorizar run_stems.py si existe y tenemos python con demucs (inmune a bugs de torchaudio)
+                # Priorizar run_stems.py si existe y tenemos python con demucs (inmune a bugs de torchaudio y con soporte offline)
                 used_run_stems = False
-                if self.run_stems_script and self.demucs_python and mode == "5stems":
+                if self.run_stems_script and self.demucs_python and mode in ("5stems", "4stems"):
                     run_out = out_root / "run_stems_out"
                     run_out.mkdir(parents=True, exist_ok=True)
                     res = subprocess.run(
-                        [self.demucs_python, str(self.run_stems_script), str(in_file), chosen_model, str(run_out), "5stems"],
+                        [self.demucs_python, str(self.run_stems_script), str(in_file), chosen_model, str(run_out), mode],
                         capture_output=True,
                         text=True,
                         env=env,
-                        timeout=600,
+                        timeout=900,
                     )
                     if res.returncode == 0 and (run_out / "01_voz.wav").is_file():
                         used_run_stems = True
                         with self._lock:
                             self._jobs[track_id]["progress"] = 80
-                            self._jobs[track_id]["message"] = "Codificando 5 Stems a MP3 320k..."
+                            self._jobs[track_id]["message"] = "Codificando Stems a MP3 320k..."
                         mapping_5 = {
                             "01_voz.wav": "vocal.mp3",
                             "02_inst.wav": "instru.mp3",
@@ -2033,9 +2211,11 @@ class AIStemManager:
                             "05_hat.wav": "hat.mp3",
                         }
                         for src_w, dst_m in mapping_5.items():
-                            self._encode_mp3(run_out / src_w, dest_dir / dst_m)
-                        # Generar beat.mp3 combinando kick + hat para compatibilidad 4-stems
-                        if self.ffmpeg_bin:
+                            if (run_out / src_w).is_file():
+                                self._encode_mp3(run_out / src_w, dest_dir / dst_m)
+                        if (run_out / "06_beat.wav").is_file():
+                            self._encode_mp3(run_out / "06_beat.wav", dest_dir / "beat.mp3")
+                        elif self.ffmpeg_bin and (run_out / "04_kick.wav").is_file() and (run_out / "05_hat.wav").is_file():
                             subprocess.run(
                                 [
                                     self.ffmpeg_bin, "-y", "-loglevel", "error",
@@ -2049,7 +2229,7 @@ class AIStemManager:
                                 check=True,
                                 timeout=120,
                             )
-                        else:
+                        elif (dest_dir / "kick.mp3").is_file():
                             shutil.copy2(dest_dir / "kick.mp3", dest_dir / "beat.mp3")
 
                 if not used_run_stems:
@@ -2291,12 +2471,8 @@ class PanelHandler(BaseHTTPRequestHandler):
 
         if parsed.path in STUDIO_PAGE_ROUTES:
             fname = STUDIO_PAGE_ROUTES[parsed.path]
-            page_file = SCRIPT_DIR / fname
-            if not page_file.is_file():
-                alt = SCRIPT_DIR.parent / "wpf-app" / "dist" / fname
-                if alt.is_file():
-                    page_file = alt
-            if not page_file.is_file():
+            page_file = _resolve_ui_asset(fname)
+            if not page_file:
                 self._send_json(404, {"ok": False, "error": f"No se encontró {fname}"})
                 return
             self._send_bytes(200, page_file.read_bytes(), "text/html; charset=utf-8", "no-store")
@@ -2329,8 +2505,8 @@ class PanelHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/favicon.ico":
-            ico = SCRIPT_DIR / "panel-fx-vdj.svg"
-            if ico.is_file():
+            ico = _resolve_ui_asset("panel-fx-vdj.svg")
+            if ico and ico.is_file():
                 self._send_bytes(200, ico.read_bytes(), "image/svg+xml", "public, max-age=86400")
             else:
                 self.send_response(204)
@@ -2338,9 +2514,9 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self.end_headers()
             return
 
-        if parsed.path in ("/panel_fx.css", "/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg", "/fx_sync.js", "/instrument_sampler.js"):
-            asset_file = SCRIPT_DIR / parsed.path.lstrip("/")
-            if asset_file.is_file():
+        if parsed.path in ("/panel_fx.css", "/tailwindcss.min.js", "/padmaster_sampler.js", "/padmaster_sampler.css", "/panel-fx-vdj.svg", "/fx_sync.js", "/instrument_sampler.js", "/vdj_waveforms.js"):
+            asset_file = _resolve_ui_asset(parsed.path.lstrip("/"))
+            if asset_file and asset_file.is_file():
                 mime_map = {
                     ".js": "application/javascript; charset=utf-8",
                     ".css": "text/css; charset=utf-8",
@@ -2455,6 +2631,24 @@ class PanelHandler(BaseHTTPRequestHandler):
                     "adbDevices": adb_devs,
                 },
             )
+            return
+
+        if parsed.path == "/api/vdj-waveform":
+            qs = urllib.parse.parse_qs(parsed.query)
+            raw_path = (qs.get("path") or [""])[0].strip()
+            try:
+                bins = int((qs.get("bins") or ["1800"])[0])
+            except Exception:
+                bins = 1800
+            resolved = _wine_path_to_linux(raw_path)
+            if not resolved or not resolved.is_file():
+                self._send_json(404, {"ok": False, "error": f"Archivo no encontrado: {raw_path}"})
+                return
+            try:
+                wf = compute_audio_waveform_peaks(resolved, bins=bins)
+                self._send_json(200 if wf.get("ok") else 500, wf)
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)[:200]})
             return
 
         if parsed.path == "/api/samples":

@@ -1,5 +1,7 @@
 {
-  "musicDir": "/home/aroonvaldes/Música",
-  "autoScanOnStart": true,
-  "recursive": true
+  "musicDir": "C:\\Users\\AroonDesy61\\Music",
+  "autoScanOnStart": false,
+  "recursive": true,
+  "model": "htdemucs_ft",
+  "mode": "5stems"
 }

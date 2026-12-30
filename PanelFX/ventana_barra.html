@@ -6,6 +6,7 @@
   <title>FX Studio · Barra Superior / Master Control</title>
   <script src="./tailwindcss.min.js"></script>
   <script src="./fx_sync.js"></script>
+  <script src="./vdj_waveforms.js"></script>
   <style id="fxstudio-standalone-theme">
     :root {
       --background: #0b0f17;
@@ -47,6 +48,25 @@
       ⚡ APAGAR TODOS LOS FX (6 DECKS)
     </button>
   </header>
+
+  <!-- Visor Doble de Ondas Beat-Match estilo VirtualDJ sincronizado con los 6 Decks -->
+  <section class="bg-[#05070b] border border-[var(--border)] rounded-xl overflow-hidden">
+    <div class="px-3 py-1.5 bg-[var(--card)] border-b border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div class="flex items-center gap-2">
+        <span class="px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-mono font-black text-[10px]">VDJ WAVE</span>
+        <span class="font-bold">Ondas Beat-Match en Vivo (Sincronizado)</span>
+      </div>
+      <div class="flex items-center gap-2 font-mono text-[10px]">
+        <select id="barWaveTopSel" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-sky-300 font-bold">
+          <option value="A">DECK A</option><option value="B">DECK B</option><option value="C">DECK C</option><option value="D">DECK D</option><option value="5">DECK 5</option><option value="6">DECK 6</option>
+        </select>
+        <select id="barWaveBotSel" class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-rose-300 font-bold">
+          <option value="A">DECK A</option><option value="B" selected>DECK B</option><option value="C">DECK C</option><option value="D">DECK D</option><option value="5">DECK 5</option><option value="6">DECK 6</option>
+        </select>
+      </div>
+    </div>
+    <canvas id="barDualWaveCanvas" class="w-full h-28 block"></canvas>
+  </section>
 
   <!-- Modo FX + Decks visibles + OBS / Post-Fader -->
   <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3">
@@ -113,6 +133,29 @@
   <script>
     (() => {
       let recPollTimer = null;
+      const synthWaveByDeck = new Map();
+      let latestWaveState = { zoom: 1, top: null, bottom: null, updatedAt: 0 };
+
+      function getOrBuildWave(track) {
+        if (!track || !window.VDJWaveforms) return null;
+        const key = `${track.letter}|${track.title}|${Math.round(track.bpm || 128)}`;
+        if (!synthWaveByDeck.has(key)) {
+          synthWaveByDeck.set(key, VDJWaveforms.createSyntheticBeatWave(track.bpm || 128, track.duration || 180, key));
+        }
+        return synthWaveByDeck.get(key);
+      }
+
+      function renderBarDualWave() {
+        const cv = document.getElementById('barDualWaveCanvas');
+        if (cv && window.VDJWaveforms) {
+          const s = FXSync.getSettings();
+          const dt = latestWaveState.updatedAt ? Math.min(0.25, (performance.now() - latestWaveState.updatedAt) / 1000) : 0;
+          const top = latestWaveState.top ? Object.assign({}, latestWaveState.top, { curTime: (latestWaveState.top.curTime || 0) + dt, wave: getOrBuildWave(latestWaveState.top) }) : { letter: s.waveTopDeck || 'A', title: 'Listo', bpm: 128, curTime: 0, wave: null };
+          const bot = latestWaveState.bottom ? Object.assign({}, latestWaveState.bottom, { curTime: (latestWaveState.bottom.curTime || 0) + dt, wave: getOrBuildWave(latestWaveState.bottom) }) : { letter: s.waveBottomDeck || 'B', title: 'Listo', bpm: 128, curTime: 0, wave: null };
+          VDJWaveforms.renderDualBeatVisualizer(cv, top, bot, { zoom: latestWaveState.zoom || s.waveZoom || 1 });
+        }
+        requestAnimationFrame(renderBarDualWave);
+      }
 
       function renderState() {
         const s = FXSync.getSettings();
@@ -133,7 +176,15 @@
         const pfBtn = document.getElementById('postFaderBtn');
         pfBtn.textContent = `Post-Fader: ${s.postFader ? 'ON' : 'OFF'}`;
         pfBtn.style.borderColor = s.postFader ? 'var(--primary)' : 'var(--border)';
+
+        const topSel = document.getElementById('barWaveTopSel');
+        const botSel = document.getElementById('barWaveBotSel');
+        if (topSel && s.waveTopDeck) topSel.value = s.waveTopDeck;
+        if (botSel && s.waveBottomDeck) botSel.value = s.waveBottomDeck;
       }
+
+      document.getElementById('barWaveTopSel')?.addEventListener('change', (e) => FXSync.saveSettings({ waveTopDeck: e.target.value }));
+      document.getElementById('barWaveBotSel')?.addEventListener('change', (e) => FXSync.saveSettings({ waveBottomDeck: e.target.value }));
 
       document.getElementById('killAllFxBtn').addEventListener('click', () => {
         FXSync.emit('fx:kill-all', {});
@@ -249,8 +300,15 @@
         }
       });
 
-      FXSync.on(() => renderState());
+      FXSync.on((msg) => {
+        if (msg && msg.type === 'waveforms:tick' && msg.payload) {
+          latestWaveState = Object.assign({}, msg.payload, { updatedAt: performance.now() });
+          return;
+        }
+        renderState();
+      });
       renderState();
+      renderBarDualWave();
       pollRecStatus();
       recPollTimer = setInterval(pollRecStatus, 700);
     })();

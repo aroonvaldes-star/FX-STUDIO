@@ -25,7 +25,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-APP_VERSION = "2.5.0"
+APP_VERSION = "3.2.2"
 
 CORE_FILES = [
     "panel_efectos_dj.html",
@@ -37,6 +37,10 @@ CORE_FILES = [
     "actualizar_fx_studio.sh",
     "actualizar_fx_studio.bat",
     "FxStudioUpgrade.cs",
+    "FXStudioLauncher.cs",
+    "FXStudio.exe",
+    "FxStudioUpgrade.exe",
+    "fx-studio.ico",
     "studio_tools.html",
     "phone_live.html",
     "padmaster_sampler.js",
@@ -48,6 +52,20 @@ CORE_FILES = [
     "lanzar_windows.bat",
     "instalar_linux.sh",
     "instalar_windows.bat",
+    "panel_fx_studio.html",
+    "fx_sync.js",
+    "vdj_waveforms.js",
+    "instrument_sampler.js",
+    "ventana_piano.html",
+    "ventana_midi.html",
+    "ventana_microfono.html",
+    "ventana_demucs.html",
+    "ventana_conectar.html",
+    "ventana_barra.html",
+    "ventana_config.html",
+    "ventana_stream.html",
+    "demucs_library_config.json",
+    "instalar_demucs_cuda.bat",
     "version.json",
     "README.md",
 ]
@@ -81,7 +99,7 @@ def build_manifest(source_dir: Path) -> Path:
             continue
         files_map[rel] = sha256_file(source_dir / rel)
     manifest = {
-        "app": "FX STUDIO",
+        "app": "FX STUDIO 6 DECKS",
         "version": APP_VERSION,
         "updatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "files": files_map,
@@ -104,7 +122,7 @@ def resolve_default_target_dir() -> Path:
 
 def sync_vdj_plugins(panel_dir: Path) -> None:
     vdj_dir = panel_dir.parent
-    if not vdj_dir.is_dir():
+    if not vdj_dir.is_dir() or vdj_dir.name.lower() != "virtualdj":
         return
     dll64 = panel_dir / "PanelFXBridge64.dll"
     dll32 = panel_dir / "PanelFXBridge32.dll"
