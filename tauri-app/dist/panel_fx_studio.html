@@ -10,8 +10,8 @@
   <script src="./vdj_waveforms.js"></script>
   <style>
     .knob-dial {
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
       border-radius: 9999px;
       border: 2px solid var(--border);
       background: var(--background);
@@ -27,12 +27,21 @@
       position: absolute;
       left: 50%;
       top: 4px;
-      width: 2px;
-      height: 12px;
+      width: 2.5px;
+      height: 15px;
       background: var(--primary);
       border-radius: 2px;
-      transform-origin: 50% 13px;
-      margin-left: -1px;
+      transform-origin: 50% 16px;
+      margin-left: -1.25px;
+    }
+    .knob-touch-slider {
+      width: 100%;
+      min-width: 54px;
+      max-width: 84px;
+      height: 18px;
+      margin-top: 2px;
+      touch-action: none;
+      cursor: pointer;
     }
     .deck-card {
       border-width: 1px;
@@ -408,6 +417,25 @@
         return audioCtx;
       }
 
+      function makeDeckDriveCurve(amount, crush) {
+        const n = 2048;
+        const curve = new Float32Array(n);
+        if (crush) {
+          const steps = Math.max(3, Math.round(32 - (amount / 100) * 28));
+          for (let i = 0; i < n; i++) {
+            const x = (i * 2) / n - 1;
+            curve[i] = Math.round(x * steps) / steps;
+          }
+        } else {
+          const k = Math.max(1, (amount / 100) * 140);
+          for (let i = 0; i < n; i++) {
+            const x = (i * 2) / n - 1;
+            curve[i] = ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+          }
+        }
+        return curve;
+      }
+
       function getOrCreateDeckEngine(deckId) {
         if (deckAudio.has(deckId)) return deckAudio.get(deckId);
         const ctx = ensureAudioCtx();
@@ -416,11 +444,25 @@
         const eqMid = ctx.createBiquadFilter(); eqMid.type = 'peaking'; eqMid.frequency.value = 1100; eqMid.Q.value = 1.0;
         const eqHigh = ctx.createBiquadFilter(); eqHigh.type = 'highshelf'; eqHigh.frequency.value = 3800;
 
+        const fxDrive = ctx.createWaveShaper();
+        fxDrive.curve = null;
+        fxDrive.oversample = '2x';
+
         const fxFilter = ctx.createBiquadFilter(); fxFilter.type = 'lowpass'; fxFilter.frequency.value = 20000; fxFilter.Q.value = 1;
         const fxDelay = ctx.createDelay(2.0); fxDelay.delayTime.value = 0.32;
         const fxDelayFb = ctx.createGain(); fxDelayFb.gain.value = 0.35;
         const fxDelayWet = ctx.createGain(); fxDelayWet.gain.value = 0;
         fxDelay.connect(fxDelayFb); fxDelayFb.connect(fxDelay); fxDelay.connect(fxDelayWet);
+
+        // Modulated short delay for Flanger / Phaser / Chorus / Enigma Jet / Mobius
+        const fxModDelay = ctx.createDelay(0.1); fxModDelay.delayTime.value = 0.008;
+        const fxModFb = ctx.createGain(); fxModFb.gain.value = 0.35;
+        const fxModWet = ctx.createGain(); fxModWet.gain.value = 0;
+        const fxModLfo = ctx.createOscillator(); fxModLfo.type = 'sine'; fxModLfo.frequency.value = 0.6;
+        const fxModDepth = ctx.createGain(); fxModDepth.gain.value = 0;
+        fxModLfo.connect(fxModDepth); fxModDepth.connect(fxModDelay.delayTime);
+        fxModLfo.start();
+        fxModDelay.connect(fxModFb); fxModFb.connect(fxModDelay); fxModDelay.connect(fxModWet);
 
         const fxReverb = ctx.createConvolver(); fxReverb.buffer = reverbImpulse;
         const fxReverbWet = ctx.createGain(); fxReverbWet.gain.value = 0;
@@ -430,20 +472,24 @@
         const chopGain = ctx.createGain(); chopGain.gain.value = 1;
         const deckOut = ctx.createGain(); deckOut.gain.value = 1;
 
-        inputGain.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh); eqHigh.connect(fxFilter);
+        inputGain.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh); eqHigh.connect(fxDrive); fxDrive.connect(fxFilter);
         fxFilter.connect(fxDry);
         fxFilter.connect(fxDelay);
+        fxFilter.connect(fxModDelay);
         fxFilter.connect(fxReverb);
 
         fxDry.connect(chopGain);
         fxDelayWet.connect(chopGain);
+        fxModWet.connect(chopGain);
         fxReverbWet.connect(chopGain);
         chopGain.connect(deckOut);
         deckOut.connect(masterGain);
 
         const eng = {
-          inputGain, eqLow, eqMid, eqHigh, fxFilter,
-          fxDelay, fxDelayFb, fxDelayWet, fxReverb, fxReverbWet,
+          inputGain, eqLow, eqMid, eqHigh, fxDrive, fxFilter,
+          fxDelay, fxDelayFb, fxDelayWet,
+          fxModDelay, fxModFb, fxModWet, fxModLfo, fxModDepth,
+          fxReverb, fxReverbWet,
           fxDry, chopGain, deckOut,
           singleBuffer: null,
           stemBuffers: null, // { vocal, instru, bass, kick, hat }
@@ -455,6 +501,8 @@
           duration: 0,
           playbackRate: 1,
           lfoTimer: null,
+          lfoPhase: 0,
+          driveKey: '',
           fileObj: null
         };
         deckAudio.set(deckId, eng);
@@ -492,57 +540,116 @@
           eng.eqHigh.gain.setTargetAtTime(hiBoost, audioCtx.currentTime, 0.02);
         }
 
-        // Active FX DSP parameters
+        // Active FX DSP parameters (covers all 37 FX Studio effects)
+        const now = audioCtx.currentTime;
         const fxScale = (deck.fxVolume ?? 75) / 100;
         const activeSlots = deck.fxMatrix.flat().filter((s) => s.active);
         const findFx = (re) => activeSlots.find((s) => re.test(s.name));
 
+        // 1. Distortion / Bitcrusher / Noise
+        const distFx = findFx(/distortion|bitcrusher|noise/i);
+        if (distFx) {
+          const isCrush = /bitcrusher|noise/i.test(distFx.name);
+          const amt = Math.round(((distFx.knobs[0] ?? 60) * 0.6 + (distFx.knobs[1] ?? 50) * 0.4) * fxScale);
+          const key = `${isCrush ? 'c' : 'd'}_${amt}`;
+          if (eng.driveKey !== key) {
+            eng.fxDrive.curve = makeDeckDriveCurve(amt, isCrush);
+            eng.driveKey = key;
+          }
+        } else if (eng.driveKey) {
+          eng.fxDrive.curve = null;
+          eng.driveKey = '';
+        }
+
+        // 2. Echo / Delay / Spiral / Tape Echo / Dub Echo / Mobius Echo
         const echo = findFx(/echo|delay|spiral/i);
         if (echo) {
-          eng.fxDelayWet.gain.setTargetAtTime(((echo.knobs[0] ?? 65) / 100) * 0.75 * fxScale, audioCtx.currentTime, 0.02);
-          eng.fxDelay.delayTime.setTargetAtTime(0.08 + ((echo.knobs[1] ?? 45) / 100) * 0.72, audioCtx.currentTime, 0.02);
-          eng.fxDelayFb.gain.setTargetAtTime(Math.min(0.84, ((echo.knobs[2] ?? 45) / 100) * 0.85), audioCtx.currentTime, 0.02);
+          eng.fxDelayWet.gain.setTargetAtTime(((echo.knobs[0] ?? 65) / 100) * 0.78 * fxScale, now, 0.02);
+          eng.fxDelay.delayTime.setTargetAtTime(0.07 + ((echo.knobs[1] ?? 45) / 100) * 0.75, now, 0.02);
+          eng.fxDelayFb.gain.setTargetAtTime(Math.min(0.84, ((echo.knobs[2] ?? 45) / 100) * 0.85), now, 0.02);
         } else {
-          eng.fxDelayWet.gain.setTargetAtTime(0, audioCtx.currentTime, 0.02);
+          eng.fxDelayWet.gain.setTargetAtTime(0, now, 0.02);
         }
 
-        const rev = findFx(/reverb|space/i);
-        eng.fxReverbWet.gain.setTargetAtTime(rev ? ((rev.knobs[0] ?? 60) / 100) * 0.85 * fxScale : 0, audioCtx.currentTime, 0.02);
+        // 3. Flanger / Phaser / Chorus / Enigma Jet / Mobius
+        const modFx = findFx(/flanger|phaser|chorus|jet|mobius/i);
+        if (modFx) {
+          const str = ((modFx.knobs[0] ?? 60) / 100) * fxScale;
+          const spd = (modFx.knobs[1] ?? 50) / 100;
+          const fb = (modFx.knobs[2] ?? 45) / 100;
+          const isChorus = /chorus/i.test(modFx.name);
+          eng.fxModDelay.delayTime.setTargetAtTime(isChorus ? 0.018 : 0.0055, now, 0.02);
+          eng.fxModLfo.frequency.setTargetAtTime(0.15 + spd * 5.5, now, 0.02);
+          eng.fxModDepth.gain.setTargetAtTime((isChorus ? 0.006 : 0.0038) * str, now, 0.02);
+          eng.fxModFb.gain.setTargetAtTime(isChorus ? 0.15 : Math.min(0.82, fb * 0.82), now, 0.02);
+          eng.fxModWet.gain.setTargetAtTime(0.72 * str, now, 0.02);
+        } else {
+          eng.fxModWet.gain.setTargetAtTime(0, now, 0.02);
+          eng.fxModDepth.gain.setTargetAtTime(0, now, 0.02);
+        }
 
-        const filt = findFx(/filter|wah|sweep|flanger|phaser|jet|mobius/i);
+        // 4. Reverb / Space Reverb
+        const rev = findFx(/reverb|space/i);
+        eng.fxReverbWet.gain.setTargetAtTime(rev ? ((rev.knobs[0] ?? 60) / 100) * 0.88 * fxScale : 0, now, 0.02);
+
+        // 5. Filters (LFO Filter / Wahwah / Filter Roll / High Pass / Low Pass / Sweep)
+        const filt = findFx(/filter|wah|sweep|high pass|low pass/i);
         if (filt) {
           const strength = (filt.knobs[0] ?? 60) / 100;
-          const freq = /high/i.test(filt.name) ? (200 + strength * 4000) : (250 + (1 - strength * 0.85) * 14000);
-          eng.fxFilter.type = /high/i.test(filt.name) ? 'highpass' : /wah|phaser|flanger/i.test(filt.name) ? 'bandpass' : 'lowpass';
-          eng.fxFilter.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.02);
-          eng.fxFilter.Q.setTargetAtTime(1 + ((filt.knobs[2] ?? 40) / 100) * 10, audioCtx.currentTime, 0.02);
+          const isHp = /high/i.test(filt.name);
+          const isBp = /wah|sweep/i.test(filt.name);
+          const freq = isHp ? (160 + strength * 4200) : isBp ? (320 + strength * 3200) : (240 + (1 - strength * 0.86) * 14500);
+          eng.fxFilter.type = isHp ? 'highpass' : isBp ? 'bandpass' : 'lowpass';
+          eng.fxFilter.frequency.setTargetAtTime(freq, now, 0.02);
+          eng.fxFilter.Q.setTargetAtTime(1 + ((filt.knobs[2] ?? filt.knobs[1] ?? 40) / 100) * 11, now, 0.02);
         } else {
           eng.fxFilter.type = 'lowpass';
-          eng.fxFilter.frequency.setTargetAtTime(20000, audioCtx.currentTime, 0.02);
-          eng.fxFilter.Q.setTargetAtTime(0.7, audioCtx.currentTime, 0.02);
+          eng.fxFilter.frequency.setTargetAtTime(20000, now, 0.02);
+          eng.fxFilter.Q.setTargetAtTime(0.7, now, 0.02);
         }
 
-        // Chopper / Cut / Trans / Loop Roll LFO modulation
-        const chop = findFx(/choppa|cut|trans|gate|slicer|tremolo/i);
+        // 6. Chopper / Cut / Trans / Loop Roll / Beat Grid / Auto Gate / Slicer / Stutter / Tremolo / Ring Mod / LFO Filter sweep
+        const chop = findFx(/choppa|cut|trans|gate|slicer|tremolo|stutter|roll|beat grid|ring mod/i);
+        const lfoSweep = findFx(/lfo filter|wahwah|sweep/i);
         if (eng.lfoTimer) { clearInterval(eng.lfoTimer); eng.lfoTimer = null; }
-        if (chop && deck.playing) {
-          const rateMs = Math.max(45, Math.round(320 - ((chop.knobs[1] ?? 50) / 100) * 240));
+        if ((chop || lfoSweep) && deck.playing) {
+          const rateMs = chop
+            ? Math.max(22, Math.round((/ring mod/i.test(chop.name) ? 35 : 300) - ((chop.knobs[1] ?? 50) / 100) * (/ring mod/i.test(chop.name) ? 20 : 240)))
+            : 45;
           let gateOn = true;
           eng.lfoTimer = setInterval(() => {
-            gateOn = !gateOn;
-            const depth = ((chop.knobs[0] ?? 65) / 100) * fxScale;
-            eng.chopGain.gain.setTargetAtTime(gateOn ? 1 : Math.max(0.05, 1 - depth), audioCtx.currentTime, 0.008);
+            if (!audioCtx) return;
+            const t = audioCtx.currentTime;
+            if (chop) {
+              gateOn = !gateOn;
+              const depth = ((chop.knobs[0] ?? 65) / 100) * fxScale;
+              eng.chopGain.gain.setTargetAtTime(gateOn ? 1 : Math.max(0.04, 1 - depth), t, 0.008);
+            }
+            if (lfoSweep) {
+              eng.lfoPhase = (eng.lfoPhase || 0) + 0.14 + ((lfoSweep.knobs[1] ?? 50) / 100) * 0.45;
+              const str = ((lfoSweep.knobs[0] ?? 60) / 100) * fxScale;
+              const baseF = 400 + Math.sin(eng.lfoPhase) * (1800 * str) + (1800 * str);
+              eng.fxFilter.frequency.setTargetAtTime(Math.max(180, Math.min(9000, baseF)), t, 0.02);
+            }
           }, rateMs);
         } else {
-          eng.chopGain.gain.setTargetAtTime(1, audioCtx.currentTime, 0.015);
+          eng.chopGain.gain.setTargetAtTime(1, now, 0.015);
         }
 
-        // Pitch / Backspin rate adjustment
-        const pitchFx = findFx(/pitch|backspin|brake/i);
+        // 7. Pitch / Backspin / Brake / Spinback / Vinyl Brake rate adjustment
+        const pitchFx = findFx(/pitch|backspin|brake|spinback/i);
         let rate = (deck.bpm / (deck.baseBpm || deck.bpm || 124));
         if (pitchFx) {
-          const p = ((pitchFx.knobs[1] ?? 50) - 50) / 100;
-          rate = Math.max(0.5, Math.min(1.6, rate * (1 + p * 0.45)));
+          if (/brake|vinyl/i.test(pitchFx.name)) {
+            const slow = ((pitchFx.knobs[0] ?? 60) / 100) * 0.55;
+            rate = Math.max(0.25, rate * (1 - slow));
+          } else if (/backspin|spinback/i.test(pitchFx.name)) {
+            const boost = ((pitchFx.knobs[0] ?? 60) / 100) * 0.45;
+            rate = Math.min(1.85, rate * (1 + boost));
+          } else {
+            const p = ((pitchFx.knobs[1] ?? 50) - 50) / 100;
+            rate = Math.max(0.5, Math.min(1.6, rate * (1 + p * 0.45)));
+          }
         }
         if (deck.playing && audioCtx && eng.activeSources.length && Math.abs((eng.playbackRate || 1) - rate) > 0.0005) {
           eng.offset = Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * (eng.playbackRate || 1));
@@ -748,7 +855,7 @@
 
       function createKnob(val, label, onChange, accentHex) {
         const wrap = document.createElement('div');
-        wrap.className = 'flex flex-col items-center gap-0.5';
+        wrap.className = 'flex flex-col items-center gap-0.5 w-full';
         const dial = document.createElement('div');
         dial.className = 'knob-dial';
         const needle = document.createElement('div');
@@ -756,6 +863,12 @@
         needle.style.background = accentHex || activeAccent;
         const pct = document.createElement('span');
         pct.className = 'text-[11px] font-mono tabular-nums text-[var(--muted-foreground)]';
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '100';
+        slider.className = 'knob-touch-slider';
+        slider.style.accentColor = accentHex || activeAccent;
 
         let current = Math.round(val);
         const update = (v, emitChange = false) => {
@@ -763,23 +876,34 @@
           const deg = -135 + (current / 100) * 270;
           needle.style.transform = `rotate(${deg}deg)`;
           pct.textContent = `${current}%`;
+          slider.value = String(current);
           if (emitChange && onChange) onChange(current);
         };
         update(current, false);
 
         dial.addEventListener('pointerdown', (e) => {
           e.preventDefault();
+          try { dial.setPointerCapture(e.pointerId); } catch (_) {}
+          const startX = e.clientX;
           const startY = e.clientY;
           const startVal = current;
-          const move = (ev) => update(startVal + (startY - ev.clientY) * 0.65, true);
-          const up = () => {
-            window.removeEventListener('pointermove', move);
-            window.removeEventListener('pointerup', up);
+          const move = (ev) => {
+            const delta = (startY - ev.clientY) + (ev.clientX - startX) * 0.7;
+            update(startVal + delta * 0.65, true);
+          };
+          const up = (ev) => {
+            try { dial.releasePointerCapture(ev.pointerId); } catch (_) {}
+            dial.removeEventListener('pointermove', move);
+            dial.removeEventListener('pointerup', up);
+            dial.removeEventListener('pointercancel', up);
             persistDecks();
           };
-          window.addEventListener('pointermove', move);
-          window.addEventListener('pointerup', up);
+          dial.addEventListener('pointermove', move);
+          dial.addEventListener('pointerup', up);
+          dial.addEventListener('pointercancel', up);
         });
+        slider.addEventListener('input', () => update(Number(slider.value), true));
+        slider.addEventListener('change', () => persistDecks());
         dial.addEventListener('wheel', (e) => {
           e.preventDefault();
           update(current + (e.deltaY < 0 ? 4 : -4), true);
@@ -792,11 +916,12 @@
 
         dial.appendChild(needle);
         const lbl = document.createElement('span');
-        lbl.className = 'text-[11px] font-semibold text-[var(--foreground)]';
+        lbl.className = 'text-[11px] font-semibold text-[var(--foreground)] text-center leading-tight';
         lbl.textContent = label;
         wrap.appendChild(dial);
         wrap.appendChild(lbl);
         wrap.appendChild(pct);
+        wrap.appendChild(slider);
         return wrap;
       }
 

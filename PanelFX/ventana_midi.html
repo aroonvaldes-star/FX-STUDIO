@@ -9,29 +9,45 @@
   <script src="./instrument_sampler.js"></script>
   <style>
     .knob-dial {
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
       border-radius: 9999px;
       border: 2px solid var(--border);
       background: var(--background);
       position: relative;
       cursor: ns-resize;
       user-select: none;
+      touch-action: none;
     }
     .knob-dial:hover { border-color: var(--primary); }
     .knob-needle {
       position: absolute;
       left: 50%;
       top: 4px;
-      width: 2px;
-      height: 12px;
+      width: 2.5px;
+      height: 15px;
       background: var(--primary);
       border-radius: 2px;
-      transform-origin: 50% 13px;
-      margin-left: -1px;
+      transform-origin: 50% 16px;
+      margin-left: -1.25px;
+    }
+    .knob-touch-slider {
+      width: 100%;
+      min-width: 56px;
+      max-width: 88px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--primary);
+      touch-action: none;
+      cursor: pointer;
+    }
+    .touch-mode-btn[data-active="true"] {
+      background: var(--primary) !important;
+      color: var(--primary-foreground) !important;
+      border-color: var(--primary) !important;
     }
     .seq-cell {
-      height: 24px;
+      height: 28px;
       border-radius: 4px;
       border: 1px solid var(--border);
       background: var(--background);
@@ -104,13 +120,15 @@
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
           <div class="flex flex-wrap items-center gap-2">
             <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-black">5</span>
-            <button id="playStopBtn" type="button" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">
+            <button id="playStopBtn" type="button" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold">
               ▶ PLAY
             </button>
-            <label class="flex items-center gap-1">
+            <div class="flex items-center gap-1">
               <span class="font-bold text-[var(--muted-foreground)]">BPM:</span>
-              <input id="bpmInput" type="number" min="60" max="200" value="124" class="w-16 px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono text-center" />
-            </label>
+              <button id="bpmMinusBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-black">−</button>
+              <input id="bpmInput" type="number" min="60" max="200" value="124" class="w-14 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono text-center" />
+              <button id="bpmPlusBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-black">+</button>
+            </div>
             <label class="flex items-center gap-1">
               <span class="font-bold text-[var(--muted-foreground)]">Deck:</span>
               <select id="targetDeck" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-mono">
@@ -129,6 +147,34 @@
             </label>
           </div>
           <span id="seqTitleLbl" class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Piano Roll C1–C6 · 32 pasos</span>
+        </div>
+
+        <!-- Barra Táctil MIDI: elegir modo con 1 toque (Pintar / Nota Larga / Borrar / Scroll) + Zoom + Octavas -->
+        <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg border border-[var(--primary)]/50 bg-[var(--background)] text-[11px]">
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="font-bold uppercase text-[var(--muted-foreground)] mr-0.5">Touch:</span>
+            <button type="button" data-tmode="paint" data-active="true" class="touch-mode-btn px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] font-bold">✏️ Pintar</button>
+            <button type="button" data-tmode="long" data-active="false" class="touch-mode-btn px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] font-bold">➖ Nota Larga</button>
+            <button type="button" data-tmode="erase" data-active="false" class="touch-mode-btn px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] font-bold">🧹 Borrar</button>
+            <button type="button" data-tmode="scroll" data-active="false" class="touch-mode-btn px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] font-bold">🖐 Deslizar</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <label class="flex items-center gap-1">
+              <span class="font-bold text-[var(--muted-foreground)]">Rango:</span>
+              <select id="midiRangeSelect" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono">
+                <option value="all" selected>C1–C6 (Todas)</option>
+                <option value="c3-c5">C3–C5 (Touch 2 oct)</option>
+                <option value="c2-c4">C2–C4 (Graves)</option>
+                <option value="c4-c6">C4–C6 (Agudos)</option>
+              </select>
+            </label>
+            <div class="flex items-center gap-1">
+              <span class="font-bold text-[var(--muted-foreground)]">Celdas:</span>
+              <button id="cellZoomOut" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-black" title="Celdas más compactas">−</button>
+              <span id="cellZoomLbl" class="font-mono font-bold w-8 text-center">M</span>
+              <button id="cellZoomIn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-black" title="Celdas más grandes para touch">+</button>
+            </div>
+          </div>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -238,19 +284,28 @@
       </section>
     </div>
 
-    <!-- Lateral derecho: Efectos Sincronizados con perillas -->
+    <!-- Lateral derecho: Efectos Sincronizados completos (37 FX Studio) con perillas + sliders táctiles -->
     <aside class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
-        <span class="font-bold uppercase tracking-wider">Efectos Sincronizados</span>
+        <div>
+          <span class="font-bold uppercase tracking-wider">Efectos Sincronizados</span>
+          <span class="font-mono text-[10px] text-[var(--muted-foreground)] ml-1">(37 FX)</span>
+        </div>
         <div class="flex items-center gap-1">
+          <button id="toggleAddFxBtn" type="button" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">+ FX</button>
           <button id="toggleEditFxBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold">Editar</button>
           <button id="resetFxBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hidden">Reset</button>
         </div>
       </div>
 
+      <div id="quickFxWrap" class="space-y-1">
+        <div class="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">Agregar rápido (1 toque):</div>
+        <div id="quickFxChips" class="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1"></div>
+      </div>
+
       <div id="addFxBar" class="hidden space-y-1.5 p-2 rounded border border-[var(--border)] bg-[var(--background)]">
         <select id="fxCatalogSelect" class="w-full px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono">
-          <option value="">Elegir efecto del catálogo…</option>
+          <option value="">Elegir de los 37 FX…</option>
         </select>
         <div class="flex items-center gap-1.5">
           <input id="customFxInput" type="text" maxlength="24" placeholder="O nombre personalizado…" class="flex-1 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono" />
@@ -258,7 +313,7 @@
         </div>
       </div>
 
-      <div id="fxSideList" class="space-y-2"></div>
+      <div id="fxSideList" class="space-y-2 max-h-[540px] overflow-y-auto pr-1"></div>
     </aside>
   </div>
 
@@ -269,6 +324,13 @@
       let masterGain = null;
       let driveNode = null;
       let filterNode = null;
+      let modDelayNode = null;
+      let modDelayWet = null;
+      let modLfo = null;
+      let modLfoGain = null;
+      let tremGainNode = null;
+      let tremLfo = null;
+      let tremLfoDepth = null;
       let delayNode = null;
       let delayFeedback = null;
       let delayWet = null;
@@ -312,6 +374,31 @@
         filterNode = audioCtx.createBiquadFilter();
         filterNode.type = 'lowpass';
         filterNode.frequency.value = 12000;
+
+        modDelayNode = audioCtx.createDelay(0.1);
+        modDelayNode.delayTime.value = 0.012;
+        modDelayWet = audioCtx.createGain();
+        modDelayWet.gain.value = 0;
+        modLfo = audioCtx.createOscillator();
+        modLfo.type = 'sine';
+        modLfo.frequency.value = 1.2;
+        modLfoGain = audioCtx.createGain();
+        modLfoGain.gain.value = 0;
+        modLfo.connect(modLfoGain);
+        modLfoGain.connect(modDelayNode.delayTime);
+        modLfo.start();
+
+        tremGainNode = audioCtx.createGain();
+        tremGainNode.gain.value = 1.0;
+        tremLfo = audioCtx.createOscillator();
+        tremLfo.type = 'sine';
+        tremLfo.frequency.value = 5.0;
+        tremLfoDepth = audioCtx.createGain();
+        tremLfoDepth.gain.value = 0;
+        tremLfo.connect(tremLfoDepth);
+        tremLfoDepth.connect(tremGainNode.gain);
+        tremLfo.start();
+
         delayNode = audioCtx.createDelay(1.5);
         delayNode.delayTime.value = 0.24;
         delayFeedback = audioCtx.createGain();
@@ -340,19 +427,24 @@
         glueComp.release.value = 0.16;
 
         driveNode.connect(filterNode);
-        filterNode.connect(eqSubCut);
+        filterNode.connect(tremGainNode);
+        tremGainNode.connect(eqSubCut);
         eqSubCut.connect(eqWarm);
         eqWarm.connect(eqTame);
         eqTame.connect(eqAir);
         eqAir.connect(glueComp);
         glueComp.connect(masterGain);
 
-        filterNode.connect(delayNode);
+        filterNode.connect(modDelayNode);
+        modDelayNode.connect(modDelayWet);
+        modDelayWet.connect(glueComp);
+
+        tremGainNode.connect(delayNode);
         delayNode.connect(delayFeedback);
         delayFeedback.connect(delayNode);
         delayNode.connect(delayWet);
         delayWet.connect(glueComp);
-        filterNode.connect(reverbNode);
+        tremGainNode.connect(reverbNode);
         reverbNode.connect(reverbWet);
         reverbWet.connect(glueComp);
         masterGain.connect(audioCtx.destination);
@@ -852,11 +944,82 @@
       }
 
       let showSharps = false; // false = C1, D, E, F, G, A, B, C2... | true = incluye #
+      let midiTouchMode = 'paint'; // 'paint' | 'long' | 'erase' | 'scroll'
+      const CELL_ZOOMS = [
+        { label: 'S', w: 34, h: 26 },
+        { label: 'M', w: 42, h: 34 },
+        { label: 'L', w: 52, h: 44 }
+      ];
+      let cellZoomIdx = 1; // M por defecto (cómodo en PC y touch)
+      let midiOctRange = 'all'; // 'all' | 'c3-c5' | 'c2-c4' | 'c4-c6'
+
+      function midiInSelectedRange(midi) {
+        if (midiOctRange === 'c3-c5') return midi >= 48 && midi <= 72;
+        if (midiOctRange === 'c2-c4') return midi >= 36 && midi <= 60;
+        if (midiOctRange === 'c4-c6') return midi >= 60 && midi <= 84;
+        return true;
+      }
+
+      function applyDragCellAction(r, c, cell) {
+        const midi = rowToMidi(r);
+        if (isLongNoteDragging && longNoteState) {
+          const nr = longNoteState.r;
+          if (c !== longNoteState.endC) {
+            const oldMin = Math.min(longNoteState.startC, longNoteState.endC);
+            const oldMax = Math.max(longNoteState.startC, longNoteState.endC);
+            for (let k = oldMin; k <= oldMax; k++) {
+              pattern[nr][k] = false;
+              const el = document.querySelector(`#seqGrid .seq-cell[data-r="${nr}"][data-c="${k}"]`);
+              if (el) cellStyleForValue(el, false, nr, k);
+            }
+            longNoteState.endC = c;
+            applyLongNoteSpan(nr, longNoteState.startC, c, longNoteState.insts);
+            const spanLen = Math.abs(c - longNoteState.startC) + 1;
+            document.getElementById('midiLogLine').textContent = `Nota larga ${midiLabel(rowToMidi(nr))}: ${spanLen} paso(s) continuo(s).`;
+          }
+          return;
+        }
+        if (isSelectingBox && selStart) {
+          applyBoxSelection(selStart.r, selStart.c, r, c);
+          return;
+        }
+        if (isPainting) {
+          const isOnNow = Boolean(pattern[r][c]);
+          if (isOnNow !== paintValue) {
+            if (paintValue) {
+              pattern[r][c] = paintCellVal();
+              cellStyleForValue(cell, pattern[r][c], r, c);
+              playMidiNote(midi, 0.14, 0.78, pattern[r][c]);
+            } else {
+              clearNoteAt(r, c);
+              const rowCells = document.querySelectorAll(`#seqGrid .seq-cell[data-r="${r}"]`);
+              rowCells.forEach((el) => cellStyleForValue(el, pattern[r][Number(el.dataset.c)], r, Number(el.dataset.c)));
+            }
+          }
+        }
+      }
+
+      const seqGridEl = document.getElementById('seqGrid');
+      seqGridEl.addEventListener('pointermove', (e) => {
+        if (midiTouchMode === 'scroll') return;
+        if (!isPainting && !isLongNoteDragging && !isSelectingBox) return;
+        const hit = document.elementFromPoint(e.clientX, e.clientY);
+        const cell = hit && hit.closest ? hit.closest('.seq-cell') : null;
+        if (!cell) return;
+        const r = Number(cell.dataset.r);
+        const c = Number(cell.dataset.c);
+        if (Number.isFinite(r) && Number.isFinite(c)) {
+          applyDragCellAction(r, c, cell);
+        }
+      });
 
       function renderSeq() {
         const grid = document.getElementById('seqGrid');
         grid.innerHTML = '';
-        const colW = 36;
+        grid.style.touchAction = midiTouchMode === 'scroll' ? 'pan-x pan-y' : 'none';
+        const zoom = CELL_ZOOMS[cellZoomIdx] || CELL_ZOOMS[1];
+        const colW = zoom.w;
+        const rowH = zoom.h;
         const gridCols = `58px repeat(${totalSteps}, ${colW}px)`;
         grid.style.width = `${58 + totalSteps * (colW + 3)}px`;
 
@@ -880,11 +1043,12 @@
         let visIdx = 0;
         for (let r = 0; r < TOTAL_ROWS; r++) {
           const midi = rowToMidi(r);
+          if (!midiInSelectedRange(midi)) continue;
           const lblText = midiLabel(midi);
           const isBlack = lblText.includes('#');
           if (!showSharps && isBlack) continue;
           const isC = midi % 12 === 0;
-          const isHBar = (visIdx + 1) % 4 === 0; // barra horizontal cada 4 filas visibles
+          const isHBar = (visIdx + 1) % 4 === 0;
           visIdx++;
 
           const row = document.createElement('div');
@@ -903,9 +1067,16 @@
             row.style.marginBottom = '2px';
           }
 
-          const lbl = document.createElement('span');
-          lbl.className = `sticky left-0 z-10 font-mono text-[11px] text-right pr-2 leading-7 rounded-l ${isC ? 'font-black text-[var(--primary)] bg-[var(--card)]' : (isBlack ? 'text-slate-400 bg-slate-900' : 'font-semibold text-slate-100 bg-slate-800')}`;
+          const lbl = document.createElement('button');
+          lbl.type = 'button';
+          lbl.className = `sticky left-0 z-10 font-mono text-[11px] text-right pr-2 rounded-l cursor-pointer ${isC ? 'font-black text-[var(--primary)] bg-[var(--card)]' : (isBlack ? 'text-slate-400 bg-slate-900' : 'font-semibold text-slate-100 bg-slate-800')}`;
+          lbl.style.height = `${rowH}px`;
           lbl.textContent = (!showSharps && !isC) ? noteNamesChrom[midi % 12] : lblText;
+          lbl.title = `Tocar ${lblText}`;
+          lbl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            playMidiNote(midi, 0.3, 0.9, paintCellVal());
+          });
           row.appendChild(lbl);
 
           for (let c = 0; c < totalSteps; c++) {
@@ -915,13 +1086,14 @@
             cell.dataset.r = String(r);
             cell.dataset.c = String(c);
             cell.className = `seq-cell ${barEven ? 'is-bar-even' : 'is-bar-odd'} ${isBlack ? 'is-sharp' : ''} ${selectedKeys.has(`${r}:${c}`) ? 'is-selected' : ''}`;
-            cell.style.height = '28px';
+            cell.style.height = `${rowH}px`;
             if (c % 4 === 0) {
               cell.style.borderLeft = '2px solid #94a3b8';
             }
             cellStyleForValue(cell, pattern[r][c], r, c);
             cell.addEventListener('pointerdown', (e) => {
-              if (e.button !== 0) return;
+              if (midiTouchMode === 'scroll') return;
+              if (e.pointerType === 'mouse' && e.button !== 0) return;
               e.preventDefault();
               if (e.shiftKey) {
                 isSelectingBox = true;
@@ -929,14 +1101,20 @@
                 applyBoxSelection(r, c, r, c);
                 return;
               }
-              if (e.ctrlKey || e.metaKey) {
-                // Ctrl + clic izquierdo + arrastre = UNA sola nota larga sostenida
+              if (midiTouchMode === 'long' || e.ctrlKey || e.metaKey) {
                 isLongNoteDragging = true;
                 const insts = paintCellVal();
                 longNoteState = { r, startC: c, endC: c, insts };
                 applyLongNoteSpan(r, c, c, insts);
                 playMidiNote(midi, 0.35, 0.85, insts);
-                document.getElementById('midiLogLine').textContent = `Nota larga ${midiLabel(midi)}: arrastra horizontalmente para alargarla.`;
+                document.getElementById('midiLogLine').textContent = `Nota larga ${midiLabel(midi)}: arrastra a la derecha para alargarla.`;
+                return;
+              }
+              if (midiTouchMode === 'erase') {
+                isPainting = true;
+                paintValue = false;
+                clearNoteAt(r, c);
+                renderSeq();
                 return;
               }
               isPainting = true;
@@ -949,34 +1127,6 @@
               } else {
                 clearNoteAt(r, c);
                 renderSeq();
-              }
-            });
-            cell.addEventListener('pointerenter', (e) => {
-              if (isLongNoteDragging && longNoteState && (e.buttons & 1)) {
-                const nr = longNoteState.r;
-                if (c !== longNoteState.endC) {
-                  // Limpiar el rango anterior antes de re-aplicar
-                  const oldMin = Math.min(longNoteState.startC, longNoteState.endC);
-                  const oldMax = Math.max(longNoteState.startC, longNoteState.endC);
-                  for (let k = oldMin; k <= oldMax; k++) {
-                    pattern[nr][k] = false;
-                    const el = document.querySelector(`#seqGrid .seq-cell[data-r="${nr}"][data-c="${k}"]`);
-                    if (el) cellStyleForValue(el, false, nr, k);
-                  }
-                  longNoteState.endC = c;
-                  applyLongNoteSpan(nr, longNoteState.startC, c, longNoteState.insts);
-                  const spanLen = Math.abs(c - longNoteState.startC) + 1;
-                  document.getElementById('midiLogLine').textContent = `Nota larga ${midiLabel(rowToMidi(nr))}: ${spanLen} paso(s) continuo(s).`;
-                }
-              } else if (isSelectingBox && selStart) {
-                applyBoxSelection(selStart.r, selStart.c, r, c);
-              } else if (isPainting && (e.buttons & 1)) {
-                const isOnNow = Boolean(pattern[r][c]);
-                if (isOnNow !== paintValue) {
-                  pattern[r][c] = paintValue ? paintCellVal() : false;
-                  cellStyleForValue(cell, pattern[r][c], r, c);
-                  if (paintValue) playMidiNote(midi, 0.14, 0.78, pattern[r][c]);
-                }
               }
             });
             row.appendChild(cell);
@@ -1041,18 +1191,46 @@
         stepTimer = setTimeout(tickSeq, stepMs);
       }
 
-      // ======= EFECTOS LATERALES SINCRONIZADOS =======
+      // ======= EFECTOS LATERALES SINCRONIZADOS (37 FX COMPLETOS) =======
       const FX_STORE_KEY = 'panelfx_midi_side_fx_v1';
       const FX_PARAMS_CATALOG = {
         'Low Cut Echo': { params: ['Strength', 'Length', 'Feedback'], defaults: [35, 34, 40] },
+        'Ducking Echo': { params: ['Feedback', 'Length', 'Color'], defaults: [45, 40, 50] },
         'Reverb':       { params: ['Strength', 'Decay', 'Room Size'], defaults: [32, 50, 55] },
-        'LFO Filter':   { params: ['Strength', 'Length', 'Resonance'], defaults: [70, 50, 22] },
-        'Distortion':   { params: ['Strength', 'Downsample', 'Bitdepth'], defaults: [40, 50, 50] },
         'Delay':        { params: ['Strength', 'Length', 'Swing'], defaults: [38, 32, 40] },
         'Flanger':      { params: ['Strength', 'Speed', 'Feedback'], defaults: [50, 40, 35] },
-        'Phaser':       { params: ['Strength', 'Speed', 'Feedback'], defaults: [50, 45, 35] },
+        'Enigma Jet':   { params: ['Strength', 'Speed'], defaults: [55, 45] },
         'Mobius':       { params: ['Strength', 'Length', 'Echo'], defaults: [50, 50, 35] },
-        'Choppa':       { params: ['Strength', 'Length', 'Invert'], defaults: [50, 50, 50] }
+        'Phaser':       { params: ['Strength', 'Speed', 'Feedback'], defaults: [50, 45, 35] },
+        'LFO Filter':   { params: ['Strength', 'Length', 'Resonance'], defaults: [70, 50, 22] },
+        'Noise':        { params: ['Position', 'Wet/Dry'], defaults: [50, 40] },
+        'Wahwah':       { params: ['Strength', 'Speed', 'Frequency'], defaults: [50, 45, 55] },
+        'Pitch':        { params: ['Strength', 'Pitch'], defaults: [50, 50] },
+        'Loop Roll':    { params: ['Strength', 'Length', 'Duty'], defaults: [50, 45, 50] },
+        'Cut':          { params: ['Strength', 'Length', 'Duty'], defaults: [55, 45, 50] },
+        'Choppa':       { params: ['Strength', 'Length', 'Invert'], defaults: [55, 50, 50] },
+        'Backspin':     { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Distortion':   { params: ['Strength', 'Drive', 'Tone'], defaults: [40, 50, 50] },
+        'Bitcrusher':   { params: ['Strength', 'Downsample', 'Bits'], defaults: [48, 50, 50] },
+        'Brake':        { params: ['Strength', 'Speed'], defaults: [50, 50] },
+        'Spinback':     { params: ['Strength', 'Speed'], defaults: [50, 50] },
+        'Spiral':       { params: ['Strength', 'Length', 'Feedback'], defaults: [50, 45, 55] },
+        'Trans':        { params: ['Strength', 'Length', 'Duty'], defaults: [55, 50, 50] },
+        'Beat Grid':    { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Auto Gate':    { params: ['Strength', 'Length', 'Depth'], defaults: [55, 50, 60] },
+        'Vinyl Brake':  { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Filter Roll':  { params: ['Strength', 'Length', 'Resonance'], defaults: [60, 45, 35] },
+        'High Pass':    { params: ['Strength', 'Resonance'], defaults: [45, 30] },
+        'Low Pass':     { params: ['Strength', 'Resonance'], defaults: [65, 30] },
+        'Slicer':       { params: ['Strength', 'Length', 'Pattern'], defaults: [55, 50, 50] },
+        'Stutter':      { params: ['Strength', 'Length'], defaults: [55, 45] },
+        'Chorus':       { params: ['Strength', 'Rate', 'Depth'], defaults: [48, 38, 45] },
+        'Tremolo':      { params: ['Strength', 'Speed', 'Depth'], defaults: [50, 45, 55] },
+        'Ring Mod':     { params: ['Strength', 'Freq', 'Mix'], defaults: [45, 40, 50] },
+        'Tape Echo':    { params: ['Strength', 'Length', 'Feedback'], defaults: [45, 42, 50] },
+        'Space Reverb': { params: ['Strength', 'Decay', 'Shimmer'], defaults: [50, 65, 60] },
+        'Dub Echo':     { params: ['Strength', 'Length', 'Feedback'], defaults: [48, 45, 60] },
+        'Sweep':        { params: ['Strength', 'Resonance'], defaults: [55, 40] }
       };
       const DEFAULT_SIDE_FX = ['Low Cut Echo', 'Reverb', 'LFO Filter', 'Distortion'].map((name, i) => ({
         name,
@@ -1076,52 +1254,119 @@
       function syncAudioFxChain() {
         if (!audioCtx) return;
         const find = (re) => sideFx.find((f) => f.active && re.test(f.name));
-        const echo = find(/echo|delay/i);
+        const echo = find(/echo|delay|spiral|loop roll/i);
         if (echo) {
           delayWet.gain.value = (echo.knobs[0] / 100) * 0.65;
           delayNode.delayTime.value = 0.08 + ((echo.knobs[1] ?? 40) / 100) * 0.72;
-          delayFeedback.gain.value = Math.min(0.82, ((echo.knobs[2] ?? 40) / 100) * 0.85);
+          delayFeedback.gain.value = Math.min(0.84, ((echo.knobs[2] ?? 45) / 100) * 0.85);
         } else {
           delayWet.gain.value = 0;
         }
         const rev = find(/reverb/i);
-        reverbWet.gain.value = rev ? (rev.knobs[0] / 100) * 0.7 : 0;
-        const filt = find(/filter|wah/i);
-        filterNode.frequency.value = filt ? 260 + ((filt.knobs[0] ?? 70) / 100) * 11500 : 14000;
-        filterNode.Q.value = filt ? 0.8 + ((filt.knobs[2] ?? 20) / 100) * 10 : 0.8;
+        reverbWet.gain.value = rev ? (rev.knobs[0] / 100) * 0.72 : 0;
+
+        const hp = find(/high pass/i);
+        const wah = find(/wah|sweep/i);
+        const lp = find(/filter|low pass/i);
+        if (hp) {
+          filterNode.type = 'highpass';
+          filterNode.frequency.value = 120 + ((hp.knobs[0] ?? 45) / 100) * 4200;
+          filterNode.Q.value = 0.8 + ((hp.knobs[1] ?? 30) / 100) * 8;
+        } else if (wah) {
+          filterNode.type = 'bandpass';
+          filterNode.frequency.value = 350 + ((wah.knobs[2] ?? wah.knobs[0] ?? 55) / 100) * 3200;
+          filterNode.Q.value = 1.6 + ((wah.knobs[0] ?? 50) / 100) * 7;
+        } else if (lp) {
+          filterNode.type = 'lowpass';
+          filterNode.frequency.value = 260 + ((lp.knobs[0] ?? 70) / 100) * 11500;
+          filterNode.Q.value = 0.8 + ((lp.knobs[2] ?? lp.knobs[1] ?? 22) / 100) * 10;
+        } else {
+          filterNode.type = 'lowpass';
+          filterNode.frequency.value = 16000;
+          filterNode.Q.value = 0.7;
+        }
+
         const dist = find(/distort|crush/i);
         driveNode.curve = makeDistortionCurve(dist ? dist.knobs[0] : 0);
+
+        const mod = find(/chorus|flanger|phaser|jet|mobius/i);
+        if (mod && modDelayWet && modLfo && modLfoGain) {
+          modDelayWet.gain.value = (mod.knobs[0] / 100) * 0.55;
+          modLfo.frequency.value = 0.3 + ((mod.knobs[1] ?? 40) / 100) * 6.5;
+          modLfoGain.gain.value = 0.001 + ((mod.knobs[2] ?? 45) / 100) * 0.008;
+        } else if (modDelayWet && modLfoGain) {
+          modDelayWet.gain.value = 0;
+          modLfoGain.gain.value = 0;
+        }
+
+        const trem = find(/tremolo|choppa|gate|trans|slicer|cut|stutter|ring mod/i);
+        if (trem && tremLfo && tremLfoDepth && tremGainNode) {
+          const isRing = /ring mod/i.test(trem.name);
+          tremLfo.type = /choppa|gate|trans|cut|stutter|slicer/i.test(trem.name) ? 'square' : 'sine';
+          tremLfo.frequency.value = isRing
+            ? 25 + ((trem.knobs[1] ?? 40) / 100) * 260
+            : 1.5 + ((trem.knobs[1] ?? 45) / 100) * 14;
+          const depth = Math.min(0.48, ((trem.knobs[0] ?? 50) / 100) * 0.48);
+          tremLfoDepth.gain.value = depth;
+          tremGainNode.gain.value = 1.0 - depth * 0.5;
+        } else if (tremLfoDepth && tremGainNode) {
+          tremLfoDepth.gain.value = 0;
+          tremGainNode.gain.value = 1.0;
+        }
       }
 
       function createKnob(val, label, onChange) {
         const wrap = document.createElement('div');
-        wrap.className = 'flex flex-col items-center gap-0.5';
+        wrap.className = 'flex flex-col items-center gap-0.5 w-full';
         const dial = document.createElement('div');
         dial.className = 'knob-dial';
         const needle = document.createElement('div');
         needle.className = 'knob-needle';
         const pct = document.createElement('span');
         pct.className = 'font-mono tabular-nums text-[11px] text-[var(--muted-foreground)]';
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '100';
+        slider.className = 'knob-touch-slider';
+
         let current = Math.round(val);
         const update = (v) => {
           current = Math.max(0, Math.min(100, Math.round(v)));
           needle.style.transform = `rotate(${-135 + (current / 100) * 270}deg)`;
           pct.textContent = `${current}%`;
+          slider.value = String(current);
         };
         update(current);
-        let startY = 0; let startVal = current;
+
         dial.addEventListener('pointerdown', (e) => {
-          e.preventDefault(); startY = e.clientY; startVal = current;
-          const move = (ev) => { update(startVal + (startY - ev.clientY) * 0.6); onChange(current); };
-          const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-          window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+          e.preventDefault();
+          try { dial.setPointerCapture(e.pointerId); } catch (_) {}
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const startVal = current;
+          const move = (ev) => {
+            const delta = (startY - ev.clientY) + (ev.clientX - startX) * 0.7;
+            update(startVal + delta * 0.65);
+            onChange(current);
+          };
+          const up = (ev) => {
+            try { dial.releasePointerCapture(ev.pointerId); } catch (_) {}
+            dial.removeEventListener('pointermove', move);
+            dial.removeEventListener('pointerup', up);
+            dial.removeEventListener('pointercancel', up);
+          };
+          dial.addEventListener('pointermove', move);
+          dial.addEventListener('pointerup', up);
+          dial.addEventListener('pointercancel', up);
         });
+        slider.addEventListener('input', () => { update(Number(slider.value)); onChange(current); });
         dial.addEventListener('dblclick', () => { update(50); onChange(50); });
         dial.appendChild(needle);
         const lbl = document.createElement('span');
         lbl.className = 'text-[11px] font-semibold text-center leading-tight';
         lbl.textContent = label;
-        wrap.appendChild(dial); wrap.appendChild(lbl); wrap.appendChild(pct);
+        wrap.appendChild(dial); wrap.appendChild(lbl); wrap.appendChild(pct); wrap.appendChild(slider);
         return wrap;
       }
 
@@ -1130,6 +1375,39 @@
         const opt = document.createElement('option'); opt.value = name; opt.textContent = name;
         fxCatalogSelect.appendChild(opt);
       });
+
+      function addMidiFx(rawName) {
+        const name = String(rawName || '').trim().slice(0, 24);
+        if (!name) return;
+        const existing = sideFx.find((f) => f.name.toLowerCase() === name.toLowerCase());
+        if (existing) {
+          existing.active = true;
+        } else {
+          const tpl = FX_PARAMS_CATALOG[name] || { params: ['Strength', 'Length', 'Feedback'], defaults: [50, 50, 50] };
+          sideFx.push({ name, active: true, params: tpl.params.slice(), knobs: tpl.defaults.slice() });
+        }
+        saveSideFx();
+        syncAudioFxChain();
+        renderSideFx();
+      }
+
+      function renderQuickFxChips() {
+        const chips = document.getElementById('quickFxChips');
+        const wrap = document.getElementById('quickFxWrap');
+        if (!chips || !wrap) return;
+        chips.innerHTML = '';
+        const existing = new Set(sideFx.map((f) => f.name.toLowerCase()));
+        const avail = Object.keys(FX_PARAMS_CATALOG).filter((n) => !existing.has(n.toLowerCase()));
+        wrap.classList.toggle('hidden', avail.length === 0);
+        avail.forEach((name) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] hover:text-[var(--primary)] font-mono text-[11px] font-semibold';
+          b.textContent = `+ ${name}`;
+          b.onclick = () => addMidiFx(name);
+          chips.appendChild(b);
+        });
+      }
 
       function renderSideFx() {
         const list = document.getElementById('fxSideList');
@@ -1165,7 +1443,58 @@
           }
           list.appendChild(card);
         });
+        renderQuickFxChips();
       }
+
+      // Controles táctiles BPM, modo touch, rango y zoom de celdas
+      const bpmInputEl = document.getElementById('bpmInput');
+      document.getElementById('bpmMinusBtn')?.addEventListener('click', () => {
+        bpmInputEl.value = String(Math.max(60, (Number(bpmInputEl.value) || 124) - 2));
+        bpmInputEl.dispatchEvent(new Event('change'));
+      });
+      document.getElementById('bpmPlusBtn')?.addEventListener('click', () => {
+        bpmInputEl.value = String(Math.min(200, (Number(bpmInputEl.value) || 124) + 2));
+        bpmInputEl.dispatchEvent(new Event('change'));
+      });
+      document.querySelectorAll('.touch-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          midiTouchMode = btn.dataset.tmode || 'paint';
+          document.querySelectorAll('.touch-mode-btn').forEach((b) => {
+            b.dataset.active = String(b === btn);
+          });
+          document.getElementById('seqGrid').style.touchAction = midiTouchMode === 'scroll' ? 'pan-x pan-y' : 'none';
+          const modeNames = {
+            paint: 'Modo Pintar: toca o arrastra el dedo para poner/quitar notas.',
+            long: 'Modo Nota Larga: toca y arrastra hacia la derecha para alargar una nota.',
+            erase: 'Modo Borrar: pasa el dedo sobre las notas para borrarlas.',
+            scroll: 'Modo Deslizar: mueve libremente el Piano Roll sin alterar notas.'
+          };
+          document.getElementById('midiLogLine').textContent = modeNames[midiTouchMode] || '';
+        });
+      });
+      document.getElementById('midiRangeSelect')?.addEventListener('change', (e) => {
+        midiOctRange = e.target.value || 'all';
+        renderSeq();
+      });
+      document.getElementById('cellZoomOut')?.addEventListener('click', () => {
+        cellZoomIdx = Math.max(0, cellZoomIdx - 1);
+        document.getElementById('cellZoomLbl').textContent = CELL_ZOOMS[cellZoomIdx].label;
+        renderSeq();
+      });
+      document.getElementById('cellZoomIn')?.addEventListener('click', () => {
+        cellZoomIdx = Math.min(CELL_ZOOMS.length - 1, cellZoomIdx + 1);
+        document.getElementById('cellZoomLbl').textContent = CELL_ZOOMS[cellZoomIdx].label;
+        renderSeq();
+      });
+      document.getElementById('toggleAddFxBtn')?.addEventListener('click', () => {
+        document.getElementById('addFxBar').classList.toggle('hidden');
+      });
+      fxCatalogSelect.addEventListener('change', () => {
+        if (fxCatalogSelect.value) {
+          addMidiFx(fxCatalogSelect.value);
+          fxCatalogSelect.value = '';
+        }
+      });
 
       document.getElementById('playStopBtn').onclick = (e) => {
         ensureAudio();
@@ -1260,9 +1589,8 @@
         const inp = document.getElementById('customFxInput');
         const name = (inp.value.trim() || fxCatalogSelect.value || '').slice(0, 24);
         if (!name) return;
-        const tpl = FX_PARAMS_CATALOG[name] || { params: ['Strength', 'Length', 'Feedback'], defaults: [50, 50, 50] };
-        sideFx.push({ name, active: true, params: tpl.params.slice(), knobs: tpl.defaults.slice() });
-        inp.value = ''; fxCatalogSelect.value = ''; saveSideFx(); syncAudioFxChain(); renderSideFx();
+        addMidiFx(name);
+        inp.value = ''; fxCatalogSelect.value = '';
       };
 
       loadPreset('marimba');

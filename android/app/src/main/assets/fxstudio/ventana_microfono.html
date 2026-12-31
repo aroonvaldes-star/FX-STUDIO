@@ -3,31 +3,42 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FX Studio · Filtros de Micrófono en Vivo</title>
+  <title>FX Studio · Micrófono FX en Vivo (16 Presets + 37 FX)</title>
   <script src="./tailwindcss.min.js"></script>
   <script src="./fx_sync.js"></script>
   <style>
     .knob-dial {
-      width: 38px;
-      height: 38px;
+      width: 42px;
+      height: 42px;
       border-radius: 9999px;
       border: 2px solid var(--border);
       background: var(--background);
       position: relative;
       cursor: ns-resize;
       user-select: none;
+      touch-action: none;
     }
     .knob-dial:hover { border-color: var(--primary); }
     .knob-needle {
       position: absolute;
       left: 50%;
       top: 4px;
-      width: 2px;
-      height: 14px;
+      width: 2.5px;
+      height: 16px;
       background: var(--primary);
       border-radius: 2px;
-      transform-origin: 50% 15px;
-      margin-left: -1px;
+      transform-origin: 50% 17px;
+      margin-left: -1.25px;
+    }
+    .knob-touch-slider {
+      width: 100%;
+      min-width: 60px;
+      max-width: 100px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--primary);
+      touch-action: none;
+      cursor: pointer;
     }
   </style>
 <style id="fxstudio-standalone-theme">
@@ -59,16 +70,16 @@
     <div class="flex items-center gap-2">
       <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-mono font-black">MIC</span>
       <div>
-        <h1 class="text-sm font-bold tracking-wide">Filtros de Micrófono en Vivo</h1>
-        <p class="text-[var(--muted-foreground)]">Daft Punk / Vocoder, Talkbox, Radio, Robot, Chipmunk, Grave y Estadio</p>
+        <h1 class="text-sm font-bold tracking-wide">Micrófono FX en Vivo · 16 Presets + 37 FX Studio</h1>
+        <p class="text-[var(--muted-foreground)]">Vocoder, Talkbox, Club MC, Flanger, Chorus, Phaser, Choppa, Space Reverb y más</p>
       </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <button id="micToggleBtn" type="button" class="px-3.5 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">
+      <button id="micToggleBtn" type="button" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold">
         Activar Micrófono
       </button>
-      <button id="monitorToggleBtn" type="button" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] font-bold">
+      <button id="monitorToggleBtn" type="button" class="px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] font-bold">
         Monitor: OFF
       </button>
     </div>
@@ -76,7 +87,7 @@
 
   <!-- Aviso de acople + Vúmetro en vivo -->
   <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <span id="micStatusLbl" class="font-mono text-[var(--muted-foreground)]">Micrófono apagado · Recomendado usar audífonos para evitar acople</span>
       <span id="activePresetBadge" class="font-mono font-bold text-[var(--primary)]">Daft Punk (Vocoder)</span>
     </div>
@@ -85,36 +96,141 @@
     </div>
   </div>
 
-  <!-- 8 Presets de voz -->
-  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
-    <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Presets de Voz (1 clic)</span>
-    <div id="presetsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
-  </section>
+  <!-- Layout principal: Izquierda (16 Presets + Controles táctiles) | Derecha (37 FX Studio) -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+    <div class="lg:col-span-7 space-y-3">
+      <!-- 16 Presets de voz -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 text-xs">
+        <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">16 Presets de Voz (1 toque)</span>
+        <div id="presetsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+      </section>
 
-  <!-- Perillas de ajuste fino en vivo -->
-  <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
-    <div class="flex items-center justify-between">
-      <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Controles en Tiempo Real</span>
-      <span class="font-mono text-[var(--muted-foreground)]">Doble clic = centro</span>
+      <!-- Perillas + deslizadores táctiles de ajuste fino en vivo -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Controles de Voz en Tiempo Real</span>
+          <span class="font-mono text-[var(--muted-foreground)]">Perilla o deslizador táctil · Doble toque = centro</span>
+        </div>
+        <div id="knobsRow" class="grid grid-cols-2 sm:grid-cols-4 gap-3 justify-items-center"></div>
+      </section>
     </div>
-    <div id="knobsRow" class="grid grid-cols-3 sm:grid-cols-6 gap-3 justify-items-center"></div>
-  </section>
+
+    <!-- Rack completo de 37 FX Studio para el micrófono -->
+    <aside class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-2">
+        <div>
+          <span class="font-bold uppercase tracking-wider">Rack FX Micrófono</span>
+          <span class="font-mono text-[10px] text-[var(--muted-foreground)] ml-1">(37 FX Studio)</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="toggleAddFxBtn" type="button" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">+ FX</button>
+          <button id="toggleEditFxBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-bold">Editar</button>
+          <button id="resetFxBtn" type="button" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hidden">Reset</button>
+        </div>
+      </div>
+
+      <div id="quickFxWrap" class="space-y-1">
+        <div class="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">Agregar rápido al Mic (1 toque):</div>
+        <div id="quickFxChips" class="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1"></div>
+      </div>
+
+      <div id="addFxBar" class="hidden space-y-1.5 p-2 rounded border border-[var(--border)] bg-[var(--background)]">
+        <select id="fxCatalogSelect" class="w-full px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono">
+          <option value="">Elegir de los 37 FX…</option>
+        </select>
+        <div class="flex items-center gap-1.5">
+          <input id="customFxInput" type="text" maxlength="24" placeholder="O nombre personalizado…" class="flex-1 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] font-mono" />
+          <button id="addFxBtn" type="button" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">+ FX</button>
+        </div>
+      </div>
+
+      <div id="fxSideList" class="space-y-2 max-h-[520px] overflow-y-auto pr-1"></div>
+    </aside>
+  </div>
 
   <script>
     (() => {
       const PRESETS = [
-        { id: 'clean',    name: 'Normal (Limpio)',     desc: 'Voz broadcast clara',     gain: 65, mix: 15, carrier: 120, drive: 0,  echo: 8,  reverb: 12, bp: 0,    q: 1,   ring: 0 },
-        { id: 'daftpunk', name: 'Daft Punk (Vocoder)', desc: 'Robótico armónico',       gain: 78, mix: 90, carrier: 135, drive: 22, echo: 26, reverb: 28, bp: 1450, q: 4.5, ring: 1 },
-        { id: 'talkbox',  name: 'Talkbox Funk',        desc: 'Tubo vocal con drive',    gain: 75, mix: 82, carrier: 195, drive: 48, echo: 14, reverb: 18, bp: 1150, q: 6.2, ring: 1 },
-        { id: 'radio',    name: 'Radio / Megáfono',    desc: 'Banda estrecha crunch',   gain: 78, mix: 95, carrier: 0,   drive: 36, echo: 0,  reverb: 8,  bp: 1800, q: 2.2, ring: 0 },
-        { id: 'robot',    name: 'Robot Ring-Mod',      desc: 'Modulación metálica',     gain: 75, mix: 88, carrier: 95,  drive: 16, echo: 22, reverb: 20, bp: 0,    q: 1.5, ring: 1 },
-        { id: 'chipmunk', name: 'Agudo / Chipmunk',    desc: 'Formante brillante',      gain: 72, mix: 85, carrier: 380, drive: 8,  echo: 12, reverb: 14, bp: 2600, q: 3.0, ring: 1 },
-        { id: 'demon',    name: 'Demonio / Grave',     desc: 'Voz oscura profunda',     gain: 80, mix: 90, carrier: 58,  drive: 42, echo: 30, reverb: 48, bp: 420,  q: 2.8, ring: 1 },
-        { id: 'stadium',  name: 'Eco / Estadio',       desc: 'Reverb + delay gigante',  gain: 72, mix: 78, carrier: 0,   drive: 5,  echo: 64, reverb: 72, bp: 0,    q: 0.8, ring: 0 }
+        { id: 'clean',    name: 'Normal (Limpio)',     desc: 'Voz broadcast clara',     gain: 68, mix: 18, carrier: 0,   drive: 0,  echo: 8,  reverb: 14, mod: 0,  tone: 85, bp: 0,    q: 1.0, ring: 0, trem: 0 },
+        { id: 'clubmc',   name: 'Club MC / DJ Hype',   desc: 'Presencia + eco DJ',      gain: 82, mix: 62, carrier: 0,   drive: 12, echo: 36, reverb: 26, mod: 10, tone: 90, bp: 0,    q: 1.2, ring: 0, trem: 0 },
+        { id: 'daftpunk', name: 'Daft Punk (Vocoder)', desc: 'Robótico armónico',       gain: 78, mix: 90, carrier: 135, drive: 22, echo: 26, reverb: 28, mod: 18, tone: 75, bp: 1450, q: 4.5, ring: 1, trem: 0 },
+        { id: 'talkbox',  name: 'Talkbox Funk',        desc: 'Tubo vocal con drive',    gain: 75, mix: 82, carrier: 195, drive: 48, echo: 14, reverb: 18, mod: 15, tone: 70, bp: 1150, q: 6.2, ring: 1, trem: 0 },
+        { id: 'radio',    name: 'Radio / Megáfono',    desc: 'Banda estrecha crunch',   gain: 80, mix: 95, carrier: 0,   drive: 38, echo: 0,  reverb: 8,  mod: 0,  tone: 55, bp: 1800, q: 2.4, ring: 0, trem: 0 },
+        { id: 'robot',    name: 'Robot Ring-Mod',      desc: 'Modulación metálica',     gain: 75, mix: 88, carrier: 95,  drive: 16, echo: 22, reverb: 20, mod: 10, tone: 72, bp: 0,    q: 1.5, ring: 1, trem: 0 },
+        { id: 'chipmunk', name: 'Agudo / Chipmunk',    desc: 'Formante brillante',      gain: 72, mix: 85, carrier: 380, drive: 8,  echo: 12, reverb: 14, mod: 12, tone: 95, bp: 2600, q: 3.0, ring: 1, trem: 0 },
+        { id: 'demon',    name: 'Demonio / Grave',     desc: 'Voz oscura profunda',     gain: 80, mix: 90, carrier: 58,  drive: 42, echo: 30, reverb: 48, mod: 22, tone: 35, bp: 420,  q: 2.8, ring: 1, trem: 0 },
+        { id: 'stadium',  name: 'Eco / Estadio',       desc: 'Reverb + delay gigante',  gain: 74, mix: 78, carrier: 0,   drive: 5,  echo: 66, reverb: 74, mod: 15, tone: 82, bp: 0,    q: 0.8, ring: 0, trem: 0 },
+        { id: 'flanger',  name: 'Flanger Espacial',    desc: 'Barrido jet metálico',    gain: 75, mix: 84, carrier: 0,   drive: 14, echo: 24, reverb: 34, mod: 82, tone: 80, bp: 0,    q: 1.2, ring: 0, trem: 0 },
+        { id: 'chorus',   name: 'Chorus Estéreo',      desc: 'Voz doble ancha',         gain: 74, mix: 68, carrier: 0,   drive: 4,  echo: 18, reverb: 36, mod: 60, tone: 86, bp: 0,    q: 1.0, ring: 0, trem: 0 },
+        { id: 'phaser',   name: 'Phaser Psicodélico',  desc: 'Fase envolvente',         gain: 75, mix: 80, carrier: 0,   drive: 10, echo: 30, reverb: 40, mod: 72, tone: 68, bp: 1100, q: 2.0, ring: 0, trem: 0 },
+        { id: 'choppa',   name: 'Choppa / Stutter',    desc: 'Corte rítmico DJ',        gain: 78, mix: 88, carrier: 0,   drive: 15, echo: 38, reverb: 24, mod: 12, tone: 80, bp: 0,    q: 1.0, ring: 0, trem: 82 },
+        { id: 'space',    name: 'Space Reverb',        desc: 'Catedral atmosférica',    gain: 72, mix: 86, carrier: 0,   drive: 0,  echo: 48, reverb: 92, mod: 35, tone: 76, bp: 0,    q: 0.9, ring: 0, trem: 0 },
+        { id: 'lofi',     name: 'Lo-Fi Teléfono',      desc: 'Vintage cálido',          gain: 76, mix: 92, carrier: 0,   drive: 26, echo: 12, reverb: 16, mod: 8,  tone: 42, bp: 1250, q: 3.2, ring: 0, trem: 0 },
+        { id: 'rock',     name: 'Distorsión Rock',     desc: 'Saturación agresiva',     gain: 82, mix: 88, carrier: 0,   drive: 78, echo: 22, reverb: 28, mod: 12, tone: 65, bp: 0,    q: 1.2, ring: 0, trem: 0 }
       ];
 
-      let activePreset = PRESETS[1]; // Daft Punk por defecto
-      const params = { gain: 78, mix: 90, carrier: 135, drive: 22, echo: 26, reverb: 28 };
+      const FX_PARAMS_CATALOG = {
+        'Low Cut Echo': { params: ['Strength', 'Length', 'Feedback'], defaults: [40, 38, 42] },
+        'Ducking Echo': { params: ['Feedback', 'Length', 'Color'], defaults: [45, 40, 50] },
+        'Reverb':       { params: ['Strength', 'Decay', 'Room Size'], defaults: [35, 50, 55] },
+        'Delay':        { params: ['Strength', 'Length', 'Swing'], defaults: [38, 32, 40] },
+        'Flanger':      { params: ['Strength', 'Speed', 'Feedback'], defaults: [55, 40, 40] },
+        'Enigma Jet':   { params: ['Strength', 'Speed'], defaults: [55, 45] },
+        'Mobius':       { params: ['Strength', 'Length', 'Echo'], defaults: [50, 50, 35] },
+        'Phaser':       { params: ['Strength', 'Speed', 'Feedback'], defaults: [50, 45, 35] },
+        'LFO Filter':   { params: ['Strength', 'Length', 'Resonance'], defaults: [65, 50, 28] },
+        'Noise':        { params: ['Position', 'Wet/Dry'], defaults: [50, 40] },
+        'Wahwah':       { params: ['Strength', 'Speed', 'Frequency'], defaults: [50, 45, 55] },
+        'Pitch':        { params: ['Strength', 'Pitch'], defaults: [50, 50] },
+        'Loop Roll':    { params: ['Strength', 'Length', 'Duty'], defaults: [50, 45, 50] },
+        'Cut':          { params: ['Strength', 'Length', 'Duty'], defaults: [55, 45, 50] },
+        'Choppa':       { params: ['Strength', 'Length', 'Invert'], defaults: [55, 50, 50] },
+        'Backspin':     { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Distortion':   { params: ['Strength', 'Drive', 'Tone'], defaults: [45, 50, 50] },
+        'Bitcrusher':   { params: ['Strength', 'Downsample', 'Bits'], defaults: [48, 50, 50] },
+        'Brake':        { params: ['Strength', 'Speed'], defaults: [50, 50] },
+        'Spinback':     { params: ['Strength', 'Speed'], defaults: [50, 50] },
+        'Spiral':       { params: ['Strength', 'Length', 'Feedback'], defaults: [50, 45, 55] },
+        'Trans':        { params: ['Strength', 'Length', 'Duty'], defaults: [55, 50, 50] },
+        'Beat Grid':    { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Auto Gate':    { params: ['Strength', 'Length', 'Depth'], defaults: [55, 50, 60] },
+        'Vinyl Brake':  { params: ['Strength', 'Length'], defaults: [50, 50] },
+        'Filter Roll':  { params: ['Strength', 'Length', 'Resonance'], defaults: [60, 45, 35] },
+        'High Pass':    { params: ['Strength', 'Resonance'], defaults: [45, 30] },
+        'Low Pass':     { params: ['Strength', 'Resonance'], defaults: [65, 30] },
+        'Slicer':       { params: ['Strength', 'Length', 'Pattern'], defaults: [55, 50, 50] },
+        'Stutter':      { params: ['Strength', 'Length'], defaults: [55, 45] },
+        'Chorus':       { params: ['Strength', 'Rate', 'Depth'], defaults: [52, 38, 48] },
+        'Tremolo':      { params: ['Strength', 'Speed', 'Depth'], defaults: [52, 48, 55] },
+        'Ring Mod':     { params: ['Strength', 'Freq', 'Mix'], defaults: [45, 40, 50] },
+        'Tape Echo':    { params: ['Strength', 'Length', 'Feedback'], defaults: [45, 42, 50] },
+        'Space Reverb': { params: ['Strength', 'Decay', 'Shimmer'], defaults: [55, 65, 60] },
+        'Dub Echo':     { params: ['Strength', 'Length', 'Feedback'], defaults: [48, 45, 60] },
+        'Sweep':        { params: ['Strength', 'Resonance'], defaults: [55, 40] }
+      };
+
+      const MIC_FX_STORE_KEY = 'panelfx_mic_side_fx_v1';
+      const DEFAULT_MIC_FX = ['Low Cut Echo', 'Reverb', 'Chorus', 'Flanger'].map((name, i) => ({
+        name,
+        active: i === 0 || i === 1,
+        params: FX_PARAMS_CATALOG[name].params.slice(),
+        knobs: FX_PARAMS_CATALOG[name].defaults.slice()
+      }));
+      let sideFx = (() => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(MIC_FX_STORE_KEY) || 'null');
+          if (Array.isArray(saved) && saved.length > 0) return saved;
+        } catch (_) {}
+        return JSON.parse(JSON.stringify(DEFAULT_MIC_FX));
+      })();
+      let editFxMode = false;
+
+      function saveSideFx() {
+        try { localStorage.setItem(MIC_FX_STORE_KEY, JSON.stringify(sideFx)); } catch (_) {}
+      }
+
+      let activePreset = PRESETS[2]; // Daft Punk por defecto
+      const params = { gain: 78, mix: 90, carrier: 135, drive: 22, echo: 26, reverb: 28, mod: 18, tone: 75 };
 
       let audioCtx = null;
       let micStream = null;
@@ -123,10 +239,18 @@
       let dryGain = null;
       let wetGain = null;
       let formantFilter = null;
+      let toneFilter = null;
       let driveNode = null;
       let ringCarrier = null;
       let ringGain = null;
       let ringModNode = null;
+      let modDelayNode = null;
+      let modDelayWet = null;
+      let modLfo = null;
+      let modLfoGain = null;
+      let tremGainNode = null;
+      let tremLfo = null;
+      let tremLfoDepth = null;
       let delayNode = null;
       let delayFb = null;
       let delayWet = null;
@@ -164,13 +288,52 @@
 
       function applyAudioParams() {
         if (!audioCtx) return;
+        const find = (re) => sideFx.find((f) => f.active && re.test(f.name));
+
         inputGain.gain.value = (params.gain / 100) * 1.8;
         const wet = params.mix / 100;
         wetGain.gain.value = wet;
         dryGain.gain.value = 1 - wet * 0.75;
-        driveNode.curve = makeCurve(params.drive);
-        delayWet.gain.value = (params.echo / 100) * 0.65;
-        reverbWet.gain.value = (params.reverb / 100) * 0.75;
+
+        const distFx = find(/distort|crush/i);
+        const totalDrive = Math.min(100, params.drive + (distFx ? distFx.knobs[0] * 0.85 : 0));
+        driveNode.curve = makeCurve(totalDrive);
+
+        const echoFx = find(/echo|delay|spiral|loop roll/i);
+        const echoAmt = Math.min(100, Math.max(params.echo, echoFx ? echoFx.knobs[0] : 0));
+        delayWet.gain.value = (echoAmt / 100) * 0.68;
+        if (echoFx) {
+          delayNode.delayTime.value = 0.08 + ((echoFx.knobs[1] ?? 40) / 100) * 0.70;
+          delayFb.gain.value = Math.min(0.84, ((echoFx.knobs[2] ?? 45) / 100) * 0.85);
+        } else {
+          delayNode.delayTime.value = 0.26;
+          delayFb.gain.value = 0.42;
+        }
+
+        const revFx = find(/reverb/i);
+        const revAmt = Math.min(100, Math.max(params.reverb, revFx ? revFx.knobs[0] : 0));
+        reverbWet.gain.value = (revAmt / 100) * 0.78;
+
+        const hpFx = find(/high pass/i);
+        const wahFx = find(/wah|sweep/i);
+        const lpFx = find(/filter|low pass/i);
+        if (hpFx) {
+          toneFilter.type = 'highpass';
+          toneFilter.frequency.value = 140 + ((hpFx.knobs[0] ?? 45) / 100) * 3800;
+          toneFilter.Q.value = 0.8 + ((hpFx.knobs[1] ?? 30) / 100) * 7;
+        } else if (wahFx) {
+          toneFilter.type = 'bandpass';
+          toneFilter.frequency.value = 350 + ((wahFx.knobs[2] ?? wahFx.knobs[0] ?? 55) / 100) * 3200;
+          toneFilter.Q.value = 1.6 + ((wahFx.knobs[0] ?? 50) / 100) * 7;
+        } else if (lpFx) {
+          toneFilter.type = 'lowpass';
+          toneFilter.frequency.value = 320 + ((lpFx.knobs[0] ?? 65) / 100) * 11500;
+          toneFilter.Q.value = 0.8 + ((lpFx.knobs[2] ?? lpFx.knobs[1] ?? 25) / 100) * 9;
+        } else {
+          toneFilter.type = 'lowpass';
+          toneFilter.frequency.value = 600 + (params.tone / 100) * 14500;
+          toneFilter.Q.value = 0.7;
+        }
 
         if (activePreset.bp > 0) {
           formantFilter.type = 'bandpass';
@@ -182,12 +345,38 @@
           formantFilter.Q.value = 0.7;
         }
 
-        if (activePreset.ring && params.carrier > 0) {
-          ringCarrier.frequency.value = params.carrier;
-          ringGain.gain.value = 0.9;
+        const ringFx = find(/ring mod/i);
+        if ((activePreset.ring && params.carrier > 0) || ringFx) {
+          ringCarrier.frequency.value = ringFx ? 30 + ((ringFx.knobs[1] ?? 40) / 100) * 320 : params.carrier;
+          ringGain.gain.value = ringFx ? Math.max(0.4, (ringFx.knobs[0] / 100) * 0.95) : 0.9;
         } else {
           ringGain.gain.value = 0;
         }
+
+        const modFx = find(/chorus|flanger|phaser|jet|mobius/i);
+        const modStrength = Math.max(params.mod, modFx ? modFx.knobs[0] : 0);
+        if (modStrength > 0 && modDelayWet && modLfo && modLfoGain) {
+          modDelayWet.gain.value = (modStrength / 100) * 0.6;
+          modLfo.frequency.value = modFx ? 0.3 + ((modFx.knobs[1] ?? 40) / 100) * 6.5 : 1.8;
+          modLfoGain.gain.value = 0.001 + ((modFx ? (modFx.knobs[2] ?? 45) : modStrength) / 100) * 0.008;
+        } else if (modDelayWet && modLfoGain) {
+          modDelayWet.gain.value = 0;
+          modLfoGain.gain.value = 0;
+        }
+
+        const tremFx = find(/tremolo|choppa|gate|trans|slicer|cut|stutter/i);
+        const tremStrength = Math.max(activePreset.trem || 0, tremFx ? tremFx.knobs[0] : 0);
+        if (tremStrength > 0 && tremLfo && tremLfoDepth && tremGainNode) {
+          tremLfo.type = (activePreset.trem || (tremFx && /choppa|gate|trans|cut|stutter|slicer/i.test(tremFx.name))) ? 'square' : 'sine';
+          tremLfo.frequency.value = tremFx ? 1.5 + ((tremFx.knobs[1] ?? 48) / 100) * 14 : 7.5;
+          const depth = Math.min(0.48, (tremStrength / 100) * 0.48);
+          tremLfoDepth.gain.value = depth;
+          tremGainNode.gain.value = 1.0 - depth * 0.5;
+        } else if (tremLfoDepth && tremGainNode) {
+          tremLfoDepth.gain.value = 0;
+          tremGainNode.gain.value = 1.0;
+        }
+
         monitorGain.gain.value = monitorOn ? 0.9 : 0;
       }
 
@@ -214,19 +403,43 @@
           dryGain = audioCtx.createGain();
           wetGain = audioCtx.createGain();
           formantFilter = audioCtx.createBiquadFilter();
+          toneFilter = audioCtx.createBiquadFilter();
           driveNode = audioCtx.createWaveShaper();
 
-          // Ring modulator / carrier tipo Daft Punk
           ringModNode = audioCtx.createGain();
           ringModNode.gain.value = 1.0;
           ringCarrier = audioCtx.createOscillator();
           ringCarrier.type = 'sawtooth';
-          ringCarrier.frequency.value = params.carrier;
+          ringCarrier.frequency.value = Math.max(40, params.carrier || 135);
           ringGain = audioCtx.createGain();
-          ringGain.gain.value = 0.9;
+          ringGain.gain.value = 0;
           ringCarrier.connect(ringGain);
           ringGain.connect(ringModNode.gain);
           ringCarrier.start();
+
+          modDelayNode = audioCtx.createDelay(0.1);
+          modDelayNode.delayTime.value = 0.012;
+          modDelayWet = audioCtx.createGain();
+          modDelayWet.gain.value = 0;
+          modLfo = audioCtx.createOscillator();
+          modLfo.type = 'sine';
+          modLfo.frequency.value = 1.4;
+          modLfoGain = audioCtx.createGain();
+          modLfoGain.gain.value = 0;
+          modLfo.connect(modLfoGain);
+          modLfoGain.connect(modDelayNode.delayTime);
+          modLfo.start();
+
+          tremGainNode = audioCtx.createGain();
+          tremGainNode.gain.value = 1.0;
+          tremLfo = audioCtx.createOscillator();
+          tremLfo.type = 'sine';
+          tremLfo.frequency.value = 6.0;
+          tremLfoDepth = audioCtx.createGain();
+          tremLfoDepth.gain.value = 0;
+          tremLfo.connect(tremLfoDepth);
+          tremLfoDepth.connect(tremGainNode.gain);
+          tremLfo.start();
 
           delayNode = audioCtx.createDelay(1.5);
           delayNode.delayTime.value = 0.26;
@@ -247,16 +460,21 @@
           monitorGain = audioCtx.createGain();
           monitorGain.gain.value = monitorOn ? 0.9 : 0;
 
-          // Routing
           micSource.connect(inputGain);
           inputGain.connect(dryGain);
           dryGain.connect(masterComp);
 
           inputGain.connect(driveNode);
           driveNode.connect(formantFilter);
-          formantFilter.connect(ringModNode);
-          ringModNode.connect(wetGain);
+          formantFilter.connect(toneFilter);
+          toneFilter.connect(ringModNode);
+          ringModNode.connect(tremGainNode);
+          tremGainNode.connect(wetGain);
           wetGain.connect(masterComp);
+
+          wetGain.connect(modDelayNode);
+          modDelayNode.connect(modDelayWet);
+          modDelayWet.connect(masterComp);
 
           wetGain.connect(delayNode);
           delayNode.connect(delayFb);
@@ -288,43 +506,68 @@
           };
           loopVu();
         } catch (_) {
-          status.textContent = 'No se pudo acceder al micrófono. Verifica permisos del navegador.';
+          status.textContent = 'No se pudo acceder al micrófono. Verifica permisos del dispositivo.';
         }
       }
 
-      function createKnob(key, label, min, max, defaultVal, unit = '%') {
+      function createTouchKnob(initialVal, label, min, max, defaultVal, unit, onChange) {
         const wrap = document.createElement('div');
-        wrap.className = 'flex flex-col items-center gap-1';
+        wrap.className = 'flex flex-col items-center gap-0.5 w-full';
         const dial = document.createElement('div');
         dial.className = 'knob-dial';
         const needle = document.createElement('div');
         needle.className = 'knob-needle';
         const readout = document.createElement('span');
         readout.className = 'font-mono text-[11px] text-[var(--muted-foreground)]';
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = String(min);
+        slider.max = String(max);
+        slider.className = 'knob-touch-slider';
 
-        const update = (v) => {
-          const clamped = Math.max(min, Math.min(max, Math.round(v)));
-          params[key] = clamped;
-          const norm = (clamped - min) / (max - min);
+        let current = Math.round(initialVal);
+        const update = (v, emit = true) => {
+          current = Math.max(min, Math.min(max, Math.round(v)));
+          const norm = (current - min) / Math.max(1, max - min);
           needle.style.transform = `rotate(${-135 + norm * 270}deg)`;
-          readout.textContent = `${clamped}${unit}`;
-          applyAudioParams();
+          readout.textContent = `${current}${unit}`;
+          slider.value = String(current);
+          if (emit && onChange) onChange(current);
         };
-        update(params[key]);
+        update(current, false);
 
-        let startY = 0; let startVal = params[key];
         dial.addEventListener('pointerdown', (e) => {
-          e.preventDefault(); startY = e.clientY; startVal = params[key];
-          const move = (ev) => update(startVal + (startY - ev.clientY) * ((max - min) / 140));
-          const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-          window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+          e.preventDefault();
+          try { dial.setPointerCapture(e.pointerId); } catch (_) {}
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const startVal = current;
+          const scale = (max - min) / 140;
+          const move = (ev) => {
+            const delta = (startY - ev.clientY) + (ev.clientX - startX) * 0.7;
+            update(startVal + delta * scale, true);
+          };
+          const up = (ev) => {
+            try { dial.releasePointerCapture(ev.pointerId); } catch (_) {}
+            dial.removeEventListener('pointermove', move);
+            dial.removeEventListener('pointerup', up);
+            dial.removeEventListener('pointercancel', up);
+          };
+          dial.addEventListener('pointermove', move);
+          dial.addEventListener('pointerup', up);
+          dial.addEventListener('pointercancel', up);
         });
-        dial.addEventListener('dblclick', () => update(defaultVal));
+        slider.addEventListener('input', () => update(Number(slider.value), true));
+        dial.addEventListener('dblclick', () => update(defaultVal, true));
         dial.appendChild(needle);
+
         const lbl = document.createElement('span');
-        lbl.className = 'text-xs font-semibold';
+        lbl.className = 'text-[11px] font-semibold text-center leading-tight';
         lbl.textContent = label;
-        wrap.appendChild(dial); wrap.appendChild(lbl); wrap.appendChild(readout);
+        wrap.appendChild(dial);
+        wrap.appendChild(lbl);
+        wrap.appendChild(readout);
+        wrap.appendChild(slider);
         return wrap;
       }
 
@@ -348,6 +591,8 @@
             params.drive = p.drive;
             params.echo = p.echo;
             params.reverb = p.reverb;
+            params.mod = p.mod;
+            params.tone = p.tone;
             document.getElementById('activePresetBadge').textContent = p.name;
             renderPresets();
             renderKnobs();
@@ -360,13 +605,151 @@
       function renderKnobs() {
         const row = document.getElementById('knobsRow');
         row.innerHTML = '';
-        row.appendChild(createKnob('gain',    'Ganancia', 0, 100, 75, '%'));
-        row.appendChild(createKnob('mix',     'Mix FX',   0, 100, 85, '%'));
-        row.appendChild(createKnob('carrier', 'Voz/Hz',   0, 420, 135, ' Hz'));
-        row.appendChild(createKnob('drive',   'Drive',    0, 100, 20, '%'));
-        row.appendChild(createKnob('echo',    'Eco',      0, 100, 25, '%'));
-        row.appendChild(createKnob('reverb',  'Reverb',   0, 100, 28, '%'));
+        const specs = [
+          ['gain',    'Ganancia',    0, 100, 75,  '%'],
+          ['mix',     'Mix FX',      0, 100, 80,  '%'],
+          ['carrier', 'Voz/Hz',      0, 420, 135, ' Hz'],
+          ['drive',   'Drive',       0, 100, 20,  '%'],
+          ['echo',    'Eco',         0, 100, 25,  '%'],
+          ['reverb',  'Reverb',      0, 100, 28,  '%'],
+          ['mod',     'Chorus/Mod',  0, 100, 20,  '%'],
+          ['tone',    'Brillo/Filtro', 0, 100, 80, '%']
+        ];
+        specs.forEach(([key, label, min, max, defVal, unit]) => {
+          row.appendChild(createTouchKnob(params[key], label, min, max, defVal, unit, (v) => {
+            params[key] = v;
+            applyAudioParams();
+          }));
+        });
       }
+
+      const fxCatalogSelect = document.getElementById('fxCatalogSelect');
+      Object.keys(FX_PARAMS_CATALOG).forEach((name) => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        fxCatalogSelect.appendChild(opt);
+      });
+
+      function addMicFx(rawName) {
+        const name = String(rawName || '').trim().slice(0, 24);
+        if (!name) return;
+        const existing = sideFx.find((f) => f.name.toLowerCase() === name.toLowerCase());
+        if (existing) {
+          existing.active = true;
+        } else {
+          const tpl = FX_PARAMS_CATALOG[name] || { params: ['Strength', 'Length', 'Feedback'], defaults: [50, 50, 50] };
+          sideFx.push({ name, active: true, params: tpl.params.slice(), knobs: tpl.defaults.slice() });
+        }
+        saveSideFx();
+        applyAudioParams();
+        renderSideFx();
+      }
+
+      function renderQuickFxChips() {
+        const chips = document.getElementById('quickFxChips');
+        const wrap = document.getElementById('quickFxWrap');
+        chips.innerHTML = '';
+        const existing = new Set(sideFx.map((f) => f.name.toLowerCase()));
+        const avail = Object.keys(FX_PARAMS_CATALOG).filter((n) => !existing.has(n.toLowerCase()));
+        wrap.classList.toggle('hidden', avail.length === 0);
+        avail.forEach((name) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] hover:text-[var(--primary)] font-mono text-[11px] font-semibold';
+          b.textContent = `+ ${name}`;
+          b.onclick = () => addMicFx(name);
+          chips.appendChild(b);
+        });
+      }
+
+      function renderSideFx() {
+        const list = document.getElementById('fxSideList');
+        list.innerHTML = '';
+        sideFx.forEach((fx, idx) => {
+          const card = document.createElement('div');
+          card.className = 'rounded-lg border overflow-hidden';
+          card.style.borderColor = fx.active ? 'var(--primary)' : 'var(--border)';
+
+          const hdr = document.createElement('div');
+          hdr.className = 'flex items-center justify-between gap-1 px-2.5 py-2';
+          hdr.style.background = fx.active ? 'var(--primary)' : 'var(--background)';
+          hdr.style.color = fx.active ? 'var(--primary-foreground)' : 'var(--foreground)';
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'flex-1 text-left font-bold truncate';
+          btn.textContent = fx.active ? `● ${fx.name}` : fx.name;
+          btn.onclick = () => {
+            fx.active = !fx.active;
+            saveSideFx();
+            applyAudioParams();
+            renderSideFx();
+          };
+          hdr.appendChild(btn);
+
+          if (editFxMode) {
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'px-2 py-0.5 rounded bg-[var(--error)] text-white font-bold';
+            del.textContent = '×';
+            del.onclick = () => {
+              sideFx.splice(idx, 1);
+              saveSideFx();
+              applyAudioParams();
+              renderSideFx();
+            };
+            hdr.appendChild(del);
+          }
+          card.appendChild(hdr);
+
+          if (fx.active) {
+            const row = document.createElement('div');
+            row.className = `p-2 grid ${fx.params.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 justify-items-center bg-[var(--background)] border-t border-[var(--card-border)]`;
+            fx.params.forEach((pName, pIdx) => {
+              row.appendChild(createTouchKnob(fx.knobs[pIdx] ?? 50, pName, 0, 100, 50, '%', (v) => {
+                fx.knobs[pIdx] = v;
+                saveSideFx();
+                applyAudioParams();
+              }));
+            });
+            card.appendChild(row);
+          }
+          list.appendChild(card);
+        });
+        renderQuickFxChips();
+      }
+
+      document.getElementById('toggleAddFxBtn').onclick = () => {
+        document.getElementById('addFxBar').classList.toggle('hidden');
+      };
+      document.getElementById('toggleEditFxBtn').onclick = (e) => {
+        editFxMode = !editFxMode;
+        e.target.textContent = editFxMode ? 'Listo' : 'Editar';
+        e.target.style.background = editFxMode ? 'var(--primary)' : 'var(--background)';
+        e.target.style.color = editFxMode ? 'var(--primary-foreground)' : 'var(--foreground)';
+        document.getElementById('addFxBar').classList.toggle('hidden', !editFxMode);
+        document.getElementById('resetFxBtn').classList.toggle('hidden', !editFxMode);
+        renderSideFx();
+      };
+      document.getElementById('resetFxBtn').onclick = () => {
+        sideFx = JSON.parse(JSON.stringify(DEFAULT_MIC_FX));
+        saveSideFx();
+        applyAudioParams();
+        renderSideFx();
+      };
+      fxCatalogSelect.onchange = () => {
+        if (fxCatalogSelect.value) {
+          addMicFx(fxCatalogSelect.value);
+          fxCatalogSelect.value = '';
+        }
+      };
+      document.getElementById('addFxBtn').onclick = () => {
+        const inp = document.getElementById('customFxInput');
+        addMicFx(inp.value || fxCatalogSelect.value);
+        inp.value = '';
+        fxCatalogSelect.value = '';
+      };
 
       document.getElementById('micToggleBtn').onclick = toggleMic;
       document.getElementById('monitorToggleBtn').onclick = (e) => {
@@ -379,6 +762,13 @@
 
       renderPresets();
       renderKnobs();
+      renderSideFx();
+
+      window.addEventListener('pagehide', () => {
+        try { if (micStream) micStream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+        try { if (vuRaf) cancelAnimationFrame(vuRaf); } catch (_) {}
+        try { if (audioCtx) audioCtx.close(); } catch (_) {}
+      });
 
       if (window.FXSync) {
         const broadcastMic = () => {

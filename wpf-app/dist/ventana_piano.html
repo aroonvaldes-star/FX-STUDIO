@@ -75,26 +75,37 @@
       color: var(--primary-foreground);
     }
     .knob-dial {
-      width: 34px;
-      height: 34px;
+      width: 40px;
+      height: 40px;
       border-radius: 9999px;
       border: 2px solid var(--border);
       background: var(--background);
       position: relative;
       cursor: ns-resize;
       user-select: none;
+      touch-action: none;
     }
     .knob-dial:hover { border-color: var(--primary); }
     .knob-needle {
       position: absolute;
       left: 50%;
       top: 4px;
-      width: 2px;
-      height: 12px;
+      width: 2.5px;
+      height: 15px;
       background: var(--primary);
       border-radius: 2px;
-      transform-origin: 50% 13px;
-      margin-left: -1px;
+      transform-origin: 50% 16px;
+      margin-left: -1.25px;
+    }
+    .knob-touch-slider {
+      width: 100%;
+      min-width: 56px;
+      max-width: 88px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--primary);
+      touch-action: none;
+      cursor: pointer;
     }
     .sample-pad-grid {
       display: grid;
@@ -177,9 +188,20 @@
   <!-- Piano completo C1–C6 (61 teclas / 5 octavas) a ANCHO COMPLETO sin scroll horizontal -->
   <section id="pianoSection" tabindex="-1" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 focus:outline-none">
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-      <div class="flex items-center gap-2">
-        <span class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Piano Completo · C1 a C6 (61 teclas · Vista Completa)</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="pianoHeaderTitle" class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Piano Completo · C1 a C6 (61 teclas)</span>
         <span id="pianoFocusBadge" class="px-1.5 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 font-mono text-[10px] font-bold">🎹 Piano en foco</span>
+        <div class="flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <span class="text-[10px] font-bold uppercase text-[var(--muted-foreground)]">Teclas:</span>
+          <button id="keysLessBtn" type="button" tabindex="-1" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-black hover:border-[var(--primary)]" title="Quitar teclas (teclas más grandes para touch)">−</button>
+          <span id="keysCountLbl" class="font-mono font-bold px-1 text-[var(--primary)]">61</span>
+          <button id="keysMoreBtn" type="button" tabindex="-1" class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-black hover:border-[var(--primary)]" title="Agregar teclas hasta C1–C6 (61 teclas)">+</button>
+        </div>
+        <div id="pianoOctShiftWrap" class="hidden flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <button id="startOctDown" type="button" tabindex="-1" class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-bold" title="Bajar octava visible">◀</button>
+          <span id="pianoRangeLbl" class="font-mono font-bold text-[10px]">C1–C6</span>
+          <button id="startOctUp" type="button" tabindex="-1" class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-bold" title="Subir octava visible">▶</button>
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <label class="flex items-center gap-1">
@@ -617,42 +639,60 @@
 
       function createKnob(val, label, onChange) {
         const wrap = document.createElement('div');
-        wrap.className = 'flex flex-col items-center gap-0.5';
+        wrap.className = 'flex flex-col items-center gap-0.5 w-full';
         const dial = document.createElement('div');
         dial.className = 'knob-dial';
         const needle = document.createElement('div');
         needle.className = 'knob-needle';
         const pct = document.createElement('span');
         pct.className = 'font-mono tabular-nums text-[11px] text-[var(--muted-foreground)]';
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '100';
+        slider.className = 'knob-touch-slider';
 
         let current = Math.round(val);
         const update = (v) => {
           current = Math.max(0, Math.min(100, Math.round(v)));
           needle.style.transform = `rotate(${-135 + (current / 100) * 270}deg)`;
           pct.textContent = `${current}%`;
+          slider.value = String(current);
         };
         update(current);
 
-        let startY = 0;
-        let startVal = current;
         dial.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          startY = e.clientY;
-          startVal = current;
+          try { dial.setPointerCapture(e.pointerId); } catch (_) {}
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const startVal = current;
           const move = (ev) => {
-            update(startVal + (startY - ev.clientY) * 0.6);
+            const delta = (startY - ev.clientY) + (ev.clientX - startX) * 0.7;
+            update(startVal + delta * 0.65);
             onChange(current);
           };
-          const up = () => {
-            window.removeEventListener('pointermove', move);
-            window.removeEventListener('pointerup', up);
+          const up = (ev) => {
+            try { dial.releasePointerCapture(ev.pointerId); } catch (_) {}
+            dial.removeEventListener('pointermove', move);
+            dial.removeEventListener('pointerup', up);
+            dial.removeEventListener('pointercancel', up);
+            refocusPiano();
           };
-          window.addEventListener('pointermove', move);
-          window.addEventListener('pointerup', up);
+          dial.addEventListener('pointermove', move);
+          dial.addEventListener('pointerup', up);
+          dial.addEventListener('pointercancel', up);
         });
+        slider.addEventListener('input', () => {
+          update(Number(slider.value));
+          onChange(current);
+        });
+        slider.addEventListener('pointerup', () => { slider.blur(); refocusPiano(); });
+        slider.addEventListener('change', () => { slider.blur(); refocusPiano(); });
         dial.addEventListener('dblclick', () => {
           update(50);
           onChange(50);
+          refocusPiano();
         });
 
         dial.appendChild(needle);
@@ -662,6 +702,7 @@
         wrap.appendChild(dial);
         wrap.appendChild(lbl);
         wrap.appendChild(pct);
+        wrap.appendChild(slider);
         return wrap;
       }
 
@@ -1114,6 +1155,29 @@
         return rev;
       }
 
+      const PIANO_SIZE_KEY = 'panelfx_piano_size_v1';
+      let visibleWhiteCount = 36; // 8..36 blancas (13..61 teclas totales; 36 = C1..C6)
+      let startWhiteOffset = 0;   // 0..28 (índice de blanca inicial desde C1)
+      try {
+        const savedSize = JSON.parse(localStorage.getItem(PIANO_SIZE_KEY) || 'null');
+        if (savedSize && typeof savedSize === 'object') {
+          if (Number.isFinite(savedSize.whites)) visibleWhiteCount = Math.max(8, Math.min(36, Math.round(savedSize.whites)));
+          if (Number.isFinite(savedSize.start)) startWhiteOffset = Math.max(0, Math.min(36 - visibleWhiteCount, Math.round(savedSize.start)));
+        }
+      } catch (_) {}
+
+      const ALL_WHITES_C1_C6 = [];
+      for (let o = 1; o <= 5; o++) {
+        whiteOffsets.forEach((semi) => ALL_WHITES_C1_C6.push((o + 1) * 12 + semi));
+      }
+      ALL_WHITES_C1_C6.push(7 * 12); // C6 = MIDI 84 (36 blancas en total)
+
+      function savePianoSize() {
+        try { localStorage.setItem(PIANO_SIZE_KEY, JSON.stringify({ whites: visibleWhiteCount, start: startWhiteOffset })); } catch (_) {}
+      }
+
+      const activePointerNotes = new Map();
+
       function handleKeyPointerDown(e, midi, label, btn) {
         e.preventDefault();
         e.stopPropagation();
@@ -1123,26 +1187,37 @@
           renderFullKeyboard();
           return;
         }
+        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+        activePointerNotes.set(e.pointerId, { midi, btn });
         noteOn(midi, label, btn);
+      }
+
+      function handleKeyPointerUp(e, midi, btn) {
+        if (mapKeysMode) return;
+        const tracked = activePointerNotes.get(e.pointerId);
+        if (tracked) {
+          activePointerNotes.delete(e.pointerId);
+          noteOff(tracked.midi, tracked.btn);
+        } else {
+          noteOff(midi, btn);
+        }
       }
 
       function renderFullKeyboard() {
         const bed = document.getElementById('pianoBed');
         bed.innerHTML = '';
         const keyLabels = getReverseKeyLabels();
-        const whites = [];
-        // 5 octavas completas: C1..C6 (61 teclas)
-        for (let o = 1; o <= 5; o++) {
-          whiteOffsets.forEach((semi) => whites.push((o + 1) * 12 + semi));
-        }
-        whites.push(7 * 12); // C6 = MIDI 84
-
+        startWhiteOffset = Math.max(0, Math.min(ALL_WHITES_C1_C6.length - visibleWhiteCount, startWhiteOffset));
+        const whites = ALL_WHITES_C1_C6.slice(startWhiteOffset, startWhiteOffset + visibleWhiteCount);
         const totalWhites = whites.length;
+        const blackWidthPct = (0.62 / totalWhites) * 100;
+
         whites.forEach((midi) => {
           const label = `${noteNames[midi % 12]}${Math.floor(midi / 12) - 1}`;
           const pcKey = keyLabels[midi] || '';
           const btn = document.createElement('button');
           btn.type = 'button';
+          btn.tabIndex = -1;
           btn.className = 'key-white font-mono font-bold';
           btn.dataset.midi = String(midi);
           if (mapKeysMode && pendingBindMidi === midi) {
@@ -1152,23 +1227,27 @@
           }
           btn.innerHTML = `${pcKey ? `<span style="font-size:10px;opacity:.8;margin-bottom:2px;padding:0 3px;border-radius:3px;border:1px solid currentColor;">${pcKey}</span>` : (mapKeysMode ? '<span style="font-size:9px;opacity:.5;">?</span>' : '')}<span>${label.startsWith('C') ? label : label.replace(/\d+/, '')}</span>`;
           btn.addEventListener('pointerdown', (e) => handleKeyPointerDown(e, midi, label, btn));
-          btn.addEventListener('pointerup', () => { if (!mapKeysMode) noteOff(midi, btn); });
-          btn.addEventListener('pointerleave', () => { if (!mapKeysMode) noteOff(midi, btn); });
-          btn.addEventListener('pointercancel', () => { if (!mapKeysMode) noteOff(midi, btn); });
+          btn.addEventListener('pointerup', (e) => handleKeyPointerUp(e, midi, btn));
+          btn.addEventListener('pointercancel', (e) => handleKeyPointerUp(e, midi, btn));
           bed.appendChild(btn);
         });
 
-        for (let o = 0; o < 5; o++) {
-          blackMap.forEach(({ afterWhiteIdx, semitone }) => {
-            const wIdx = o * 7 + afterWhiteIdx;
-            const leftPct = ((wIdx + 1) / totalWhites) * 100;
-            const midi = (o + 2) * 12 + semitone;
+        let blackCount = 0;
+        for (let i = 0; i < totalWhites - 1; i++) {
+          const curMidi = whites[i];
+          const nextMidi = whites[i + 1];
+          if (nextMidi - curMidi === 2) {
+            blackCount++;
+            const midi = curMidi + 1;
+            const leftPct = ((i + 1) / totalWhites) * 100;
             const label = `${noteNames[midi % 12]}${Math.floor(midi / 12) - 1}`;
             const pcKey = keyLabels[midi] || '';
             const btn = document.createElement('button');
             btn.type = 'button';
+            btn.tabIndex = -1;
             btn.className = 'key-black font-mono';
             btn.style.left = `${leftPct}%`;
+            btn.style.width = `${blackWidthPct.toFixed(3)}%`;
             btn.dataset.midi = String(midi);
             if (mapKeysMode && pendingBindMidi === midi) {
               btn.style.outline = '2px solid var(--primary)';
@@ -1177,13 +1256,55 @@
             }
             btn.textContent = pcKey || (mapKeysMode ? '?' : '');
             btn.addEventListener('pointerdown', (e) => handleKeyPointerDown(e, midi, label, btn));
-            btn.addEventListener('pointerup', () => { if (!mapKeysMode) noteOff(midi, btn); });
-            btn.addEventListener('pointerleave', () => { if (!mapKeysMode) noteOff(midi, btn); });
-            btn.addEventListener('pointercancel', () => { if (!mapKeysMode) noteOff(midi, btn); });
+            btn.addEventListener('pointerup', (e) => handleKeyPointerUp(e, midi, btn));
+            btn.addEventListener('pointercancel', (e) => handleKeyPointerUp(e, midi, btn));
             bed.appendChild(btn);
-          });
+          }
         }
+
+        const totalKeys = totalWhites + blackCount;
+        const firstMidi = whites[0];
+        const lastMidi = whites[totalWhites - 1];
+        const firstLbl = `${noteNames[firstMidi % 12]}${Math.floor(firstMidi / 12) - 1}`;
+        const lastLbl = `${noteNames[lastMidi % 12]}${Math.floor(lastMidi / 12) - 1}`;
+        const cntEl = document.getElementById('keysCountLbl');
+        const titleEl = document.getElementById('pianoHeaderTitle');
+        const rngEl = document.getElementById('pianoRangeLbl');
+        const shiftWrap = document.getElementById('pianoOctShiftWrap');
+        if (cntEl) cntEl.textContent = String(totalKeys);
+        if (titleEl) titleEl.textContent = `Piano · ${firstLbl} a ${lastLbl} (${totalKeys} teclas)`;
+        if (rngEl) rngEl.textContent = `${firstLbl}–${lastLbl}`;
+        if (shiftWrap) shiftWrap.classList.toggle('hidden', totalWhites >= ALL_WHITES_C1_C6.length);
       }
+
+      document.getElementById('keysLessBtn')?.addEventListener('click', () => {
+        const prevCenter = startWhiteOffset + visibleWhiteCount / 2;
+        visibleWhiteCount = Math.max(8, visibleWhiteCount - 2);
+        startWhiteOffset = Math.max(0, Math.min(ALL_WHITES_C1_C6.length - visibleWhiteCount, Math.round(prevCenter - visibleWhiteCount / 2)));
+        savePianoSize();
+        renderFullKeyboard();
+        refocusPiano();
+      });
+      document.getElementById('keysMoreBtn')?.addEventListener('click', () => {
+        const prevCenter = startWhiteOffset + visibleWhiteCount / 2;
+        visibleWhiteCount = Math.min(ALL_WHITES_C1_C6.length, visibleWhiteCount + 2);
+        startWhiteOffset = Math.max(0, Math.min(ALL_WHITES_C1_C6.length - visibleWhiteCount, Math.round(prevCenter - visibleWhiteCount / 2)));
+        savePianoSize();
+        renderFullKeyboard();
+        refocusPiano();
+      });
+      document.getElementById('startOctDown')?.addEventListener('click', () => {
+        startWhiteOffset = Math.max(0, startWhiteOffset - 7);
+        savePianoSize();
+        renderFullKeyboard();
+        refocusPiano();
+      });
+      document.getElementById('startOctUp')?.addEventListener('click', () => {
+        startWhiteOffset = Math.min(ALL_WHITES_C1_C6.length - visibleWhiteCount, startWhiteOffset + 7);
+        savePianoSize();
+        renderFullKeyboard();
+        refocusPiano();
+      });
 
       // ======= PROTECCIÓN DE FOCO DEL PIANO (agregar/ajustar FX nunca quita el foco al teclado) =======
       document.addEventListener('mousedown', (e) => {
