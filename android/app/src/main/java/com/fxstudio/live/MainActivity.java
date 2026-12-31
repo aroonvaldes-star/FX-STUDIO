@@ -340,7 +340,7 @@ public class MainActivity extends Activity {
         if (path.startsWith("api/")) {
             String json = "{\"ok\":false,\"offline\":true,\"demucs\":false,\"error\":\"Modo local Android (usa PC LAN para Demucs/VDJ)\"}";
             if (path.equals("api/update/check")) {
-                json = "{\"ok\":true,\"currentVersion\":\"3.2.2\",\"latestVersion\":\"3.2.2\",\"updateAvailable\":false}";
+                json = "{\"ok\":true,\"currentVersion\":\"3.2.4\",\"latestVersion\":\"3.2.4\",\"updateAvailable\":false}";
             }
             return new WebResourceResponse("application/json", "UTF-8", 200, "OK", headers,
                     new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
@@ -442,39 +442,109 @@ public class MainActivity extends Activity {
         runOnUiThread(this::styleNavButtons);
     }
 
+    private String pcBase = null; // p.ej. http://192.168.1.50:8770 cuando está conectado a la PC
+
     private void loadLocalPage(String page) {
         currentTab = normalizeRoute(page);
         styleNavButtons();
-        webView.loadUrl(BASE_LOCAL_URL + currentTab);
+        if (pcBase != null) {
+            webView.loadUrl(pcBase + "/" + currentTab);
+        } else {
+            webView.loadUrl(BASE_LOCAL_URL + currentTab);
+        }
+    }
+
+    private void goOffline() {
+        pcBase = null;
+        loadLocalPage("panel_fx_studio.html");
+        Toast.makeText(this, "Modo Local (sin PC)", Toast.LENGTH_SHORT).show();
     }
 
     private void showLanDialog() {
         EditText input = new EditText(this);
-        input.setHint("Ej: 192.168.1.50:8770");
-        input.setText(prefs.getString("pc_lan_url", "http://192.168.1.100:8770/studio"));
+        input.setHint("Ej: 192.168.1.50");
+        input.setText(prefs.getString("pc_lan_host", "192.168.1."));
         input.setSingleLine(true);
+        input.setSelection(input.getText().length());
 
         new AlertDialog.Builder(this)
-                .setTitle("Conectar a FX Studio en tu PC (Wi-Fi / USB)")
-                .setMessage("Ingresa la IP de tu PC con iniciar_panel_vdj.py en puerto 8770, o usa el Modo Local Offline (6 Decks, Waveforms VDJ, Piano C1–C6, Pad 3×3 y 25 instrumentos HD incluidos):")
+                .setTitle("Conectar a FX Studio en tu PC")
+                .setMessage("Wi-Fi: escribe la IP que muestra la ventana negra de FX Studio en la PC (\"Celular por Wi-Fi\"). "
+                        + "Teléfono y PC deben estar en la misma red.\n\nUSB: activa Depuración USB, conecta el cable y pulsa \"USB (ADB)\".")
                 .setView(input)
-                .setPositiveButton("Conectar PC", (d, w) -> {
-                    String raw = input.getText().toString().trim();
-                    if (raw.isEmpty()) return;
-                    if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
-                        raw = "http://" + raw;
+                .setPositiveButton("Wi-Fi LAN", (d, w) -> {
+                    String base = normalizePcBase(input.getText().toString());
+                    if (base == null) {
+                        Toast.makeText(this, "IP inválida", Toast.LENGTH_SHORT).show();
+                        return;
                     }
-                    if (!raw.contains(":8770") && !raw.contains(":8089") && !raw.matches("^https?://[^/]+:\\d+.*")) {
-                        raw = raw + ":8770/studio";
-                    } else if (!raw.substring(raw.indexOf("://") + 3).contains("/")) {
-                        raw = raw + "/studio";
-                    }
-                    prefs.edit().putString("pc_lan_url", raw).apply();
-                    webView.loadUrl(raw);
+                    prefs.edit().putString("pc_lan_host", input.getText().toString().trim()).apply();
+                    connectToPc(base, "Wi-Fi");
                 })
-                .setNeutralButton("Modo Local Offline", (d, w) -> loadLocalPage("panel_fx_studio.html"))
-                .setNegativeButton("Cancelar", null)
+                .setNeutralButton("USB (ADB)", (d, w) -> connectToPc("http://127.0.0.1:8770", "USB ADB"))
+                .setNegativeButton("Modo Local", (d, w) -> goOffline())
                 .show();
+    }
+
+    private String normalizePcBase(String raw) {
+        String r = raw == null ? "" : raw.trim();
+        if (r.isEmpty()) return null;
+        r = r.replaceFirst("^https?://", "");
+        int slash = r.indexOf('/');
+        if (slash >= 0) r = r.substring(0, slash);
+        if (r.isEmpty()) return null;
+        if (!r.contains(":")) r = r + ":8770";
+        return "http://" + r;
+    }
+
+    private void connectToPc(String base, String label) {
+        Toast.makeText(this, "Buscando FX Studio en " + base + " ...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String err = null;
+            java.net.HttpURLConnection conn = null;
+            try {
+                java.net.URL url = new java.net.URL(base + "/api/ping");
+                conn = (java.net.HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(3500);
+                conn.setReadTimeout(3500);
+                conn.setUseCaches(false);
+                int code = conn.getResponseCode();
+                if (code != 200) err = "El puente respondió HTTP " + code;
+            } catch (java.net.ConnectException e) {
+                err = "Conexión rechazada";
+            } catch (java.net.SocketTimeoutException e) {
+                err = "Sin respuesta (tiempo agotado)";
+            } catch (Exception e) {
+                err = e.getClass().getSimpleName() + ": " + e.getMessage();
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            final String error = err;
+            runOnUiThread(() -> {
+                if (error == null) {
+                    prefs.edit().putString("pc_lan_url", base + "/studio").apply();
+                    pcBase = base;
+                    loadLocalPage("panel_fx_studio.html");
+                    Toast.makeText(this, "Conectado a la PC por " + label, Toast.LENGTH_SHORT).show();
+                } else {
+                    String hint = "USB ADB".equals(label)
+                            ? "• Activa Opciones de desarrollador > Depuración USB y acepta la huella RSA en el teléfono.\n"
+                              + "• En la PC debe estar abierto FX Studio (iniciar_panel_vdj.py) y tener adb (platform-tools).\n"
+                              + "• O ejecuta en la PC: adb reverse tcp:8770 tcp:8770"
+                            : "• Abre FX Studio en la PC (la ventana negra muestra la IP correcta).\n"
+                              + "• Teléfono y PC en la MISMA red Wi-Fi (no datos móviles ni red de invitados).\n"
+                              + "• Permite Python en el Firewall de Windows, o como Administrador:\n"
+                              + "  netsh advfirewall firewall add rule name=\"FX Studio Bridge 8770\" dir=in action=allow protocol=TCP localport=8770 profile=any";
+                    new AlertDialog.Builder(this)
+                            .setTitle("No se pudo conectar (" + label + ")")
+                            .setMessage(base + "\n" + error + "\n\n" + hint)
+                            .setPositiveButton("Reintentar", (d2, w2) -> connectToPc(base, label))
+                            .setNeutralButton("Cambiar IP", (d2, w2) -> showLanDialog())
+                            .setNegativeButton("Cerrar", null)
+                            .show();
+                }
+            });
+        }).start();
     }
 
     @Override

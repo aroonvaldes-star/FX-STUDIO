@@ -117,11 +117,25 @@
     document.documentElement.style.setProperty('--accent', hex);
   }
 
+  const PC_BASE_KEY = 'fxstudio_pc_base';
+
   function isSameOriginBridge() {
-    return (
-      location.protocol === 'http:' &&
-      (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
-    );
+    // Cualquier página servida por http(s) desde el propio puente (127.0.0.1, localhost o IP LAN de la PC)
+    // usa rutas relativas. Solo el modo local de Android (appassets) o file:// necesitan sondear.
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return false;
+    if (/appassets\.androidplatform\.net$/i.test(location.hostname)) return false;
+    return true;
+  }
+
+  async function probeBase(base, timeoutMs) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), timeoutMs);
+      const r = await fetch(base + '/api/ping', { signal: ctrl.signal, cache: 'no-store' });
+      clearTimeout(t);
+      if (r.ok) return true;
+    } catch (_) {}
+    return false;
   }
 
   async function resolveApiBase() {
@@ -132,27 +146,41 @@
     }
     if (probingPromise) return probingPromise;
     probingPromise = (async () => {
-      const candidates = ['http://127.0.0.1:8770', 'http://127.0.0.1:8765'];
+      const candidates = [];
+      try {
+        const saved = (localStorage.getItem(PC_BASE_KEY) || '').trim().replace(/\/+$/, '');
+        if (saved) candidates.push(saved);
+      } catch (_) {}
+      // 127.0.0.1 funciona en el teléfono cuando la PC aplica `adb reverse tcp:8770 tcp:8770` (USB / ADB Wi-Fi)
+      candidates.push('http://127.0.0.1:8770', 'http://127.0.0.1:8765');
       for (const base of candidates) {
-        try {
-          const ctrl = new AbortController();
-          const t = setTimeout(() => ctrl.abort(), 900);
-          const r = await fetch(base + '/api/info', { signal: ctrl.signal });
-          clearTimeout(t);
-          if (r.ok) {
-            resolvedApiBase = base;
-            return base;
-          }
-        } catch (_) {}
+        if (await probeBase(base, 2500)) {
+          resolvedApiBase = base;
+          probingPromise = null;
+          return base;
+        }
       }
-      resolvedApiBase = 'http://127.0.0.1:8770';
-      return resolvedApiBase;
+      // Sin puente: no se cachea para volver a intentar en la siguiente llamada (tras 8 s)
+      setTimeout(() => { probingPromise = null; }, 8000);
+      return candidates[0];
     })();
     return probingPromise;
   }
 
+  function setPcBase(base) {
+    const clean = String(base || '').trim().replace(/\/+$/, '');
+    try {
+      if (clean) localStorage.setItem(PC_BASE_KEY, clean);
+      else localStorage.removeItem(PC_BASE_KEY);
+    } catch (_) {}
+    resolvedApiBase = null;
+    probingPromise = null;
+  }
+
   function apiUrlSync(path) {
-    const base = resolvedApiBase !== null ? resolvedApiBase : (isSameOriginBridge() ? '' : 'http://127.0.0.1:8770');
+    let saved = '';
+    try { saved = (localStorage.getItem(PC_BASE_KEY) || '').replace(/\/+$/, ''); } catch (_) {}
+    const base = resolvedApiBase !== null ? resolvedApiBase : (isSameOriginBridge() ? '' : (saved || 'http://127.0.0.1:8770'));
     return base + path;
   }
 
@@ -252,6 +280,7 @@
     saveSettings,
     applyTheme,
     resolveApiBase,
+    setPcBase,
     apiUrlSync,
     apiFetch,
     sendVdj,

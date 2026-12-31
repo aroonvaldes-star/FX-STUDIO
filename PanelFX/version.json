@@ -1,11 +1,11 @@
 {
   "app": "FX STUDIO 6 DECKS",
-  "version": "3.2.3",
+  "version": "3.2.4",
   "updatedAt": "2026-12-30T00:20:49Z",
   "files": {
     "panel_efectos_dj.html": "258da5d08b411b0b4bd5941ae1f364fa6adcfda18d0e220adb5fe8d1c23db4c0",
     "panel_fx.css": "868e8647826b27f48c8a030423d37cb4b315851480526634685e8bf05bc5711e",
-    "iniciar_panel_vdj.py": "4f6e6520c500d648a058965684c589b69345239e457032a17642da8b7ccbeced",
+    "iniciar_panel_vdj.py": "01e5f7dff6df388cb83a0e2a8a368ec6234250c9d1d9abfcb73839db9bd6e906",
     "fx_studio_desktop.py": "173ab33840348c3ba7f56951d3d36ac06962b001b743b2ef48467300187068d7",
     "fx_studio_upgrade.py": "e4ac0f6fcc4de807596c520003db2db37643c14d3c7cf32ac22e468fe6ed7374",
     "actualizar_fx_studio.py": "39677a6bca7d6f71cdd39d637fde6bd617ccef1c442c5f917c03cd9ed4dc0e4e",
@@ -28,7 +28,7 @@
     "instalar_linux.sh": "741f30a6e63909bc70b76a4fea05a82cfaf297f95d6e49e492154e972f5bea12",
     "instalar_windows.bat": "e7ae7166ffaf0abb041ab8170cf30c63568d6c196a45b9066c9522450ec64b3f",
     "panel_fx_studio.html": "aa6a42ce4eac623a183507c70e6dfcb1ed7453cbab30cb6369aa03aff7004600",
-    "fx_sync.js": "d833521f0ae266830c66a3f28516c39ed936c220c6f11e594c4c7f1190c4a812",
+    "fx_sync.js": "dc85bed71a716352d396356ec4c117a1ffad29180320c53f2d01b024def5a095",
     "vdj_waveforms.js": "27ab61954387968fa712add929b6eb940f729e96791bab123cd035987f16cc70",
     "instrument_sampler.js": "ab3968160b5f0d5a7d56ce0a15e4e741ab6b8a5a8b1287da4992aa3cfd7a911f",
     "ventana_piano.html": "44334926ee065b584d75c973a658863eba3f4af00a0a1c25693d12c510b3422d",

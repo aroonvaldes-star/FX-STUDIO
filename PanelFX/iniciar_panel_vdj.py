@@ -2604,6 +2604,11 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "devices": devs, "count": len(devs), "port": srv_port})
             return
 
+        if parsed.path == "/api/ping":
+            srv_port = self.server.server_address[1] if hasattr(self.server, "server_address") else DEFAULT_PANEL_PORT
+            self._send_json(200, {"ok": True, "bridge": True, "lanIp": _get_lan_ip(), "port": srv_port})
+            return
+
         if parsed.path == "/api/info":
             plugins = scan_vdj_sound_effects(self.vdj_dir)
             catalog = scan_vdj_full_catalog(self.vdj_dir, plugins)
@@ -3136,10 +3141,24 @@ def _find_adb_bin() -> str | None:
     found = shutil.which("adb")
     if found:
         return found
+    exe = "adb.exe" if sys.platform == "win32" else "adb"
     candidates = [
-        Path.home() / "Android" / "Sdk" / "platform-tools" / ("adb.exe" if sys.platform == "win32" else "adb"),
+        SCRIPT_DIR / "platform-tools" / exe,
+        SCRIPT_DIR.parent / "platform-tools" / exe,
+        Path.home() / "Android" / "Sdk" / "platform-tools" / exe,
         Path.home() / ".local" / "bin" / "adb",
     ]
+    if sys.platform == "win32":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            candidates.append(Path(local_app) / "Android" / "Sdk" / "platform-tools" / exe)
+            candidates.extend(sorted(
+                (Path(local_app) / "Microsoft" / "WinGet" / "Packages").glob("Google.PlatformTools*/platform-tools/adb.exe")
+            ))
+        for env_name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+            if os.environ.get(env_name):
+                candidates.append(Path(os.environ[env_name]) / "platform-tools" / exe)
+        candidates.append(Path("C:/platform-tools/adb.exe"))
     for c in candidates:
         if c.is_file():
             return str(c)
@@ -3226,6 +3245,33 @@ def _adb_auto_sync_once(port: int = DEFAULT_PANEL_PORT) -> list[dict]:
         return list(ADB_CONNECTED_DEVICES)
 
 
+def _ensure_windows_firewall_rule(port: int) -> None:
+    """Abre el puerto del puente en el Firewall de Windows (redes privadas y públicas) para la conexión LAN."""
+    if sys.platform != "win32":
+        return
+    rule = f"FX Studio Bridge {port}"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        chk = subprocess.run(
+            ["netsh", "advfirewall", "firewall", "show", "rule", f"name={rule}"],
+            capture_output=True, text=True, timeout=5, creationflags=flags
+        )
+        if chk.returncode == 0 and rule in (chk.stdout or ""):
+            return
+        add = subprocess.run(
+            ["netsh", "advfirewall", "firewall", "add", "rule", f"name={rule}", "dir=in", "action=allow",
+             "protocol=TCP", f"localport={port}", "profile=private,public,domain"],
+            capture_output=True, text=True, timeout=5, creationflags=flags
+        )
+        if add.returncode == 0:
+            print(f"[LAN] Regla de Firewall creada: puerto {port} abierto para el celular.")
+        else:
+            print(f"[LAN] AVISO: no se pudo abrir el puerto {port} en el Firewall (ejecuta una vez como Administrador):")
+            print(f'      netsh advfirewall firewall add rule name="{rule}" dir=in action=allow protocol=TCP localport={port} profile=any')
+    except Exception:
+        pass
+
+
 def _start_adb_monitor(port: int = DEFAULT_PANEL_PORT) -> None:
     def _loop() -> None:
         while True:
@@ -3304,6 +3350,13 @@ def main() -> None:
             time.sleep(1.5)
             AI_STEMS.scan_music_folder(auto_separate=True)
         threading.Thread(target=_auto_start_scan, daemon=True, name="demucs-autostart").start()
+
+    _ensure_windows_firewall_rule(args.port)
+    lan_ip_now = _get_lan_ip()
+    print(f"  Celular por Wi-Fi : http://{lan_ip_now}:{args.port}/studio  (misma red Wi-Fi)")
+    print(f"  Celular por USB   : activa Depuración USB -> se aplica 'adb reverse' automático")
+    print(f"  ADB detectado     : {_find_adb_bin() or 'NO (instala Android platform-tools)'}")
+    print("=" * 72)
 
     _start_adb_monitor(args.port)
     if not args.no_browser:
