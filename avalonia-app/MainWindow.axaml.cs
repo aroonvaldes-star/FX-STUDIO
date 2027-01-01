@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
@@ -7,10 +8,12 @@ namespace FXStudioAvalonia;
 public partial class MainWindow : Window
 {
     private const string BaseUrl = "http://127.0.0.1:8770";
+    private Process? _bridgeProcess;
 
     public MainWindow()
     {
         InitializeComponent();
+        Closed += OnWindowClosed;
     }
 
     private void OpenUrl(string path)
@@ -31,6 +34,12 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (_bridgeProcess is { HasExited: false })
+            {
+                StatusText.Text = "El puente Python + Demucs ya está activo en http://127.0.0.1:8770";
+                return;
+            }
+
             var candidates = new[]
             {
                 Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "PanelFX", "iniciar_panel_vdj.py")),
@@ -43,17 +52,59 @@ public partial class MainWindow : Window
                 StatusText.Text = "No se encontró PanelFX/iniciar_panel_vdj.py";
                 return;
             }
-            Process.Start(new ProcessStartInfo("python3", $"\"{script}\" --port 8770 --no-browser")
+
+            var interpreters = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+                ? new[] { ("python", $"\"{script}\" --port 8770 --no-browser --no-auto-stems"), ("py", $"-3 \"{script}\" --port 8770 --no-browser --no-auto-stems") }
+                : new[] { ("python3", $"\"{script}\" --port 8770 --no-browser --no-auto-stems"), ("python", $"\"{script}\" --port 8770 --no-browser --no-auto-stems") };
+
+            Exception? lastError = null;
+            foreach (var (exe, args) in interpreters)
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = Path.GetDirectoryName(script) ?? AppContext.BaseDirectory
-            });
-            StatusText.Text = "Puente Python + Demucs iniciado en http://127.0.0.1:8770";
+                try
+                {
+                    _bridgeProcess = Process.Start(new ProcessStartInfo(exe, args)
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        WorkingDirectory = Path.GetDirectoryName(script) ?? AppContext.BaseDirectory
+                    });
+                    if (_bridgeProcess != null)
+                    {
+                        StatusText.Text = "Puente Python + Demucs iniciado en http://127.0.0.1:8770";
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                }
+            }
+
+            StatusText.Text = $"Error al iniciar puente: {lastError?.Message ?? "Python no encontrado"}";
         }
         catch (Exception ex)
         {
             StatusText.Text = $"Error al iniciar puente: {ex.Message}";
+        }
+    }
+
+    private void OnWindowClosed(object? sender, EventArgs e)
+    {
+        if (_bridgeProcess == null) return;
+        try
+        {
+            if (!_bridgeProcess.HasExited)
+            {
+                _bridgeProcess.Kill(true);
+            }
+        }
+        catch
+        {
+        }
+        finally
+        {
+            try { _bridgeProcess.Dispose(); } catch { }
+            _bridgeProcess = null;
         }
     }
 

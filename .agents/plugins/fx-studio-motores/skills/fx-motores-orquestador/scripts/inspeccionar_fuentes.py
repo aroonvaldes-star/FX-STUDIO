@@ -30,7 +30,7 @@ TEXT_EXTS = {
     ".ps1", ".bat", ".sh", ".rs", ".toml", ".gradle", ".java", ".kt", ".md", ".txt",
 }
 NOISE_SEGMENTS = {".git", "node_modules", "bin", "obj", "target", "__pycache__", ".gradle", "build"}
-MARKER_RE = re.compile(r"\b(TODO|FIXME|HACK|XXX|WIP|NotImplementedError|NotImplementedException)\b")
+MARKER_RE = re.compile(r"(?:(?://|#|<!--|\*)\s*TODO\b|\bTODO\s*[:(]|\b(?:FIXME|HACK|XXX|NotImplementedError|NotImplementedException)\b)")
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -94,7 +94,7 @@ def scan_markers(path: Path, repo_root: Path) -> list[dict[str, Any]]:
             hits.append({
                 "archivo": path.relative_to(repo_root).as_posix(),
                 "linea": idx,
-                "marcador": m.group(1),
+                "marcador": m.group(0).strip(),
                 "extracto": line.strip()[:120],
             })
     return hits

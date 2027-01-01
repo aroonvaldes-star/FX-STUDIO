@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FXStudio VERSION 1.0.0 LANGUAGES C CXX)
+project(FXStudio VERSION 3.4.6 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,9 +33,12 @@ target_include_directories(FXStudio PRIVATE
 target_compile_definitions(FXStudio PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
-    JUCE_ALSA=1
     JUCE_JACK=0
 )
+
+if(UNIX AND NOT APPLE)
+    target_compile_definitions(FXStudio PUBLIC JUCE_ALSA=1)
+endif()
 
 target_link_libraries(FXStudio PRIVATE
     juce::juce_audio_utils
