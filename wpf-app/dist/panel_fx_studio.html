@@ -795,7 +795,7 @@
           eng.duration = maxDur;
           eng.offset = 0;
           deck.song = payload.name;
-          deck.demucs = { trackId: payload.trackId, name: payload.name, urls: payload.urls };
+          deck.demucs = { trackId: payload.trackId, name: payload.name, urls: payload.urls, vdjFilepath: deck.vdjFilepath || '' };
           persistDecks();
           if (wasPlaying) {
             deck.playing = true;
@@ -1981,7 +1981,7 @@
 
       let pollingVdj = false;
       async function pollVdjOnce() {
-        if (!settings.vdjConnected || pollingVdj || document.hidden) return;
+        if (!settings.vdjConnected || pollingVdj) return;
         pollingVdj = true;
         try {
           const r = await FXSync.sendVdj('query', TELEMETRY_SCRIPT);
@@ -2006,10 +2006,38 @@
               const totalSec = parseVdjTimeSec(parts[base + 8]);
               const filepath = parts[base + 9].trim();
               const beat2 = parseFloat(parts[base + 10]);
-              const songLbl = artist && title ? `${artist} — ${title}` : (title || artist || d.song);
+              // Nombre de pista: Artista — Título; si no hay tags, usar el nombre del archivo.
+              const fileBase = filepath ? filepath.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') : '';
+              const vdjSong = artist && title ? `${artist} — ${title}` : (title || artist || fileBase);
+              const eng = deckAudio.get(d.id);
+              const hasLocalAudio = Boolean(eng && (eng.singleBuffer || eng.stemBuffers));
+              // Solo conservar el nombre de Demucs si los stems locales pertenecen exactamente a esta misma pista de VDJ.
+              const localDemucsActive = Boolean(eng && eng.stemBuffers && d.demucs);
+              const demucsMatchesVdj = localDemucsActive
+                && Boolean(d.demucs.vdjFilepath)
+                && Boolean(filepath)
+                && d.demucs.vdjFilepath === filepath;
+              if (!filepath && d.vdjFilepath) {
+                // La pista se descargó de este deck en VirtualDJ
+                d.vdjFilepath = '';
+                d.vdjWave = null;
+                d.vdjTotalSec = 0;
+                changed = true;
+              }
+              // Prioridad: Demucs de esta misma pista > pista de VirtualDJ > audio local cargado > sin pista.
+              let songLbl = '';
+              if (demucsMatchesVdj) {
+                songLbl = d.demucs.name || d.song || vdjSong;
+              } else if (vdjSong) {
+                songLbl = vdjSong;
+              } else if (hasLocalAudio) {
+                songLbl = d.song || (d.demucs && d.demucs.name) || '';
+              } else {
+                songLbl = 'Sin pista en VirtualDJ';
+              }
               if (d.playing !== playing) { d.playing = playing; changed = true; }
               if (!Number.isNaN(bpm) && bpm > 40 && Math.abs(d.bpm - bpm) > 0.05) { d.bpm = bpm; changed = true; }
-              if (songLbl && d.song !== songLbl && !d.demucs) { d.song = songLbl; changed = true; }
+              if (songLbl && d.song !== songLbl) { d.song = songLbl; changed = true; }
               if (d.synced !== synced) { d.synced = synced; changed = true; }
               if (d.loopOn !== loopOn) { d.loopOn = loopOn; changed = true; }
               if (!Number.isNaN(loopSz) && loopSz > 0 && d.loopSize !== loopSz) { d.loopSize = loopSz; changed = true; }
@@ -2029,7 +2057,7 @@
                 ensureVdjRemoteWaveform(d, filepath);
               }
             }
-            if (changed) renderDecks();
+            if (changed) { persistDecks(); renderDecks(); }
           }
         } catch (_) {}
         pollingVdj = false;
@@ -2223,7 +2251,7 @@
       // =====================================================================
       // AVISO AUTOMÁTICO DE ACTUALIZACIONES (GitHub Releases + actualización directa)
       // =====================================================================
-      const LOCAL_APP_VERSION = '3.4.5';
+      const LOCAL_APP_VERSION = '3.4.6';
       const DISMISSED_VER_KEY = 'fxstudio_dismissed_update_v1';
       let latestCheckedInfo = null;
 
@@ -2342,9 +2370,10 @@
       setInterval(() => { if (!document.hidden) checkAppUpdates(false); }, 30 * 60 * 1000);
       setInterval(() => { if (!document.hidden) probeBridgeAndDemucs(); }, 12000);
       (function scheduleVdjPoll() {
-        const delay = document.hidden ? 3000 : (settings.vdjConnected ? 450 : 2500);
+        // La telemetría (títulos, artistas, BPM, play) se consulta siempre, aunque la ventana esté oculta o minimizada.
+        const delay = settings.vdjConnected ? 450 : 2500;
         setTimeout(async () => {
-          if (!document.hidden) await pollVdjOnce();
+          await pollVdjOnce();
           scheduleVdjPoll();
         }, delay);
       })();

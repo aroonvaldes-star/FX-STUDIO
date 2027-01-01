@@ -32,8 +32,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Lanzador nativo de FX Studio para VirtualDJ y Mixxx")]
 [assembly: AssemblyCompany("FX Studio")]
 [assembly: AssemblyProduct("FX Studio")]
-[assembly: AssemblyVersion("3.4.5.0")]
-[assembly: AssemblyFileVersion("3.4.5.0")]
+[assembly: AssemblyVersion("3.4.6.0")]
+[assembly: AssemblyFileVersion("3.4.6.0")]
 
 namespace FxStudio
 {
