@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
+using FXStudioWPF.Sync;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -12,8 +14,12 @@ public partial class MainWindow : Window
 {
     private const int Port = 8770;
     private const string VirtualHost = "fxstudio.local";
+    private const string SyncInstanceName = "FXStudio_6Decks";
     private static readonly string StudioUrl = $"http://127.0.0.1:{Port}/studio";
+    private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromMilliseconds(500) };
+
     private Process? _bridgeProcess;
+    private SyncManager? _syncManager;
     private readonly string _distFolder;
     private CoreWebView2Environment? _webViewEnv;
     private readonly List<Window> _childWindows = new();
@@ -29,6 +35,7 @@ public partial class MainWindow : Window
 
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
+        InitializeSyncManager();
         await EnsurePythonBridgeAsync();
 
         var userDataDir = Path.Combine(
@@ -59,6 +66,91 @@ public partial class MainWindow : Window
         }
     }
 
+    private void InitializeSyncManager()
+    {
+        try
+        {
+            _syncManager = new SyncManager(SyncInstanceName);
+            _syncManager.CommandReceived += OnMmfCommandReceived;
+            _syncManager.DecksStateChanged += OnMmfDecksStateChanged;
+        }
+        catch
+        {
+            // Continuar sin MMF si el entorno restringe objetos nombrados de sesión
+            _syncManager = null;
+        }
+    }
+
+    private void OnMmfCommandReceived(MemoryMappedFileSync.SyncCommand command)
+    {
+        PostSyncEventToWebView("mmf_command", command);
+    }
+
+    private void OnMmfDecksStateChanged(List<MemoryMappedFileSync.DeckState> decks)
+    {
+        PostSyncEventToWebView("mmf_decks", decks);
+    }
+
+    private void PostSyncEventToWebView(string eventType, object payload)
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(new { type = eventType, payload });
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                try
+                {
+                    StudioWebView.CoreWebView2?.PostWebMessageAsJson(json);
+                }
+                catch
+                {
+                }
+            });
+        }
+        catch
+        {
+        }
+    }
+
+    private void HandleWebSyncMessage(string rawJson)
+    {
+        if (_syncManager == null || string.IsNullOrWhiteSpace(rawJson)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            if (!doc.RootElement.TryGetProperty("type", out var typeProp)) return;
+            var msgType = typeProp.GetString();
+            if (msgType == "mmf_set_playing" &&
+                doc.RootElement.TryGetProperty("deckId", out var deckProp) &&
+                doc.RootElement.TryGetProperty("playing", out var playingProp))
+            {
+                var deckId = deckProp.GetString();
+                if (!string.IsNullOrEmpty(deckId))
+                {
+                    _syncManager.SetDeckPlaying(deckId, playingProp.GetBoolean());
+                }
+            }
+            else if (msgType == "mmf_set_volume" &&
+                     doc.RootElement.TryGetProperty("deckId", out var volDeckProp) &&
+                     doc.RootElement.TryGetProperty("volume", out var volProp))
+            {
+                var deckId = volDeckProp.GetString();
+                if (!string.IsNullOrEmpty(deckId))
+                {
+                    _syncManager.SetDeckVolume(deckId, volProp.GetDouble());
+                }
+            }
+            else if (msgType == "mmf_request_state")
+            {
+                PostSyncEventToWebView("mmf_decks", _syncManager.GetAllDecksState());
+            }
+        }
+        catch
+        {
+            // Ignorar mensajes que no pertenezcan al canal MMF
+        }
+    }
+
     private void ConfigureCoreWebView(CoreWebView2 core)
     {
         core.Settings.AreDevToolsEnabled = false;
@@ -71,6 +163,17 @@ public partial class MainWindow : Window
                 _distFolder,
                 CoreWebView2HostResourceAccessKind.Allow);
         }
+
+        core.WebMessageReceived += (_, msgArgs) =>
+        {
+            try
+            {
+                HandleWebSyncMessage(msgArgs.WebMessageAsJson);
+            }
+            catch
+            {
+            }
+        };
 
         // Conceder automáticamente micrófono, MIDI y portapapeles para orígenes locales
         core.PermissionRequested += (_, permArgs) =>
@@ -157,17 +260,36 @@ public partial class MainWindow : Window
         return ("FX Studio — Panel Clásico VirtualDJ", 1380, 880);
     }
 
-    private async Task<bool> IsServerReadyAsync()
+    private static async Task<bool> IsServerReadyAsync()
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(500) };
-            var resp = await http.GetAsync(StudioUrl);
+            using var resp = await SharedHttp.GetAsync(StudioUrl);
             return resp.IsSuccessStatusCode;
         }
         catch
         {
             return false;
+        }
+    }
+
+    private static void StopProcessSafe(ref Process? process)
+    {
+        if (process == null) return;
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(true);
+            }
+        }
+        catch
+        {
+        }
+        finally
+        {
+            try { process.Dispose(); } catch { }
+            process = null;
         }
     }
 
@@ -200,12 +322,16 @@ public partial class MainWindow : Window
                 for (var i = 0; i < 16; i++)
                 {
                     if (await IsServerReadyAsync()) return;
+                    if (_bridgeProcess is { HasExited: true }) break;
                     await Task.Delay(250);
                 }
+
+                // Cerrar intento fallido para evitar procesos Python huérfanos antes de probar el siguiente intérprete
+                StopProcessSafe(ref _bridgeProcess);
             }
             catch
             {
-                // Intentar siguiente ejecutable de Python o usar modo offline https://fxstudio.local/
+                StopProcessSafe(ref _bridgeProcess);
             }
         }
     }
@@ -216,17 +342,16 @@ public partial class MainWindow : Window
         {
             try { child.Close(); } catch { }
         }
+
+        if (_syncManager != null)
+        {
+            _syncManager.CommandReceived -= OnMmfCommandReceived;
+            _syncManager.DecksStateChanged -= OnMmfDecksStateChanged;
+            try { _syncManager.Dispose(); } catch { }
+            _syncManager = null;
+        }
+
         try { StudioWebView.Dispose(); } catch { }
-        try
-        {
-            if (_bridgeProcess is { HasExited: false })
-            {
-                _bridgeProcess.Kill(true);
-            }
-        }
-        catch
-        {
-            // Ignorar al cerrar
-        }
+        StopProcessSafe(ref _bridgeProcess);
     }
 }
