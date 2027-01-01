@@ -1,0 +1,33 @@
+{
+  "name": "fx-studio-motores",
+  "displayName": "FX Studio Motores",
+  "version": "1.0.0",
+  "description": "Sistema multi-agente por motor para FX STUDIO: Director (DEV_LOCAL, REPOSITORIO, GRAPHIFY), Auditor, Ingeniero y agentes Co-1/Co-2 inter-motor.",
+  "logo": "assets/logo.png",
+  "category": "Developer Tools",
+  "suggestedPrompts": [
+    "Audita y repara el motor wpf-sync comparando DEV_LOCAL, REPOSITORIO y GRAPHIFY",
+    "Ejecuta el equipo completo de motores en FX STUDIO con reporte final del Director",
+    "Sincroniza Co-1 y Co-2 entre ui-web, panel-bridge y wpf-sync para validar contratos"
+  ],
+  "keywords": [
+    "fx-studio",
+    "multi-agent",
+    "motores",
+    "auditoria",
+    "ingenieria",
+    "graphify",
+    "dev-local",
+    "antigravity-plugin"
+  ],
+  "author": {
+    "name": "FX STUDIO / aroonvaldes-star",
+    "url": "https://github.com/aroonvaldes-star/FX-STUDIO"
+  },
+  "homepage": "https://github.com/aroonvaldes-star/FX-STUDIO",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aroonvaldes-star/FX-STUDIO"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,281 @@
+{
+  "version": "1.0.0",
+  "proyecto": "FX STUDIO",
+  "repositorio": "aroonvaldes-star/FX-STUDIO",
+  "fuentes_director": {
+    "DEV_LOCAL": {
+      "descripcion": "Entorno de desarrollo local del usuario (copias de trabajo, compilaciones locales como FXStudioWPF-win-x64, scripts locales y cambios sin commit).",
+      "rutas_sugeridas": [
+        "./dev_local",
+        "../FXStudioWPF-win-x64",
+        "%LOCALAPPDATA%/FXStudio6Decks"
+      ],
+      "env_var": "FX_STUDIO_DEV_LOCAL"
+    },
+    "REPOSITORIO": {
+      "descripcion": "Código fuente versionado en Git / GitHub (aroonvaldes-star/FX-STUDIO).",
+      "ruta_raiz": "."
+    },
+    "GRAPHIFY": {
+      "descripcion": "Grafo de conocimiento estructural del código (AST, dependencias, rutas de impacto y comunidades) generado con Graphify.",
+      "directorio": "graphify-out",
+      "archivos_clave": [
+        "graphify-out/graph.json",
+        "graphify-out/GRAPH_REPORT.md"
+      ],
+      "comando_instalacion": "pip install graphifyy",
+      "comando_generacion": "graphify ."
+    }
+  },
+  "roles_por_motor": [
+    {
+      "id": "director-motor",
+      "nombre": "Director de Motor",
+      "reporta_a": "Usuario / Orquestador",
+      "fuentes_obligatorias": ["DEV_LOCAL", "REPOSITORIO", "GRAPHIFY"],
+      "responsabilidad": "Estudiar, conocer y analizar el código completo del motor usando DEV_LOCAL, REPOSITORIO y GRAPHIFY; dirigir al equipo del motor y entregar el reporte final."
+    },
+    {
+      "id": "auditor-motor",
+      "nombre": "Auditor",
+      "reporta_a": "director-motor",
+      "companero": "ingeniero-motor",
+      "solo_lectura": true,
+      "responsabilidad": "Revisar todo el código del motor en busca de errores, código muerto, código sin acabar, código inservible y todo lo malo del código."
+    },
+    {
+      "id": "ingeniero-motor",
+      "nombre": "Ingeniero",
+      "reporta_a": "director-motor",
+      "companero": "auditor-motor",
+      "dirige_a": ["co1-integracion", "co2-calidad-cross"],
+      "responsabilidad": "Tomar el reporte del Auditor para planificar, buscar soluciones, corregir y modificar el código del motor dirigiendo a Co-1 y Co-2."
+    },
+    {
+      "id": "co1-integracion",
+      "nombre": "Co-1 (Soluciones e Integración)",
+      "reporta_a": "ingeniero-motor",
+      "colabora_con": ["co1-integracion@otros-motores", "co2-calidad-cross@otros-motores"],
+      "responsabilidad": "Reducir el tiempo de trabajo del Ingeniero; proponer opciones de solución y modificación; mantener todo unido para que no se rompa algo más durante el proceso."
+    },
+    {
+      "id": "co2-calidad-cross",
+      "nombre": "Co-2 (Optimización, Construcción y Verificación Cross-Motor)",
+      "reporta_a": "ingeniero-motor",
+      "colabora_con": ["co1-integracion@otros-motores", "co2-calidad-cross@otros-motores"],
+      "responsabilidad": "Reducir el tiempo de trabajo del Ingeniero; trabajar con Co-1 y Co-2 de otros motores para optimizar, mejorar y construir el código; corroborar que no haya fallas después del trabajo hecho."
+    }
+  ],
+  "motores": [
+    {
+      "id": "audio-dsp",
+      "nombre": "Motor Audio & DSP Nativo (C++/JUCE)",
+      "rutas_repo": [
+        "FXStudio"
+      ],
+      "archivos_clave": [
+        "FXStudio/CMakeLists.txt",
+        "FXStudio/Source/Main.cpp",
+        "FXStudio/Source/MainComponent.h",
+        "FXStudio/Source/FXStudioAudioEngine.h",
+        "FXStudio/Source/DSP/IsolatorEQ.h",
+        "FXStudio/Source/MixView.h",
+        "FXStudio/Source/SamplerView.h",
+        "FXStudio/Source/CreateView.h",
+        "FXStudio/Source/LibraryView.h"
+      ],
+      "motores_relacionados": ["panel-bridge", "stems-ia", "desktop-hosts"],
+      "contratos_compartidos": [
+        "Formato de audio 44.1kHz PCM / WAV 24-bit",
+        "Mapa MIDI 4 Decks y catálogo de efectos DSP",
+        "Paridad funcional Windows/Linux"
+      ],
+      "comandos_verificacion": [
+        "cmake -S FXStudio -B FXStudio/build -G Ninja -DCMAKE_BUILD_TYPE=Release"
+      ]
+    },
+    {
+      "id": "panel-bridge",
+      "nombre": "Motor Bridge Python, VirtualDJ & Mixxx",
+      "rutas_repo": [
+        "PanelFX/iniciar_panel_vdj.py",
+        "PanelFX/fx_studio_desktop.py",
+        "PanelFX/actualizar_fx_studio.py",
+        "PanelFX/fx_studio_upgrade.py",
+        "PanelFX/FXStudioLauncher.cs",
+        "PanelFX/FxStudioUpgrade.cs",
+        "PanelFX/mixxx",
+        "PanelFX/version.json",
+        "PanelFX/instalar_windows.bat",
+        "PanelFX/instalar_linux.sh",
+        "PanelFX/lanzar_windows.bat",
+        "PanelFX/lanzar_panel.sh"
+      ],
+      "archivos_clave": [
+        "PanelFX/iniciar_panel_vdj.py",
+        "PanelFX/fx_studio_desktop.py",
+        "PanelFX/mixxx/FX_MASTER_Mixxx.js",
+        "PanelFX/mixxx/FX_MASTER_Mixxx.midi.xml",
+        "PanelFX/version.json"
+      ],
+      "motores_relacionados": ["ui-web", "wpf-sync", "stems-ia", "android-mobile"],
+      "contratos_compartidos": [
+        "HTTP Bridge local en :8765 / :8770 (/studio, /api/ping, /query, /execute)",
+        "Puente VirtualDJ Network Control / DLL en 127.0.0.1:8088",
+        "Puente Android LAN/USB en :8089 (/phone)",
+        "Mapa MIDI Mixxx Canales 1-4"
+      ],
+      "comandos_verificacion": [
+        "python3 -m py_compile PanelFX/iniciar_panel_vdj.py PanelFX/fx_studio_desktop.py PanelFX/actualizar_fx_studio.py PanelFX/fx_studio_upgrade.py"
+      ]
+    },
+    {
+      "id": "ui-web",
+      "nombre": "Motor Interfaz Web & Sincronización JS",
+      "rutas_repo": [
+        "PanelFX/panel_fx_studio.html",
+        "PanelFX/panel_efectos_dj.html",
+        "PanelFX/panel_fx.css",
+        "PanelFX/fx_sync.js",
+        "PanelFX/vdj_waveforms.js",
+        "PanelFX/instrument_sampler.js",
+        "PanelFX/padmaster_sampler.js",
+        "PanelFX/padmaster_sampler.css",
+        "PanelFX/studio_tools.html",
+        "PanelFX/ventana_barra.html",
+        "PanelFX/ventana_conectar.html",
+        "PanelFX/ventana_config.html",
+        "PanelFX/ventana_demucs.html",
+        "PanelFX/ventana_microfono.html",
+        "PanelFX/ventana_midi.html",
+        "PanelFX/ventana_piano.html",
+        "PanelFX/ventana_stream.html",
+        "design"
+      ],
+      "archivos_clave": [
+        "PanelFX/panel_fx_studio.html",
+        "PanelFX/fx_sync.js",
+        "PanelFX/vdj_waveforms.js",
+        "PanelFX/instrument_sampler.js",
+        "PanelFX/panel_fx.css"
+      ],
+      "motores_relacionados": ["panel-bridge", "wpf-sync", "desktop-hosts", "android-mobile", "stems-ia"],
+      "contratos_compartidos": [
+        "Paridad estricta de assets entre PanelFX/, wpf-app/dist/ y tauri-app/dist/",
+        "Endpoints /api/* consumidos por fx_sync.js y ventanas hijas",
+        "Sincronización de BPM, fase, beatgrid, waveforms y stems"
+      ],
+      "comandos_verificacion": [
+        "node --check PanelFX/fx_sync.js && node --check PanelFX/vdj_waveforms.js && node --check PanelFX/instrument_sampler.js && node --check PanelFX/padmaster_sampler.js"
+      ]
+    },
+    {
+      "id": "wpf-sync",
+      "nombre": "Motor Host Windows WPF & MMF Sync",
+      "rutas_repo": [
+        "wpf-app"
+      ],
+      "archivos_clave": [
+        "wpf-app/FXStudioWPF.csproj",
+        "wpf-app/App.xaml",
+        "wpf-app/App.xaml.cs",
+        "wpf-app/MainWindow.xaml",
+        "wpf-app/MainWindow.xaml.cs"
+      ],
+      "patrones_dev_local": [
+        "Sync/MemoryMappedFileSync.cs",
+        "Sync/SyncManager.cs",
+        "Launch-FXStudio.ps1",
+        "Launch-FXStudio.bat",
+        "FXStudioWPF.csproj",
+        "MainWindow.xaml.cs"
+      ],
+      "motores_relacionados": ["panel-bridge", "ui-web", "stems-ia", "desktop-hosts"],
+      "contratos_compartidos": [
+        "Sincronización multi-instancia MemoryMappedFile (FXStudio_6Decks)",
+        "WebView2 host hacia http://127.0.0.1:8770/studio y carpeta dist/",
+        "Lanzamiento coordinado de PanelFX/iniciar_panel_vdj.py y stems-env"
+      ],
+      "comandos_verificacion": [
+        "dotnet build wpf-app/FXStudioWPF.csproj --no-restore"
+      ]
+    },
+    {
+      "id": "desktop-hosts",
+      "nombre": "Motor Hosts Multiplataforma (Tauri, Avalonia & CI/CD)",
+      "rutas_repo": [
+        "tauri-app",
+        "avalonia-app",
+        ".github/workflows"
+      ],
+      "archivos_clave": [
+        "tauri-app/package.json",
+        "tauri-app/src-tauri/Cargo.toml",
+        "tauri-app/src-tauri/tauri.conf.json",
+        "tauri-app/src-tauri/src/main.rs",
+        "avalonia-app/FXStudioAvalonia.csproj",
+        "avalonia-app/MainWindow.axaml.cs"
+      ],
+      "motores_relacionados": ["ui-web", "wpf-sync", "audio-dsp", "android-mobile"],
+      "contratos_compartidos": [
+        "Copia sincronizada de dist/ en tauri-app/dist/",
+        "Workflows de release en .github/workflows/",
+        "Versionado coherente con PanelFX/version.json"
+      ],
+      "comandos_verificacion": [
+        "python3 -c \"import json; json.load(open('tauri-app/package.json')); json.load(open('tauri-app/src-tauri/tauri.conf.json'))\""
+      ]
+    },
+    {
+      "id": "stems-ia",
+      "nombre": "Motor Stems IA (Demucs CUDA) & Librería Samples",
+      "rutas_repo": [
+        "scripts",
+        "PanelFX/demucs_library_config.json",
+        "PanelFX/instalar_demucs_cuda.bat",
+        "PanelFX/ventana_demucs.html",
+        "samples/manifest.json"
+      ],
+      "archivos_clave": [
+        "scripts/run_stems.py",
+        "scripts/generate_wav_library.py",
+        "scripts/ardesy-studio-stems.sh",
+        "PanelFX/demucs_library_config.json",
+        "samples/manifest.json"
+      ],
+      "motores_relacionados": ["panel-bridge", "ui-web", "wpf-sync", "audio-dsp"],
+      "contratos_compartidos": [
+        "Salida de 5 stems DJ (VOZ, INST, BASS, KICK, HAT) en WAV/PCM vía soundfile+ffmpeg",
+        "Configuración de biblioteca Demucs (demucs_library_config.json)",
+        "Manifiesto de samples HD (samples/manifest.json)"
+      ],
+      "comandos_verificacion": [
+        "python3 -m py_compile scripts/run_stems.py scripts/generate_wav_library.py"
+      ]
+    },
+    {
+      "id": "android-mobile",
+      "nombre": "Motor Android Companion (USB ADB / Wi-Fi LAN)",
+      "rutas_repo": [
+        "android",
+        "PanelFX/phone_live.html",
+        ".github/workflows/build-android-apk.yml"
+      ],
+      "archivos_clave": [
+        "android/app/build.gradle",
+        "android/app/src/main/AndroidManifest.xml",
+        "android/app/src/main/java/com/fxstudio/live/MainActivity.java",
+        "PanelFX/phone_live.html"
+      ],
+      "motores_relacionados": ["panel-bridge", "ui-web", "desktop-hosts"],
+      "contratos_compartidos": [
+        "Conexión USB ADB reverse y LAN Wi-Fi hacia /phone y /api/ping",
+        "Paridad entre PanelFX/phone_live.html y android/app/src/main/assets/",
+        "Envío de eventos táctiles Piano, Pad 3x3, Stems y Micrófono Audio-a-MIDI"
+      ],
+      "comandos_verificacion": [
+        "python3 -c \"import pathlib; assert pathlib.Path('android/app/src/main/AndroidManifest.xml').is_file()\""
+      ]
+    }
+  ]
+}
