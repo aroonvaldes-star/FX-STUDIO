@@ -527,8 +527,11 @@
             const g = eng.stemGains[stemKey];
             if (g) g.gain.setTargetAtTime(deck.mutes[uiKey] ? 0 : 1, audioCtx.currentTime, 0.015);
           });
+        } else if (eng.stemBuffers) {
+          // Demucs stems loaded but not currently playing: keep EQ as configured;
+          // mute state will be applied to stem gains when playback (re)starts.
         } else {
-          // Multi-band approximation when single audio file is loaded
+          // Multi-band approximation when single audio file is loaded (no real stems)
           let lowBoost = eqToDb(deck.eq.BAJOS);
           let midBoost = eqToDb(deck.eq.MEDIOS);
           let hiBoost = eqToDb(deck.eq.ALTOS);
@@ -633,7 +636,8 @@
             }
           }, rateMs);
         } else {
-          eng.chopGain.gain.setTargetAtTime(1, now, 0.015);
+          // Only reset chop gain when no chop FX is active; if chop exists but deck is paused, keep last state harmlessly.
+          if (!chop) eng.chopGain.gain.setTargetAtTime(1, now, 0.015);
         }
 
         // 7. Pitch / Backspin / Brake / Spinback / Vinyl Brake rate adjustment
@@ -651,6 +655,20 @@
             rate = Math.max(0.5, Math.min(1.6, rate * (1 + p * 0.45)));
           }
         }
+        // When a deck is SYNCed to a master, follow the master's *actual* playback rate
+        // so wave/phase stays locked during pitch/fx rate changes.
+        if (deck.synced) {
+          try {
+            const master = (typeof getSyncMaster === 'function') ? getSyncMaster() : null;
+            if (master && master.id !== deck.id) {
+              const mEng = deckAudio.get(master.id);
+              if (mEng && (mEng.singleBuffer || mEng.stemBuffers)) {
+                const mRate = (mEng.playbackRate || ((master.bpm || 128) / (master.baseBpm || master.bpm || 128)) || 1);
+                rate = mRate;
+              }
+            }
+          } catch (_) {}
+        }
         if (deck.playing && audioCtx && eng.activeSources.length && Math.abs((eng.playbackRate || 1) - rate) > 0.0005) {
           eng.offset = Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * (eng.playbackRate || 1));
           eng.startedAt = audioCtx.currentTime;
@@ -665,8 +683,8 @@
         const eng = deckAudio.get(deck.id);
         if (!eng) return;
         if (eng.lfoTimer) { clearInterval(eng.lfoTimer); eng.lfoTimer = null; }
-        if (deck.playing && audioCtx && eng.activeSources.length) {
-          eng.offset = Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * eng.playbackRate);
+        if (audioCtx && eng.activeSources.length) {
+          eng.offset = Math.min(eng.duration, eng.offset + (audioCtx.currentTime - eng.startedAt) * (eng.playbackRate || 1));
         }
         eng.activeSources.forEach((src) => { try { src.stop(); } catch (_) {} });
         eng.activeSources = [];
@@ -794,7 +812,7 @@
       // PUENTE VIRTUALDJ + MIXXX WEB MIDI
       // =====================================================================
       let mixxxOut = null;
-      const vdjQuote = (s) => `"${String(s || '').replace(/"/g, '').trim()}"`;
+      const vdjQuote = (s) => '"' + String(s || '').replace(/"/g, '').trim() + '"';
 
       async function initMixxxMidiIfNeeded() {
         if (!settings.mixxxConnected || !navigator.requestMIDIAccess) {
@@ -1374,35 +1392,42 @@
             const master = decks.find((d) => d.id !== deck.id && d.playing) || decks.find((d) => d.id !== deck.id) || decks[0];
             deck.synced = !deck.synced;
             if (deck.synced && master && master.id !== deck.id) {
-              deck.bpm = master.bpm;
+              // 1) Match BPM (tempo sync)
+              deck.bpm = Number(master.bpm) || deck.bpm;
+              applyDeckDSP(deck);
+
+              // 2) Phase-align local audio to master's beat grid when possible
               if (hasLocalAudio && eng && eng.duration > 0) {
                 const mSnap = getDeckPlaybackSnapshot(master);
                 const sSnap = getDeckPlaybackSnapshot(deck);
-                const mGridBpm = (mSnap && mSnap.playbackRate !== 1) ? (mSnap.baseBpm || master.bpm) : master.bpm;
-                const mBeatSec = 60 / Math.max(40, mGridBpm || 128);
-                const mOffset = mSnap && typeof mSnap.beatOffset === 'number' ? mSnap.beatOffset : 0;
-                const mCur = mSnap ? mSnap.curTime : 0;
-                const masterPhase = (((mCur - mOffset) / mBeatSec) % 1 + 1) % 1;
-
-                const sBaseBpm = deck.baseBpm || deck.bpm || 128;
-                const sBeatSec = 60 / Math.max(40, sBaseBpm);
-                const sOffset = sSnap && typeof sSnap.beatOffset === 'number' ? sSnap.beatOffset : 0;
-                const sCur = sSnap ? sSnap.curTime : eng.offset;
-                const curPhase = (((sCur - sOffset) / sBeatSec) % 1 + 1) % 1;
-                let diffBeats = masterPhase - curPhase;
-                if (diffBeats > 0.5) diffBeats -= 1;
-                if (diffBeats < -0.5) diffBeats += 1;
-                const alignedPos = Math.max(0, Math.min(eng.duration - 0.05, sCur + diffBeats * sBeatSec));
-                if (deck.playing) {
-                  startLocalDeckAudio(deck, alignedPos);
-                } else {
-                  eng.offset = alignedPos;
+                if (mSnap && sSnap) {
+                  const mGridBpm = (mSnap.baseBpm && mSnap.playbackRate && Math.abs(mSnap.playbackRate - 1) > 0.001)
+                    ? (mSnap.baseBpm || master.bpm)
+                    : (master.bpm || mSnap.bpm || 128);
+                  const sGridBpm = deck.baseBpm || deck.bpm || 128;
+                  const mBeatSec = 60 / Math.max(40, mGridBpm || 128);
+                  const sBeatSec = 60 / Math.max(40, sGridBpm || 128);
+                  const mOffset = Number.isFinite(mSnap.beatOffset) ? mSnap.beatOffset : 0;
+                  const sOffset = Number.isFinite(sSnap.beatOffset) ? sSnap.beatOffset : 0;
+                  const mCur = Number.isFinite(mSnap.curTime) ? mSnap.curTime : 0;
+                  const sCur = Number.isFinite(sSnap.curTime) ? sSnap.curTime : eng.offset;
+                  const masterPhase = (((mCur - mOffset) / mBeatSec) % 1 + 1) % 1;
+                  const curPhase = (((sCur - sOffset) / sBeatSec) % 1 + 1) % 1;
+                  let diffBeats = masterPhase - curPhase;
+                  if (diffBeats > 0.5) diffBeats -= 1;
+                  if (diffBeats < -0.5) diffBeats += 1;
+                  // Move by phase diff in this deck's buffer seconds (one beat = sBeatSec)
+                  const alignedPos = Math.max(0, Math.min(eng.duration - 0.05, sCur + diffBeats * sBeatSec));
+                  if (Math.abs(diffBeats) > 0.01) {
+                    if (deck.playing) startLocalDeckAudio(deck, alignedPos);
+                    else eng.offset = alignedPos;
+                  }
                 }
               }
-              applyDeckDSP(deck);
+
               if (deck.id <= 4) sendVdj(`sync_${deck.id}`, `deck ${deck.id} sync`, true);
-              else FXSync.emit('deck:bpm', { deck: deck.letter, bpm: deck.bpm });
-              setInspector(`✓ ${deck.name} sincronizado en BPM y fase con ${master.name} (${deck.bpm.toFixed(1)} BPM)`);
+              FXSync.emit('deck:bpm', { deck: deck.letter, bpm: deck.bpm, syncedTo: master.letter });
+              setInspector(`SYNC: ${deck.name} -> ${master.name} (${deck.bpm.toFixed(1)} BPM, fase alineada)`);
             } else {
               setInspector(`${deck.name}: SYNC desactivado`);
             }
@@ -1550,11 +1575,15 @@
             if (muted) { b.style.borderColor = 'var(--error)'; b.style.color = 'var(--error)'; b.style.background = 'rgba(239,68,68,0.12)'; }
             else { b.style.borderColor = 'var(--border)'; }
             b.addEventListener('click', () => {
+              ensureAudioCtx();
               deck.mutes[st] = !deck.mutes[st];
               applyDeckDSP(deck);
               if (deck.id <= 4) {
                 sendVdj(`mute_${deck.id}_${st}`, `deck ${deck.id} mute_stem '${STEM_TO_VDJ[st]}' ${deck.mutes[st] ? 'on' : 'off'}`, true);
               }
+              const hasLocalStems = Boolean(deckAudio.get(deck.id)?.stemBuffers);
+              const mode = hasLocalStems ? 'local stems' : (deck.id <= 4 ? 'VDJ' : 'EQ fallback');
+              setInspector(`${deck.name}: ${st} ${deck.mutes[st] ? 'MUTEADO' : 'ACTIVO'} (${mode})`);
               persistDecks();
               renderDecks();
             });
@@ -2006,6 +2035,27 @@
         pollingVdj = false;
       }
 
+      function getSyncMaster() {
+        return decks.find((d) => d.playing && !d.synced)
+          || decks.find((d) => d.playing)
+          || decks.find((d) => !d.synced)
+          || decks[0];
+      }
+
+      function propagateBpmSync(master) {
+        const m = master || getSyncMaster();
+        if (!m) return;
+        decks.forEach((d) => {
+          if (!d.synced || d.id === m.id) return;
+          if (Math.abs((d.bpm || 0) - (m.bpm || 0)) > 0.05) {
+            d.bpm = m.bpm;
+            applyDeckDSP(d);
+            if (d.id <= 4) sendVdj(`syncbpm_${d.id}`, `deck ${d.id} bpm ${m.bpm.toFixed(2)}`);
+            FXSync.emit('deck:bpm', { deck: d.letter, bpm: d.bpm, syncedTo: m.letter });
+          }
+        });
+      }
+
       // =====================================================================
       // RENDER EN VIVO A 60 FPS DE LAS ONDAS ESTILO VIRTUALDJ (Dual Beat-Match + Decks)
       // =====================================================================
@@ -2117,15 +2167,16 @@
       })();
 
       let lastBroadcastTs = 0;
+      let lastSyncMaintainTs = 0;
       function renderWaveformsFrame(now) {
-        if (!document.hidden && window.VDJWaveforms) {
-          const fmt = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.floor((s || 0) % 60)).padStart(2, '0')}`;
+        if (window.VDJWaveforms) {
+          const fmt = (sec) => `${Math.floor((sec || 0) / 60)}:${String(Math.floor((sec || 0) % 60)).padStart(2, '0')}`;
           const snapsByLetter = {};
           decks.forEach((d) => {
             const snap = getDeckPlaybackSnapshot(d);
             snapsByLetter[d.letter] = snap;
             const cv = document.querySelector(`.deck-wave-overview[data-deck-id="${d.id}"]`);
-            if (cv) VDJWaveforms.renderDeckOverviewStrip(cv, snap);
+            if (cv && !document.hidden) VDJWaveforms.renderDeckOverviewStrip(cv, snap);
             const lblCur = document.querySelector(`.deck-time-cur[data-deck-id="${d.id}"]`);
             const lblDur = document.querySelector(`.deck-time-dur[data-deck-id="${d.id}"]`);
             if (lblCur && snap) lblCur.textContent = fmt(snap.curTime);
@@ -2138,15 +2189,23 @@
 
           if (settings.showWaveforms !== false) {
             const dualCv = document.getElementById('vdjDualWaveCanvas');
-            if (dualCv) {
+            if (dualCv && !document.hidden) {
               const topSnap = snapsByLetter[settings.waveTopDeck || 'A'] || snapsByLetter.A;
               const botSnap = snapsByLetter[settings.waveBottomDeck || 'B'] || snapsByLetter.B;
               VDJWaveforms.renderDualBeatVisualizer(dualCv, topSnap, botSnap, { zoom: settings.waveZoom || 1 });
             }
           }
 
-          // Sincronizar estado resumido de ondas con ventana_barra.html (10 Hz si algún deck reproduce)
-          if (now - lastBroadcastTs > 110 && decks.some((d) => d.playing)) {
+          // Mantener SYNC continuo: los decks marcados SYNC siguen al master (BPM/rate)
+          if (now - lastSyncMaintainTs > 350) {
+            lastSyncMaintainTs = now;
+            const master = getSyncMaster();
+            if (master) propagateBpmSync(master);
+          }
+
+          // Emitir estado de ondas a ventana_barra.html incluso si esta ventana queda oculta.
+          const emitInterval = document.hidden ? 220 : 110;
+          if (now - lastBroadcastTs > emitInterval) {
             lastBroadcastTs = now;
             const topD = snapsByLetter[settings.waveTopDeck || 'A'] || snapsByLetter.A;
             const botD = snapsByLetter[settings.waveBottomDeck || 'B'] || snapsByLetter.B;
