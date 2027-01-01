@@ -1,6 +1,6 @@
 [package]
 name = "fx-studio"
-version = "1.0.0"
+version = "3.4.5"
 edition = "2021"
 description = "FX Studio multiplataforma (Tauri v2)"
 

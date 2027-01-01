@@ -2325,7 +2325,7 @@ AI_STEMS = AIStemManager()
 # VERIFICADOR DE ACTUALIZACIONES AUTOMÁTICO (GitHub Releases + version.json)
 # =============================================================================
 GITHUB_REPO = "aroonvaldes-star/FX-STUDIO"
-DEFAULT_APP_VERSION = "3.2.1"
+DEFAULT_APP_VERSION = "3.4.5"
 
 
 def _local_app_version() -> str:

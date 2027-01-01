@@ -25,7 +25,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-APP_VERSION = "3.2.2"
+APP_VERSION = "3.4.5"
 
 CORE_FILES = [
     "panel_efectos_dj.html",

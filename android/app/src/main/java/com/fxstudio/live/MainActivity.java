@@ -340,7 +340,7 @@ public class MainActivity extends Activity {
         if (path.startsWith("api/")) {
             String json = "{\"ok\":false,\"offline\":true,\"demucs\":false,\"error\":\"Modo local Android (usa PC LAN para Demucs/VDJ)\"}";
             if (path.equals("api/update/check")) {
-                json = "{\"ok\":true,\"currentVersion\":\"3.2.4\",\"latestVersion\":\"3.2.4\",\"updateAvailable\":false}";
+                json = "{\"ok\":true,\"currentVersion\":\"3.4.5\",\"latestVersion\":\"3.4.5\",\"updateAvailable\":false}";
             }
             return new WebResourceResponse("application/json", "UTF-8", 200, "OK", headers,
                     new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
